@@ -1503,5 +1503,10 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - Where: Kaggle A3 `mnarfm-smoke-s0-timesfm25`, A4 `mnarfm-smoke-s0-moirai2`, A5 `mnarfm-smoke-s0-sundial`, A6 `mnarfm-smoke-s0-t0`; T4×2
 - How: commit 37cf24a; `kaggle_ops.py push --smoke only`; units `units/S0_<model>.json` = the R002 D11 smoke window (L 512, H 12, 20% M0 NaN), the same input the gate models were smoked on
 - Predictions (written before the run): TimesFM 2.5 L6 pass, ν ≈ 1e-6, no hook (identity / hook_live n/a). Moirai 2.0 L6 pass on D11 (high variance), identity 0, ν ≈ 2e-6, hook_live ≈ 2. Sundial L6 pass, identity 0, repeat 0, cross-GPU < 1e-5, ~30–40 windows/s. **t0 L6 fails** (raw-0 fill; dev of order 0.1–1 s). Main install risk: transformers 4.40.1 on Python 3.13 (Sundial)
-- Runtime / cost / Result / What it means: pending
+- Result so far:
+  - **Moirai 2.0 (A4): all pass, as predicted.** Identity 0.0, hook live 1.95 s, repeat 0, cross-GPU 0.0, 1,914 windows/s per T4 (L 512, H 12).
+  - **Sundial (A5) v1: failed to load.** The agent's recipe uninstalled `tokenizers`, but transformers 4.40.1 imports it unconditionally (t5 → `convert_slow_tokenizer`). Fix (commit 96f6e06): keep Kaggle's tokenizers and relax only the `tokenizers<0.20` pin in transformers' version table. v2 was running when this was written.
+  - TimesFM 2.5 (A3), t0 (A6): queued for T4×2.
+- Problems / surprises: a subagent's install claim ("transformers skips tokenizers when absent") was true for the version check only, which is why the rule is trust, then verify (§12.8)
+- Next: pull A3/A5/A6 smoke.json (`kaggle_ops.py pull --smoke-only`), check against the predictions, then log the S0 gate
 
