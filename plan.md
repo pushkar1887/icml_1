@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S2 done for the gate models; at review gate G2 (§11.1).** S0 closed 2026-12-04 (R004). S1 done (R007: MUST checks pass on Actions). S2 gate data complete, kill rule does not fire (R006). Informative models: Moirai in, Sundial being collected, TimesFM 2.5 and t0 queued (R005) |
+| Current stage | **S2 done for the gate models; at review gate G2 (§11.1).** S0 closed 2026-12-04 (R004). S1 done (R007: MUST checks pass on Actions). S2 gate data complete, kill rule does not fire (R006). Informative models all in (R005) |
 | Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
 | Last updated | 2026-12-04 (fifth revision: S0 closed, S2 gate data for both gate models, R006) |
-| Next action | Agent: finish R005 (Sundial, TimesFM, t0). **G2 with Pushkar** (§11.1): (1) H1 not shown at S2 power while the T-now bias holds in every cell: continue as imputation + correction with T-fc secondary (§2), or buy power for H1; (2) M2b's comparator: M0 or the pattern-matched M0b; (3) TILT step 3: replace causal history iteration by a smoother (R007). Nothing after S2 starts before G2 is logged in §19/§20 |
+| Next action | **G2 with Pushkar** (§11.1): (1) H1 not shown at S2 power while the T-now bias holds in every cell: continue as imputation + correction with T-fc secondary (§2), or buy power for H1; (2) M2b's comparator: M0 or the pattern-matched M0b; (3) TILT step 3: replace causal history iteration by a smoother (R007). Nothing after S2 starts before G2 is logged in §19/§20 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -1434,7 +1434,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: T-now Δ < 0 on both; H1 underpowered (M2a-up), +8.7% on D11 M2b |
 | R003 | 2026-12-03 | S0 | D10 + D12 data, D8 rebuild with hash check | Actions `prepare.yml` | D10 14 series, D12 136 series; D8 rebuilt bit-identical |
 | R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | all load; L6 passes for TimesFM, Moirai, Sundial; t0 fails L6 by design (0.13 s, predicted); cross-GPU 0 for all |
-| R005 | 2026-12-04 | S2 informative | D8 + D9 + D11 (R001 + R002 units), TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | Moirai, Sundial in: T-now Δ < 0 in 6/6; first powered H1 null (Sundial D11); TimesFM, t0 queued |
+| R005 | 2026-12-04 | S2 informative | D8 + D9 + D11, TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | T-now Δ < 0 in 18/18 cells (all six models); H1 under self-masking > 0 in 1/18, powered nulls 2; M2b large for interpolators (pattern effect) |
 | R006 | 2026-12-04 | S2 gate | Gate table: Chronos-2 + TiRex × D8, D9, D11 (analysis of R001 + R002) | laptop | H1 not shown (0/6; 5 underpowered, 1 negative); T1 sign 6/6; kill rule does not fire → G2 |
 | R007 | 2026-12-04 | S1 | Theory checks: T1–T5 + selected-history decomposition + history iteration on AR(1)/Pareto | Actions `theory.yml` (+ laptop) | all MUST checks pass; history term explains the T1 shortfall; causal history iteration leaves a residual, a smoother removes it |
 
@@ -1541,13 +1541,18 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   3. H1 (T-fc, informative): small and mostly not resolved, like the gate models; no sign prediction for D11 beyond "≤ 0 is plausible" (R002 mechanism).
   4. H4: Moirai OS-in worse than B0 (out-of-distribution tokens, as TiRex); Sundial OS-in closer to B0 (its RevIN is outside the network, so oracle stats only rescale).
   5. Throughput: Sundial ≈ 26 windows/s per T4 makes it the longest session (≈ 1 h); the others < 15 min.
-- Result so far (Moirai A4, Sundial A5; TimesFM A3 and t0 A6 still queued for T4×2; tables `results/tables/R005/`):
+- Result (all four models; tables `results/tables/R005/`, summary `gate_informative.csv`):
   - **T-now Δ vs M0, M2a-up** (prediction 1): Moirai −0.148 / −0.120 / −0.076σ, Sundial −0.097 / −0.120 / −0.072σ (D8 / D9 / D11), all CIs exclude 0. **Holds.** The sub-claim that interpolators are *at least as* biased as mask-aware models **fails** for Sundial on D8 (−0.097 vs −0.127 to −0.182 for the others) and is a tie on D9 / D11.
   - **H1, M2a-up:** Moirai D8 **−11.4% [−18.5, −3.7]** (MNAR better than M0), D9 / D11 underpowered; Sundial D8 / D9 underpowered, **D11 a powered null** (−0.1% [−1.7, 1.4], MDE₈₀ 2.2%), the first one in S2.
   - **H1, M2b:** Sundial **+32% / +20% / +23%**, all resolved > 0; Moirai D8 −23%, D11 +7.8%. Sundial interpolates linearly across M2b's long runs (mean 25 steps), so its M2b gap is mostly the pattern effect (R006 point 4), not selection.
   - **B4 vs M0:** Moirai −50% / −28% / −25% (scattered NaN fills hurt it most); Sundial −7% / −3% / −5%.
   - **H4** (prediction 4): Sundial OS-in within 1.5% of B0 and OS-out within 4% (holds); Moirai OS-in −6% / +7.5% / −2%, OS-out −8% / +7% / +2%.
-- Runtime / cost: Moirai session < 15 min; Sundial ≈ 29 min (26 windows/s, as R004 measured)
+  - **TimesFM 2.5:** T-now Δ (M2a-up) −0.088 / −0.115 / −0.066σ, all CIs exclude 0; H1 M2a-up −0.5% / −1.1% / −0.9% (D11 a **powered null**, MDE₈₀ 2.3%; D8 / D9 MDE 3.2–3.7%); H1 M2b **+42% / +24% / +28%** (linear interpolation across long runs, the pattern effect).
+  - **t0:** T-now Δ −0.146 / −0.124 / −0.115σ (D11 3.4× the kill threshold, the largest); H1 M2a-up **+5.0% [1.0, 7.9]** on D8 (the first resolved positive H1 under self-masking in S2), −2.7% and −3.9% (resolved negative) on D9 / D11; M2b underpowered. t0 runs without the CPU OS-out arm (no hook; excluded from H4).
+  - **Across all six models (S2, M2a-up): T-now Δ < 0 with CI excluding 0 in 18 of 18 model × dataset cells. H1 > 0 resolved in 1 of 18 (t0 D8), < 0 resolved in 4, powered null in 2 (Sundial, TimesFM on D11), underpowered in 11.** Prediction 3 holds (H1 small, mostly unresolved).
+- Runtime / cost: Moirai < 15 min; Sundial ≈ 29 min (26 windows/s, as R004); TimesFM and t0 sat ≈ 55 min in the T4×2 queue, then ran in minutes
+- What it means: the imputation bias (H2 direction) is universal across the six TSFMs on these three datasets; forecast damage under self-masking is not. M2b's large gaps for the interpolating models (TimesFM, Sundial) are the scattered-vs-runs pattern effect, which strengthens the G2 case for the M0b comparator
+- Next: G2
 
 ### R006 — S2 kill gate: Chronos-2 + TiRex on D8, D9, D11 (analysis of R001 + R002, laptop)
 - Date / stage / who: 2026-12-04 / S2 gate / Claude
