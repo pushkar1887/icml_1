@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S0 Setup**. Nothing has been run yet |
+| Current stage | **S0 Setup**, with the S2 probe runs started on the gate models (R001 D8, R002 D11 + D9; §20) |
 | Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
-| Last updated | 2026-12-03 (second revision: baselines, laws, G2, 2×T4) |
-| Next action | Pushkar: add the Kaggle secrets (names in §12.5) so `launch.yml` can push from Actions. Agent: run `prepare.yml` (D0 + D8), then the S0 Kaggle smoke test on A1 (Chronos-2) and A2 (TiRex); add D9/D11 builders |
+| Last updated | 2026-12-03 (third revision: one Kaggle client, T4×2 verified, D9/D11 built, first Chronos-2 numbers) |
+| Next action | Pushkar (optional): add the Kaggle secrets (§12.5) so `launch.yml` can push from Actions; local pushes already work. Agent: collect R001 TiRex (A2) and R002 (A1 Chronos-2, A4 TiRex), aggregate, then wrappers for TimesFM 2.5 / Moirai 2.0 / Sundial / t0 on A3–A6 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -922,8 +922,8 @@ Each stage has a gate. Do not start the next stage until the gate result is logg
 - D7 dataset choice;
 - D6/D8/D10 licences;
 - K10 shadow validity;
-- whether the Kaggle API can select the T4×2 accelerator;
-- which kaggle client version reads KGAT tokens (A4–A6);
+- ~~whether the Kaggle API can select the T4×2 accelerator~~ **yes**: `machine_shape = NvidiaTeslaT4` gives 2 × T4 (R001);
+- ~~which kaggle client version reads KGAT tokens (A4–A6)~~ **kagglesdk ≥ 0.1.28** (`KaggleClient(api_token=…)`); push verified on A4 (R002);
 - GINA code availability; TS-ICL venue; IdealTSF runnable or not (§4.6);
 - t0 and Sundial missing-input paths (§5.5 rows marked [to verify]);
 - whether a T4×2 session draws the weekly GPU quota at the same rate as a single GPU.
@@ -1000,6 +1000,11 @@ fev-bench on one A10G, seconds per 100 series:
 Working assumption: T4 ≈ 0.4× A10G at L = 512. That gives ~50 forecasts/s for Chronos-2, ~25 for
 TimesFM 2.5 and ~100 for TiRex.
 
+**Measured (R001 smoke, one T4, fp32, L = 512, H = 24, 20% NaN):** Chronos-2 **301 windows/s**, i.e.
+6× the assumption. The full D8 probe (75 units, 6 arms × 1,000 T-fc windows + 6,300 T-now gaps) took
+98 GPU-seconds over two T4s. GPU time is not the S2 bottleneck; session start-up (~3 min clone +
+install + weights) is.
+
 ### 12.3 Budget
 
 | Stage | Workload | Where | Hours |
@@ -1048,7 +1053,7 @@ needed only for editing and reading results.
     `pull` and `quota` with it. The kaggle CLI 1.7.4.5 is no longer used.
   - **[verified]** `ApiSaveKernelRequest.machine_shape` exists from kagglesdk 0.1.28 (options
     `NvidiaTeslaT4`, `NvidiaTeslaP100`, `Tpu1VmV38`). `kaggle_ops.py push` sends `NvidiaTeslaT4` by
-    default, which is meant to be the "GPU T4 ×2" machine. **[S0 check: does the session show 2 GPUs?]**
+    default. **[verified 2026-12-03, R001]** the session shows 2 × Tesla T4 (15 GB each).
     The runner uses whatever is visible (two workers on T4×2, one on a P100).
   - Gotcha: `KaggleHttpClient` prefers any `KAGGLE_API_TOKEN` (env or `~/.kaggle/access_token`) over
     basic auth. `kaggle_ops.py` removes the env variable for A1–A3 so a KGAT token cannot push to the
@@ -1392,6 +1397,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | Run | Date | Stage | What | Where | Outcome |
 |---|---|---|---|---|---|
 | R000 | 2026-12-03 | S0 | Pipeline dry run, D0 synthetic, `naive-gaussian` reference model, CPU | laptop | pipeline works end to end; laws hold; found and fixed a path bug |
+| R001 | 2026-12-03 | S0 smoke + S2 probe | D8, gate models, M0 / M2a-up / M2b, m = 30%, 3 seeds | Kaggle A1 (Chronos-2), A2 (TiRex), T4×2 | Chronos-2: all smoke checks pass; T-now bias has the T1 sign; H1 significant for M2b only. TiRex: queued |
+| R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | launched |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -1408,3 +1415,32 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - What it means: the pipeline and the law checks work. **No scientific claim**: the reference model is not a TSFM and D0 is synthetic.
 - Problems / surprises: config ids contain `|`, which is illegal in Windows paths. The runner logged the failure but reported success. Fixed: `safe_name()` for paths, `missing` count in the runner summary, and `run_units.py` exits non-zero. Regression test added.
 - Next: `prepare.yml` on Actions (D0, D8), then S0 Kaggle smoke tests (A1 Chronos-2, A2 TiRex): L6 equivariance, the oracle-hook identity, the cross-GPU determinism check, and which GPU an API push gets.
+
+### R001 — S0 smoke + S2 probe on D8 (Kaggle A1 Chronos-2, A2 TiRex)
+- Date / stage / who: 2026-12-03 / S0 smoke + S2 probe / Claude
+- Where: Kaggle A1 `mnarfm-r001-s2-probe-chronos2` (2 × Tesla T4, Python 3.13, torch 2.11 + CUDA 13.0); A2 `mnarfm-r001-s2-probe-tirex` (queued at the time of writing)
+- How: `prepare.yml` run 47138450454 (D0 + D8 data, masks, units; commit 511c28a) → `scripts/kaggle_ops.py push` at commit 2cd4442 (`smoke_model.py`, then `run_units.py`) → `kaggle_ops.py pull` → `aggregate.py` (commit edc79e6)
+- Config: `configs/S2_probe.yaml` (D8, M0 / M2a-up / M2b, m = 0.30, seeds 0–2, L 512, H 24, 500 windows, 500 T-now gaps per mask)
+- Runtime / cost: A1 session ≈ 10 min wall; 98 GPU-seconds of unit work, split 35 / 40 units over GPU 0 / 1
+- Outputs: Kaggle output of the A1 kernel (pulled to the session scratchpad; tables to `results/tables/R001/` once both models are in)
+- Result (Chronos-2; pooled over 3 seeds; CIs: moving-block over windows for T-fc, gap-cluster for T-now, plan §7.3):
+  - L17: realised m 0.2998–0.3007 for all 9 masks.
+  - Smoke (all predicted, all pass): 2 × T4 visible; L6 dev 3.3e-6 (< 1e-4); L6 stress (level 100, scale 0.5) 9.2e-5 (fp32 rounding of the level, as predicted); oracle-hook identity 3.7e-6 (< 1e-5); hook live 1.38 σ; repeat 0; **cross-GPU 0.0** (bitwise equal); 301 windows/s per T4. Chronos-2's native grid has 21 levels (0.01, 0.05, …, 0.95, 0.99).
+  - T-now (L3 / T1): signed error of the median in σ units: M0 −0.000 [−0.013, 0.013]; **M2a-up −0.127 [−0.158, −0.099]**; **M2b −0.032 [−0.054, −0.010]**. Sign as T1 predicts for both MNAR mechanisms; M0 calibrated (cov80 0.76–0.79, PIT KS 0.02–0.05).
+  - L5 / L11: signed PIT KS −0.11 to −0.15 (M2a-up; mass near 1); share of missing values above q0.9 = 0.204 (M2a-up), 0.151 (M2b), 0.109 (M0).
+  - B1 oracle-π tilt removes 42–55% of the M2a-up T-now bias (77% on D0 with the reference model).
+  - T-fc H1 (relative WQL gap, MNAR vs matched M0): M2a-up +2.8% [−1.2, 7.0] (n.s.); **M2b +6.2% [1.8, 14.3]**. B4 (full context) is 8–9% better than M0, so 30% MCAR missingness itself costs Chronos-2 ~8% on D8.
+  - H4 / L7: oracle-scale share 0.42 (M2a-up) vs 0.07 (M2b). Normalisation explains about 40% of the self-masking gap and almost none of the outage gap.
+  - Impute-then-forecast: linear interpolation beats Chronos-2's native NaN path under M0 and M2a-up (LI share 1.8) but is much worse under M2b (WQL 0.236 vs 0.178; LI share −5.6), because M2b gaps are long blocks.
+- What it means: the pipeline, the T4×2 runner and the oracle hook are verified on a real TSFM. On D8 the T-now evidence matches T1, and the T-fc evidence is weak for self-masking and significant for outages. **No gate decision yet**: D8 has 14 single-source series (low power by design); S2's power comes from D11 (R002) and the second gate model.
+- Problems / surprises: (1) the launcher cloned the repo into `/kaggle/working`, so the clone was saved as kernel output → now `/tmp`; (2) `pull` wrote the kernel log in cp1252 → UTF-8; (3) `aggregate.py` reported T-now error in raw units mixing channels, and only per-seed CIs → σ units and seed-pooled gate tables; (4) A2's kernel stayed QUEUED for > 25 min while A1 started at once.
+- Next: collect TiRex; R002 (D11, D9).
+
+### R002 — S2 probe on D11 PEMS-BAY + D9 Weather (Kaggle A1 Chronos-2, A4 TiRex)
+- Date / stage / who: 2026-12-03 / S2 probe / Claude
+- Where: Kaggle A1 `mnarfm-r002-s2-probe-b-chronos2`, A4 `mnarfm-r002-s2-probe-b-tirex` (first KGAT-token push), T4×2
+- How: `prepare.yml` run 47142031650 (two earlier attempts failed: 47141402224 legacy HDF5 attributes → h5py reader; 47141704873 read-only arrays under pandas copy-on-write → explicit copies) → `kaggle_ops.py push` at commit edc79e6
+- Config: `configs/S2_probe_b.yaml` (D11: 50 sensors, 1,000 windows, H 12; D9: 21 variables, 500 windows, H 96; L 512; same mechanisms, rate, seeds as R001)
+- Data: D11 2017-01-01 to 2017-06-30 (the DCRNN paper says May 31; the file ends June 30), zero-speed share 3e-5; D9 raw-NaN share 2.4e-4. L17: realised m 0.2997–0.3012 for all 18 masks.
+- Runtime / cost / Result / What it means: pending
+
