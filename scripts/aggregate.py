@@ -206,15 +206,50 @@ def tnow_table(df, taus, rng):
     return pd.DataFrame(rows), (pd.concat(pooled) if pooled else pd.DataFrame())
 
 
+def _gap_clusters(sub):
+    return (sub["mask"] + "|" + sub.entity.astype(str) + "|" + sub.onset.astype(str)).to_numpy()
+
+
+def delta_mean_ci(a, b, rng, B=2000):
+    """Δ = mean(a.ez) − mean(b.ez), MNAR arm a vs its matched M0 arm b (plan §19: T1's sign test applies to Δ,
+    because a model can be biased under MCAR too). The two arms hide different points, so there is no point-level
+    pairing. With ≥ 20 entities, entities are resampled jointly for both arms (paired by entity); otherwise each
+    arm's gaps are resampled independently."""
+    ea, eb = a.entity.to_numpy(), b.entity.to_numpy()
+    if np.union1d(ea, eb).size >= 20:
+        ids, inv = np.unique(np.concatenate([ea, eb]), return_inverse=True)
+        ia, ib = inv[: len(ea)], inv[len(ea):]
+        sa, ca = np.bincount(ia, a.ez.to_numpy(), ids.size), np.bincount(ia, minlength=ids.size)
+        sb, cb = np.bincount(ib, b.ez.to_numpy(), ids.size), np.bincount(ib, minlength=ids.size)
+        pick = rng.integers(0, ids.size, size=(B, ids.size))
+        boots = sa[pick].sum(1) / ca[pick].sum(1) - sb[pick].sum(1) / cb[pick].sum(1)
+        kind = "entity-paired"
+    else:
+        def arm(v, cl):
+            ids, inv = np.unique(cl, return_inverse=True)
+            s, c = np.bincount(inv, weights=v), np.bincount(inv)
+            pick = rng.integers(0, ids.size, size=(B, ids.size))
+            return s[pick].sum(1) / c[pick].sum(1)
+        boots = arm(a.ez.to_numpy(), _gap_clusters(a)) - arm(b.ez.to_numpy(), _gap_clusters(b))
+        kind = "gap-independent"
+    lo, hi = np.quantile(boots, [0.025, 0.975])
+    return float(a.ez.mean() - b.ez.mean()), float(lo), float(hi), kind
+
+
 def tnow_pooled(pts, rng):
     rows = []
     for (ds, mech, model), sub in pts.groupby(["dataset", "mech", "model"]):
         n_ent = sub.entity.nunique()
-        clusters = sub.entity.to_numpy() if n_ent >= 20 else (sub["mask"] + "|" + sub.entity.astype(str) + "|" + sub.onset.astype(str)).to_numpy()
+        clusters = sub.entity.to_numpy() if n_ent >= 20 else _gap_clusters(sub)
         est, lo, hi = _cluster_mean_ci(sub.ez.to_numpy(), clusters, rng)
-        rows.append({"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(), "n_points": len(sub),
-                     "ci": "entity-cluster" if n_ent >= 20 else "gap-cluster", "signed_err_z": est, "lo": lo, "hi": hi,
-                     "excludes_0": bool(lo > 0 or hi < 0), "share_above_q90": float(sub.above.mean())})
+        row = {"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(), "n_points": len(sub),
+               "ci": "entity-cluster" if n_ent >= 20 else "gap-cluster", "signed_err_z": est, "lo": lo, "hi": hi,
+               "excludes_0": bool(lo > 0 or hi < 0), "share_above_q90": float(sub.above.mean())}
+        m0 = pts[(pts.dataset == ds) & (pts.model == model) & (pts.mech.str.split("_").str[0] == "M0")]
+        if not mech.startswith("M0") and len(m0):
+            d, dlo, dhi, kind = delta_mean_ci(sub, m0, rng)
+            row.update(delta_vs_m0=d, d_lo=dlo, d_hi=dhi, d_excludes_0=bool(dlo > 0 or dhi < 0), d_ci=kind)
+        rows.append(row)
     return pd.DataFrame(rows)
 
 

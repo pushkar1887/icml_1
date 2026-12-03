@@ -61,3 +61,28 @@ def test_smoke_reference_model(tmp_path):
     assert rep["all_pass"], c
     assert c["L6"]["dev"] < 1e-5 and c["identity"]["dev"] < 1e-9 and c["hook_live"]["pass"]
     assert c["cross_gpu"]["pass"] is None
+
+
+def _aggregate():
+    spec = importlib.util.spec_from_file_location("aggregate", ROOT / "scripts" / "aggregate.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize("n_ent", [40, 8])  # entity-paired and gap-independent branches
+def test_delta_vs_m0_recovers_a_known_shift(n_ent):
+    """T-now Δ vs matched M0 (plan §19): a common per-entity offset cancels, the MNAR shift is recovered."""
+    import pandas as pd
+
+    agg, rng = _aggregate(), np.random.default_rng(0)
+
+    def arm(shift, mask):
+        ent = rng.integers(0, n_ent, 4000)
+        offset = np.linspace(-0.5, 0.5, n_ent)[ent]  # model-data baseline bias, shared by both arms
+        return pd.DataFrame({"entity": ent, "onset": rng.integers(0, 200, 4000), "mask": mask,
+                             "ez": offset + shift + rng.normal(0, 1, 4000)})
+
+    d, lo, hi, kind = agg.delta_mean_ci(arm(-0.2, "a"), arm(0.0, "b"), rng)
+    assert kind == ("entity-paired" if n_ent >= 20 else "gap-independent")
+    assert lo < -0.2 < hi and hi < 0 and abs(d + 0.2) < 0.1

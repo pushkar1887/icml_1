@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S0 Setup**, with the S2 probe runs started on the gate models (R001 D8, R002 D11 + D9; §20) |
+| Current stage | **S0 Setup, closing**: all S0 desk checks resolved (§11); smoke on the last four model environments running (R004, A3–A6). S2 probe runs on the gate models under way (R001 D8, R002 D11 + D9; §20) |
 | Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
-| Last updated | 2026-12-03 (third revision: one Kaggle client, T4×2 verified, D9/D11 built, first Chronos-2 numbers) |
-| Next action | Pushkar (optional): add the Kaggle secrets (§12.5) so `launch.yml` can push from Actions; local pushes already work. Agent: collect R001 TiRex (A2) and R002 (A1 Chronos-2, A4 TiRex), aggregate, then wrappers for TimesFM 2.5 / Moirai 2.0 / Sundial / t0 on A3–A6 |
+| Last updated | 2026-12-03 (fourth revision: all six wrappers, D10/D12 built, S0 desk checks resolved, TiRex R002 numbers) |
+| Next action | Agent: collect R004 smoke (A3–A6) and log the S0 gate; collect R001 TiRex (A2) and R002 Chronos-2 (A1), both queued for T4×2; then aggregate R002 with both gate models and take the S2 gate. Pushkar (optional): Kaggle secrets (§12.5) for `launch.yml`; local pushes already work |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -213,7 +213,7 @@ identification and no TSFM.
 | MOMENT, ICML 2024 | random length-8 blocks | ✗ | ✓ | ✗ | ✓ | ✗ |
 | Chronos-2 report 2025 / extended 2026 | none (mask meta-feature only) | ✗ | ✓ | ✗ | ✓ | ✗ |
 | Le Naour et al. (MoTM), TMLR 2026 | 50/70% points, 2–4 one-day blocks | ✗ | ✓ | ✗ | ✓ (33 sets) | ✗ |
-| TS-ICL, 2026 (NeurIPS 2026 per Pushkar's notes, venue [to verify]) | same as MoTM | ✗ | ✓ | ✗ | ✓ | ✗ |
+| TS-ICL, NeurIPS 2026 [verified: poster 148825] | same as MoTM | ✗ | ✓ | ✗ | ✓ | ✗ |
 | SensorFault-Bench, NeurIPS 2026 E&D [verified] | 8 faults; "MissingData" = shared gaps, value-independent | ✗ | ✓ (Chronos-2) | ✗ | ◐ (4 sets) | ✗ |
 | Varverakis et al., Future Internet 2026 | random points/blocks on SKAB | ✗ | ✓ | ✗ | ✗ | ✗ |
 | TimeDiT, 2024 (ICLR 2025 submission) | random; physics guidance at inference | ✗ | ✓ | ✗ | ◐ | ✗ |
@@ -242,8 +242,8 @@ identification and no TSFM.
 
 Unverified items from Pushkar's ChatGPT notes: COIN (ICLR 2027 submission, imputation + TSFMs in
 finance) and "The Future of Power Forecasting" (Sci. Rep. 2026). Neither was found in arXiv or OpenAlex
-on 2026-12-03. **Check both in week 1 (S0)**; if COIN exists and tests MNAR, it is the closest
-competitor.
+on 2026-12-03. **S0 re-check (2026-12-03): still not found** (arXiv, OpenAlex, OpenReview, web). Treated
+as non-existent; re-search once in S7 before submission.
 
 ### 4.2 The gaps
 
@@ -346,7 +346,7 @@ OpenAlex/arXiv on 2026-12-03 (§18). "Code" means an official repository that we
 | **MNAR-specific** | | | | | |
 | DMM (Cai et al.) | IJCAI 2025 | ✓ (CC BY-NC-SA) | **main** | T-now | Newest published MNAR time-series imputer with identification theory |
 | not-MIWAE (Ipsen et al.) | ICLR 2021 | ✓ (TF; port to torch) | **main** | T-now | Canonical deep self-masking model; the same likelihood form as TILT step 1 |
-| GINA (Ma & Zhang) | NeurIPS 2021 | **[to verify in S0]** | main if code exists | T-now | Identifiable MNAR; real MNAR evaluation |
+| GINA (Ma & Zhang) | NeurIPS 2021 | ✗ (no code found, S0 2026-12-03) | related work | T-now | Identifiable MNAR; real MNAR evaluation |
 | DiffPuter (Zhang et al.) | ICLR 2025 | ✓ | **main** (applied to flattened windows) | T-now | Published 2025 EM + diffusion imputer; its paper includes MNAR settings |
 | **Time-series imputers, trained per dataset** | | | | | |
 | T1 (Park et al.) | ICLR 2026 | ✓ | **main** | T-now | Newest published TS imputer |
@@ -363,14 +363,14 @@ OpenAlex/arXiv on 2026-12-03 (§18). "Code" means an official repository that we
 | Sundial | ICML 2025 | weights on HF (remote code) | audited + main zero-shot | both | Published 2025 TSFM; impute-first family |
 | TimesFM (2.5 checkpoint of the ICML 2024 model) | ICML 2024 | ✓ | audited + main zero-shot | both | Published family |
 | Moirai (2.0 checkpoint; Moirai 1 is ICML 2024) | ICML 2024 family; the 2.0 report is a preprint | ✓ | audited | both | Published family |
-| TS-ICL | NeurIPS 2026 **[venue to verify]** | ✓ (EDF-Lab/ts-icl) | main if the venue is verified, else secondary | T-now | Zero-shot imputation FM |
+| TS-ICL | NeurIPS 2026 [verified, poster 148825; arXiv 2606.05878] | ✓ (EDF-Lab/ts-icl; weights `taharnbl/TS-ICL`, non-commercial licence, research OK) | **main** | T-now | Zero-shot imputation FM |
 | MoTM (Le Naour et al.) | TMLR 2026 | ✗ (repo 404) | main on reported numbers only | T-now | Published imputation FM |
 | **Simple and statistical (always run)** | | | | | |
 | Linear interpolation, LOCF, seasonal naive, censored GPD | standard methods | ours | reference | both | Toye et al. 2025 show linear interpolation is hard to beat |
 | **Secondary (preprints)** | | | | | |
 | PRDIM, LIFTS, TabImpute, Sunesh et al., Toto 2.0, t0, Chronos-2 (as a fixed-baseline row), COIN (if it exists) | arXiv / unverified | mixed | secondary | mixed | Comparison, ideas, reported numbers |
 | **Published, but no code found** (cite; compare on reported numbers where the protocol matches) | | | | | |
-| LSCD (ICML 2025), HELIX (ICML 2026), RefiDiff (AAAI 2026), SADI / Islam et al. (AAAI 2025), IdealTSF (AAAI 2026; repo too small to run, re-check in S0) | peer-reviewed | ✗ | related work | — | Completeness of the related-work table |
+| LSCD (ICML 2025), HELIX (ICML 2026), RefiDiff (AAAI 2026), SADI / Islam et al. (AAAI 2025), IdealTSF (AAAI 2026; repo moved to SIXLJH/IdealTSF, 31 files, no licence, S0) | peer-reviewed | ✗ | related work | — | Completeness of the related-work table |
 
 **[FLAG] Do not let the audited TSFMs pose as baselines.** TILT on Chronos-2 vs zero-shot Chronos-2 is
 an ablation (B2 vs B0), not a baseline comparison. The baseline claim is TILT vs DMM, not-MIWAE, T1,
@@ -503,11 +503,11 @@ decides which T2 terms apply to which model, and where the H4 oracle interventio
 |---|---|---|---|---|---|---|
 | Chronos-2 (and Chronos-Bolt) | NaN kept. After scaling and patching, missing points set to 0; patch attention mask is true if ≥ 1 point in the patch is recorded (`chronos2/model.py` ≈ l.395–442) | recorded points only (`nanmean`) | `loc = nanmean(x)`, `scale = √nanmean((x−loc)²)` (population, ddof = 0); scale 0 → eps 1e-5; optional arcsinh (config default off, shipped value **[to verify]**) (`chronos_bolt.py:95`) | yes (mask meta-feature) | ✓ `loc_scale` argument of `InstanceNorm` | observed-moment |
 | TiRex | NaN → 0 (`nan_mask_value = 0`); a per-point mask is concatenated to each token (`tirex.py:185, 243`) | recorded points only | same as Chronos (`patcher.py:22`); scale 0 → \|loc\| + eps | yes (per-point) | ✓ patch `PatchedTokenizer.scaler.get_loc_scale` | observed-moment; **sLSTM recurrence in bf16** (`slstm/cell.py:55`, torch backend), so numerical resolution ν ≈ 1e-2 σ (R002) |
-| Moirai 2.0 | NaN filled **before** the model by `CausalMeanImputation` (leading NaN → next value; others → running mean of the past) (`moirai2/forecast.py:470`); `observed_mask = ~isnan` is computed before filling and passed in | recorded points only (`observed_mask * ~prediction_mask`, `module.py:142`) | `PackedStdScaler(correction=1, minimum_scale=1e-5)`: mean over recorded points, Bessel-corrected std | yes (mask concatenated, `module.py:150`) | ✓ replace `module.scaler` | observed-moment |
-| TimesFM 2.5 | leading NaN stripped, then **linear interpolation** (`np.interp`) before the model (`timesfm_2p5_base.py`) | the interpolated series | per-patch **running** mean/std (`update_running_stats`: pooled-variance update, population std), causal across patches | **no** (mask-blind after interpolation) | ✗ (needs a code patch; H4 not applied) | interpolated-moment, causal |
-| Sundial | no NaN support in the generation code; we feed a linearly interpolated context (same as TimesFM) | the interpolated series | RevIN mean/std over the whole context (HF remote code **[to verify in S0]**) | no | ✗ | interpolated-moment |
+| Moirai 2.0 | default entry (`get_default_transform`, `forecast.py:1019-1039`): gluonts `CausalMeanValueImputation` before the model (leading NaN → first recorded value; later NaN → running mean of the past). `Moirai2Forecast.predict` instead fills **0 in raw units** (uni2ts `CausalMeanImputation` transposes its (L, 1) input, `forecast.py:472`, `imputation.py:75-96`); the wrapper uses the default entry [verified S0]. `observed_mask = ~isnan` is computed before filling and passed in | recorded points only (`observed_mask * ~prediction_mask`, `module.py:142-147`) | `PackedStdScaler(correction=1, minimum_scale=1e-5)`: mean over recorded points, Bessel std, `scale = √(var + 1e-5)` (inside the root, `packed_scaler.py:98-125`), so L6 holds to ≈ 1e-5 / var | yes (mask concatenated, `module.py:149-151`) | ✓ replace `module.scaler`. For H > 64 the model recurses and re-scales with its own predicted tokens; the hook covers the context-only call (`oracle_scope = "first"`) | observed-moment |
+| TimesFM 2.5 | leading NaN stripped, then **linear interpolation** (`np.interp`) before the model (`timesfm_2p5_base.py`) | the interpolated series | per-patch **running** mean/std (`update_running_stats`: pooled-variance update, population std), causal across patches | **no** (mask-blind after interpolation) | ✗ (needs a code patch; H4 not applied) | interpolated-moment, causal; wrapper keeps `infer_is_positive = True` (upstream default) |
+| Sundial | no NaN handling in the remote code; we feed a linearly interpolated context (`tasks.interp_fill`); the patch mask is all ones (`hf:modeling_sundial.py:42,53`, commit 3212e42) | the interpolated series | RevIN **outside** the network, in `generate`: mean and population std + 1e-5 over the whole context (`hf:ts_generation_mixin.py:30-38`) [verified S0] | no | ✓ exact: the wrapper applies RevIN itself and calls `forward(revin=False)`, so the oracle (loc, scale) replaces it without a patch | interpolated-moment; generative (100 flow-matching samples, seeded CPU noise, common across arms; quantile MC error ≈ 0.05σ) |
 | Toto 2.0 (secondary) | no NaN handling at inference: the padding mask defaults to all-true (`inference/forecaster.py:277`). NaN → 0 only in the dataset utilities | depends on the padding mask we pass | `CausalPatchStdMeanScaler` (Welford, causal per patch), weighted by the padding mask | via the padding mask only; whether a mid-sequence padding mask is valid is **[to verify]** | possible (scaler is a module) | causal |
-| t0 | **[to verify in S0]** (code not yet read) | — | — | — | — | — |
+| t0 (t0-gamma) | NaN → MISSING mask + raw value 0 (`data.py:111-124`); gamma `scaler_zero_no_value=false`, so the cell enters as asinh((0−loc_t)/scale_t) (`scaler.py:106-120`); leading NaN → PAD via `trim_leading_missing` (`forecaster.py:363-379`) | recorded points only, causal running per step (`scaler.py:32-53,105,109`) | Welford running mean, Bessel std, `scale = max(std, 0.01)` (`std_clamp`), then asinh; output `sinh(·)·scale+loc` at patch end (`scaler.py:138-143`) | yes, per-point validity bit (`patch_encoder.py:73,76`) | ✗ (running (V,T) stats; no identity test; H4 not applied) | causal observed-moment, raw-0 fill (**not affine-equivariant**: L6 fails by construction) |
 
 **What this means for the theory and the audit.**
 1. **Two families, two different T2 laws.**
@@ -746,15 +746,16 @@ rests only on preprint models.
 
 | Model | Why | Status |
 |---|---|---|
-| TS-ICL (27M, time-indexed) | SOTA zero-shot imputation per its paper | Weights and code availability **[to verify in S0]** |
-| MoTM | TMLR 2026 imputation FM | Code **[to verify in S0]** |
+| TS-ICL (27M, time-indexed) | SOTA zero-shot imputation per its paper | Code EDF-Lab/ts-icl, weights `taharnbl/TS-ICL` [verified 2026-12-03]; non-commercial licence |
+| MoTM | TMLR 2026 imputation FM | Repo 404 [verified 2026-12-03] → reported numbers only. A companion paper of the same group (arXiv 2511.05980) has code at TaharNbl/TSFM_Imputation; whether it reproduces MoTM **[to verify]** |
 | TabPFN-TS | Time-indexed regression baseline used by MoTM/TS-ICL | Weights non-commercial (research OK); run locally on the GPU only, never in cloud mode |
 
 ### 8.3 MNAR specialists and classic imputers
 
 - **not-MIWAE:** official code (PyTorch port if needed).
-- **PRDIM and DMM:** code availability **[to verify in S0]**. If code is unavailable they are cut, and
-  the PRDIM-protocol track compares against PRDIM's *reported* numbers.
+- **PRDIM and DMM:** no code found (S0, 2026-12-03; PRDIM arXiv 2605.25439, DMM IJCAI 2025 paper 532 /
+  arXiv 2505.07180). Both are compared on their *reported* numbers only (PRDIM-protocol track; DMM's own
+  datasets). GINA: no code either → related work.
 - **SAITS, BRITS, CSDI:** via PyPOTS.
 - **GRU-D.**
 
@@ -791,15 +792,15 @@ How many and why:
 |---|---|---|---|---|---|---|---|---|---|---|
 | D0 | — | Synthetic | AR(p), VAR(8), GARCH(1,1)-t, regime-switching; Gaussian and GPD innovations | 2,000 series × 4,096 steps | — | generated, ~0.1 GB | ours | known π for every M | synthetic z, corr 0.3/0.5/0.7/0.9 | NeuMiss oracle; DMM synthetic |
 | D1 | R | Hydrology | CAMELSH hourly streamflow (Tran et al. 2025) + USGS Water Data API for 2025–26 | 200 basins | 1 h | ~2–5 GB → ~0.3 GB | CC BY 4.0 [verified] | yes: gauge loss at flood peaks (Nolichucky 03465500, Helene 2024) | basin precipitation | — |
-| D2 | R | Air quality | EPA AQS hourly PM2.5 (88101), California 2017–2025 | 60 monitors | 1 h | 0.5 GB → 0.05 GB | US public domain | yes: null codes AV/AN/BK on smoke days | HRRR-Smoke (only if non-assimilating, K10); distant monitors | Huang et al. 2026 |
+| D2 | R | Air quality | EPA AQS hourly PM2.5 (88101), California 2017–2025 | 60 monitors | 1 h | 0.5 GB → 0.05 GB | US public domain | yes: null codes AV/AN/BK on smoke days | operational HRRR-Smoke (no AQ assimilation [verified S0], smoke days only); distant monitors | Huang et al. 2026 |
 | D3 | R | Coastal | NOAA CO-OPS water level, Gulf/Atlantic | 30 stations | 1 h | 0.1 GB → 0.03 GB | US public domain | yes: Sandy Hook (Sandy 2012), Naples (Ian 2022) | astronomical tide prediction | — |
-| D4 | R | Weather | NOAA ISD/ASOS hourly wind speed + pressure, hurricane coast | 40 stations | 1 h | ~1 GB → 0.05 GB | US public domain | likely: anemometer failures at peak wind **[to verify cases in S0]** | sea-level pressure; neighbouring stations | — |
-| D5 | R | Industry / energy | Penmanshiel wind-farm SCADA (Zenodo) | 14 turbines (WT08 first) | 10 min | 3.6 GB (runner only) → 0.1 GB | CC BY 4.0 [verified] | likely: gaps and downtime at high wind **[to verify in S0]**; met-mast wind gives a real selection curve | met-mast / neighbour-turbine wind | SensorFault-Bench (same turbine, WT08) |
-| D6 | R | Health (ICU) | PhysioNet 2019 Sepsis Challenge | 3,000 patients; HR, MAP, SBP, Resp, SpO2, Temp | 1 h | ~0.1 GB → 0.02 GB | Open Access [verified]; exact licence **[to verify]** | yes: informative clinical sampling (M5-like), no ground truth | other vitals | LIFTS (same data) |
-| D7 | R | Health (glucose) | Open CGM with LO/HI censoring. Candidate: Shanghai T1DM/T2DM (Zhao et al., Sci Data 2023) **[to verify licence and LO/HI coding]** | ~100 patients | 15 min | < 0.1 GB | CC BY 4.0 **[to verify]** | yes: range censoring (real M1) + signal loss | meal/insulin logs if present | — |
-| D8 | B | Energy | ETTh1 + ETTm1 (one source, two resolutions, counted once) | 7 channels | 1 h / 15 min | 13 MB | ETDataset licence **[to verify]** | no | other channels | PRDIM (ETTm1), DMM, SensorFault-Bench (ETTh1) |
-| D9 | B | Weather | Weather (Jena 2020, 21 variables) | 21 channels | 10 min | 7 MB | public benchmark | no | other channels | DMM, TimeDiT, MoTM |
-| D10 | B | Finance | Exchange (8 FX, daily 1990–2016) + STOCK (GOOG daily 2004–2019) | 8 + 6 channels | 1 day | < 1 MB each | public benchmarks **[to verify]** | no (finance MNAR = halts, stale quotes → semi-synthetic M2b) | other currencies / OHLC | PRDIM (STOCK), DMM (Exchange) |
+| D4 | R | Weather | NOAA ISD/ASOS hourly wind speed + pressure, hurricane coast | 40 stations | 1 h | ~1 GB → 0.05 GB | US public domain | yes: anemometer failures at peak wind [verified: Michael 2018 Tyndall AFB, Laura 2020 KLCH/KCWF, NWS]; ISD coding of the lost hours [to verify at build] | sea-level pressure; neighbouring stations | — |
+| D5 | R | Industry / energy | Penmanshiel wind-farm SCADA (Zenodo) | 14 turbines (WT08 first) | 10 min | 3.6 GB (runner only) → 0.1 GB | CC BY 4.0 [verified] | yes: NaN gaps, status stops ("Max. wind speed"), downtime and curtailment columns [verified S0]; **no met mast** | neighbour-turbine nacelle wind; grid-meter power | SensorFault-Bench (same turbine, WT08) |
+| D6 | R | Health (ICU) | PhysioNet 2019 Sepsis Challenge | 3,000 patients; HR, MAP, SBP, Resp, SpO2, Temp | 1 h | ~0.1 GB → 0.02 GB | CC BY 4.0 [verified S0] | yes: informative clinical sampling (M5-like), no ground truth | other vitals | LIFTS (same data) |
+| D7 | R | Health (glucose) | Open CGM with LO/HI censoring. Shanghai T1DM/T2DM **rejected** (unflagged floor clip at 39.6 mg/dL, no ceiling, licence null; S0). Candidates: BUT CGM (CC BY 4.0), BIG IDEAs (ODC-By) **[LO/HI coding to verify]** | ~100 patients | 15 min | < 0.1 GB | CC BY 4.0 **[to verify]** | yes: range censoring (real M1) + signal loss | meal/insulin logs if present | — |
+| D8 | B | Energy | ETTh1 + ETTm1 (one source, two resolutions, counted once) | 7 channels | 1 h / 15 min | 13 MB | CC BY-ND 4.0 [verified]: not redistributed, rebuilt in session + hash check | no | other channels | PRDIM (ETTm1), DMM, SensorFault-Bench (ETTh1) |
+| D9 | B | Weather | Weather (Jena 2020, 21 variables) | 21 channels | 10 min | 7 MB | MPI-BGC, CC BY 4.0 [S0 lookup] | no | other channels | DMM, TimeDiT, MoTM |
+| D10 | B | Finance | Exchange (8 FX, daily 1990–2016) + STOCK (GOOG daily 2004–2019) | 8 + 6 channels | 1 day | < 1 MB each | Exchange (LSTNet repo): no licence → rebuilt in session + hash check; STOCK **[to verify]** | no (finance MNAR = halts, stale quotes → semi-synthetic M2b) | other currencies / OHLC | PRDIM (STOCK), DMM (Exchange) |
 | D11 | B | Traffic | PEMS-BAY | 50 of 325 sensors | 5 min | 86 MB → 15 MB | Caltrans PeMS, public | partly (detector failures) | neighbouring sensors | PRDIM, MoTM |
 | D12 | B | Industry | SKAB (valve1 + anomaly-free) | 8 sensors | 1 s | 34 MB repo | GPL-3.0 [verified] | no | other channels | Varverakis et al. 2026 |
 
@@ -840,7 +841,7 @@ Rules:
 | D2 | Do null-coded hours cluster at high smoke? Logistic regression of onset on smoke | HRRR-Smoke; distant monitors |
 | D3 | Hurricane gauge failures | STN high-water marks |
 | D4 | Anemometer failures at peak wind | Pressure-implied wind; neighbours |
-| D5 | **Real selection curve:** P(record missing \| met-mast wind) vs TILT's π̂ from turbine data + TSFM prior | Met mast (records during turbine gaps) |
+| D5 | **Real selection curve:** P(record missing \| neighbour-turbine wind) vs TILT's π̂ from turbine data + TSFM prior | Neighbour-turbine nacelle wind, grid-meter power (no met mast exists, S0) |
 | D6 | Is TILT's π̂ clinically sensible (sicker = measured more)? | Outcome labels (sepsis) as an indirect check |
 | D7 | Real known-threshold censoring (M1) | LO/HI flags give the bound |
 
@@ -905,28 +906,28 @@ Each stage has a gate. Do not start the next stage until the gate result is logg
 
 | Stage | Goal | What runs | Where | Approx time | Want / expect | If yes → / if no → |
 |---|---|---|---|---|---|---|
-| **S0** Setup | Working pipeline, data, checks | Package skeleton; **laws L1–L19 as unit tests** (§5.4); `ci.yml`; 2×T4 runner (§12.7); data jobs for **Tier B + D0 first** (small, fast), then Tier R; Kaggle launcher smoke test on **all six accounts** (one model family each, §12.6); L6 equivariance check per model; secrets; S0 checks (below) | Actions + 6 short Kaggle sessions | 3 days | CI green; one end-to-end Kaggle run per account; every model environment loads and passes L6; ≥ 6 datasets processed | → S1, S2 / fix |
+| **S0** Setup | Working pipeline, data, checks | Package skeleton; **laws L1–L19 as unit tests** (§5.4); `ci.yml`; 2×T4 runner (§12.7); data jobs for **Tier B + D0 first** (small, fast), then Tier R; Kaggle launcher smoke test on **all six accounts** (one model family each, §12.6); L6 equivariance check per model; secrets; S0 checks (below) | Actions + 6 short Kaggle sessions | 3 days | CI green; one end-to-end Kaggle run per account; every model environment loads and passes L6, **or its L6 failure is explained by a verified mechanism** (§5.5, e.g. t0's raw-0 fill; §19); ≥ 6 datasets processed | → S1, S2 / fix |
 | **S1** Theory checks | Numbers before proofs | D0: T1 predicted vs measured bias and PIT; T2 scale bias; T3 Hill + grid-truncated mass; T4 π recovery; T5 with injected prior error; T6 bound coverage; T7 lag vs shadow GMM; history-iteration convergence | Actions CPU | 1–2 days (parallel with S2) | Formulas within Monte Carlo error | → write proofs / adjust statements |
 | **S2** Probe (**kill gate**) | Is the effect real, and *which law explains it*? | D8 (ETTh1), D11 (PEMS-BAY, **1,000 windows**, power §7.3), D9 (or D1 if ready). **Gate models: Chronos-2 + TiRex (frozen).** Also run, in parallel on A3–A6 for information only: TimesFM 2.5, Moirai 2.0, Sundial, t0. Mechanisms M0, M2a-up, M2b at m = 30%; 3 seeds; T-fc + T-now. **Cheap diagnostics in the same pass:** B0-LI; B4 oracle context; oracle-scale (H4, Chronos-2/TiRex/Moirai); B1 oracle-π tilt on T-now (CPU post-processing of the saved quantile grids, no extra GPU); grid-truncation mass (L11). **Measures throughput** for every model | Kaggle A1–A6 in parallel | 4–8 GPU-h in total (≤ 2 per account) | H1 CI excludes 0 for both gate models on ≥ 2 of 3 datasets; T-now bias sign as T1 predicts | → **G2** (§11.1) / **kill rule** (§2) |
 | **S3** Full audit | C1 (H1–H4, E1, E2) | 6 TSFMs × 12 datasets × 11 mechanisms × m ∈ {10, 30}% × 3 seeds (5 for primary) × T-fc + T-now; imputation FMs on T-now; oracle-scale intervention (H4); rate sweep 5/50% for M0 and M2a-up | Kaggle A1–A6 in parallel (allocation set at G2) | 40–70 session-h (recompute after S2) | Damage grows with selection strength; bias matches T1; normalisation explains part of it | → S4 / reframe as "effect only in X" |
 | **S4** Method | C3 (H5–H7) | π fits (Actions); B1, B2, B2-tail, B2-lag, B2-shadow; Γ-bounds; ablations; fix chosen at G2 (§11.1); B3 LoRA only if G2's training rule fires | Actions + Kaggle | 15–30 GPU-h | B2 removes ≥ 50% of the gap; failures exactly where T5/T7 say | → S5 / analyse which step fails |
-| **S5** Real MNAR | External validity (E4) | §9.3 analyses for D1–D7 | Actions + Kaggle | 5–10 GPU-h | Same direction as semi-synthetic; D5 π̂ matches the met-mast curve | → S6 / report as a limitation |
+| **S5** Real MNAR | External validity (E4) | §9.3 analyses for D1–D7 | Actions + Kaggle | 5–10 GPU-h | Same direction as semi-synthetic; D5 π̂ matches the neighbour-wind curve | → S6 / report as a limitation |
 | **S6** Baselines + robustness | Reviewer questions | PyPOTS imputers; GRU-D; not-MIWAE/PRDIM/DMM (PRDIM-protocol track, E3); L sweep {256, 512, 2048}; m sweep; π-family misspecification; mechanism-mismatch matrix; leakage split; post-release period | Kaggle A6 + others | 35–60 GPU-h | Conclusions stable | → write up |
 | **S7** Write | Paper | Figures, tables, appendix proofs, code + mask release | Laptop | 10 days | Full draft by 2027-01-12 | → submit |
 
-**S0 checks:**
-- whether COIN and the power-forecasting paper exist;
-- code availability for TS-ICL, MoTM, PRDIM, DMM;
-- D4 failure cases;
-- D5 missingness vs wind;
-- D7 dataset choice;
-- D6/D8/D10 licences;
-- K10 shadow validity;
+**S0 checks** (all resolved 2026-12-03; sources in §19 and the R003/R004 entries):
+- ~~COIN and the power-forecasting paper~~ **not found** again → treated as non-existent (re-search in S7);
+- ~~code for TS-ICL, MoTM, PRDIM, DMM~~ TS-ICL **yes** (EDF-Lab/ts-icl, weights on HF, non-commercial); MoTM 404 (a companion repo TaharNbl/TSFM_Imputation exists, [to verify]); PRDIM, DMM **no** → reported numbers only (§8.3);
+- ~~D4 failure cases~~ **supported**: Michael 2018 Tyndall AFB (gust 139 mph "before the observation systems stopped reporting", NWS TAE) and Laura 2020 KLCH (133 mph "just before the KLCH ASOS equipment was destroyed"; the barometer kept recording) + KCWF (NWS LCH). Ian/Harvey anecdotal. How ISD codes the lost hours is checked when D4 is built;
+- ~~D5 missingness vs wind~~ **partly**: NaN gaps, status files ("Max. wind speed" stops) and downtime/curtailment columns exist; **no met mast** (nacelle anemometers only) → the real selection curve uses neighbour-turbine wind or grid-meter power (§9.3, §19);
+- ~~D7 dataset choice~~ Shanghai T1DM/T2DM **unsuitable for LO/HI**: floor clipped at 39.6 mg/dL without a flag (485 readings), no ceiling, figshare licence null. Candidates BUT CGM (PhysioNet, CC BY 4.0) or BIG IDEAs (ODC-By), LO/HI coding [to verify when D7 is built]. D7 stays first on the cut list;
+- ~~D6/D8/D10 licences~~ D6 CC BY 4.0; D8 ETDataset **CC BY-ND 4.0** and D10 Exchange (LSTNet) **no licence** → not redistributed: rebuilt in each session and checked against the committed `values_sha256` (§19);
+- ~~K10 shadow validity~~ operational **HRRR-Smoke assimilates no air-quality observations** (White et al., ACS EST Air 2026) → valid shadow on smoke days only; NWM only from **open-loop** products (the analysis assimilates USGS gauges);
 - ~~whether the Kaggle API can select the T4×2 accelerator~~ **yes**: `machine_shape = NvidiaTeslaT4` gives 2 × T4 (R001);
 - ~~which kaggle client version reads KGAT tokens (A4–A6)~~ **kagglesdk ≥ 0.1.28** (`KaggleClient(api_token=…)`); push verified on A4 (R002);
-- GINA code availability; TS-ICL venue; IdealTSF runnable or not (§4.6);
-- t0 and Sundial missing-input paths (§5.5 rows marked [to verify]);
-- whether a T4×2 session draws the weekly GPU quota at the same rate as a single GPU.
+- ~~GINA code; TS-ICL venue; IdealTSF~~ GINA no code → related work; TS-ICL NeurIPS 2026 [verified] → main; IdealTSF moved to SIXLJH/IdealTSF (31 files, no licence) → related work;
+- ~~t0 and Sundial missing-input paths~~ read from the code (§5.5 rows);
+- ~~quota rate of a T4×2 session~~ **1× wall time** (A4: 477.6 s session → 0.13 h of the 30 h week).
 
 **Cut list (pre-declared, in order).** If the schedule slips, cut these first: D7 → D4 → Toto 2.0 (already secondary) →
 PRDIM/DMM baselines → B3 LoRA → M4 → the m = 50% sweep. Anything not running by **Dec 30** is cut.
@@ -1082,7 +1083,7 @@ is proven early (K11) and S2 finishes in one day.
 | A1 | JSON key | owns the big Kaggle datasets; end-to-end smoke test | **gate model Chronos-2** (+ Chronos-Bolt) |
 | A2 | JSON key | smoke: TiRex env | **gate model TiRex** |
 | A3 | JSON key | smoke: TimesFM 2.5 env | TimesFM 2.5 (informative) |
-| A4 | KGAT token | smoke: Moirai 2.0 env (torch < 2.5) | Moirai 2.0 (informative) |
+| A4 | KGAT token | smoke: Moirai 2.0 env (uni2ts `--no-deps`, Kaggle torch kept) | Moirai 2.0 (informative) |
 | A5 | KGAT token | smoke: Sundial env (+ Toto 2.0 env test) | Sundial (informative) |
 | A6 | KGAT token | smoke: t0 env + PyPOTS/GRU-D env (needed from S3 on) | t0 (informative) |
 
@@ -1225,14 +1226,14 @@ Today is 2026-12-03. The deadline is 2027-01-22. That is 7 weeks.
 | K7 | Data access blocked or licence unclear (D4, D6, D7, D8, D10) | Medium | S0 checks; 7 Tier R + 5 Tier B leaves slack; cut D7/D4 first |
 | K8 | Kaggle session limits / T4 precision | Low–Med | Checkpoint per config; fp32 on T4 |
 | K9 | Forking paths / p-hacking | Low | Frozen thresholds (§2); every run logged (§20) |
-| K10 | Shadow invalid because it is built from the target (NWM assimilation; HRRR-Smoke assimilation) | Medium | S0 check; non-assimilating products only; precipitation fallback |
+| K10 | Shadow invalid because it is built from the target (NWM assimilation; HRRR-Smoke assimilation) | Medium | **Resolved S0:** operational HRRR-Smoke (no AQ assimilation, smoke days only); NWM open-loop only; precipitation fallback |
 | K11 | Package conflicts (Moirai torch < 2.5; Toto Python ≥ 3.12; TimesFM compile) | High for those models | One notebook per family; Sundial fallback for Toto |
 | K12 | USGS old WaterServices shut down 2027-02-22; slowed from mid-Nov 2026 | Certain | New Water Data API only; D1 download in week 2 at the latest |
 | K13 | Kaggle API cannot select T4×2, or KGAT tokens don't work in automation (A4–A6) | Medium | S0 check; fall back to "Save & Run All" on prepared notebooks |
 | K14 | Public repo: idea visible before submission; double-blind link | Medium | Accepted by Pushkar (Q4, public). Anonymised mirror (anonymous.4open.science) for the review link; no names in code or configs |
 | K15 | GitHub runner disk (~14 GB) too small for some raw downloads | Low–Med | Stream per year/station; delete raw after processing; add a free-disk-space step |
 | K16 | Public repo with paper PDFs: a publisher takedown (DMCA) disables the repo, and with it every Kaggle `git clone` | Low | Most PDFs are arXiv versions; on any notice, delete `papers/` from git history and move the PDFs to a private Kaggle dataset; the pipeline does not depend on `papers/` |
-| K17 | 2×T4 nondeterminism or quota surprises (a T4×2 session may draw the quota faster than one GPU) | Low–Med | S0 cross-GPU determinism check (§12.7); quota rate checked in S0 and the budget recomputed |
+| K17 | 2×T4 nondeterminism or quota surprises (a T4×2 session may draw the quota faster than one GPU) | Low–Med | **Resolved S0:** cross-GPU dev 0 (Chronos-2, TiRex); T4×2 drawn at 1× wall time |
 | K18 | Too few independent units for valid CIs on single-entity datasets (D8, D9, D10, D12) | **Certain if ignored** | Block bootstrap + Diebold–Mariano (§7.3); headline claims rest on multi-entity sets (D1–D7, D11) |
 | K19 | S2 underpowered, so a false "kill" | Medium | Power analysis (§7.3); 1,000 windows on D11; the kill rule needs a powered null |
 
@@ -1261,10 +1262,10 @@ Not investigated:
 | Q4 | Repo visibility | **Decided 2026-12-03: public** (Pushkar: "repo will be public"). It holds code, papers and small data (rule 9); credentials never. Risks K14, K16 |
 | Q5 | Kaggle allocation (§12.6) | Access to all six accounts verified 2026-12-03 (§19). Allocation proposed; Pushkar adds GitHub secrets |
 | Q6 | Title and method name (TILT) | Working names; final by week 5 |
-| Q7 | D7 CGM dataset | S0 check: Shanghai T1DM/T2DM vs other open CGM sets |
+| Q7 | D7 CGM dataset | Shanghai rejected (S0); BUT CGM or BIG IDEAs after checking LO/HI coding |
 | Q8 | Keep B3 (TILT-LoRA)? | Decided at **G2** by the training rule in §11.1 (training iff training-free is insufficient and training is doable) |
 | Q9 | Core six: Sundial in, Toto 2.0 out | **Decided by Claude 2026-12-03** (published-subset rule); Pushkar may veto |
-| Q10 | Main-baseline roster (§4.6) | Rule fixed by Pushkar (peer-reviewed only); roster by Claude; GINA/TS-ICL/IdealTSF status in S0 |
+| Q10 | Main-baseline roster (§4.6) | Rule fixed by Pushkar (peer-reviewed only); roster by Claude; S0: TS-ICL main; GINA, IdealTSF related work; PRDIM/DMM/MoTM reported numbers |
 
 ---
 
@@ -1299,7 +1300,7 @@ Checked against arXiv/OpenAlex on 2026-12-03 unless marked otherwise. PDFs are i
 | Ansari et al., Chronos-2 (report 2025; extended 2026) | arXiv 2510.15821; 2610.41956 | verified |
 | Cao et al., TimeDiT | arXiv 2409.02322 | verified (PDF) |
 | ImputeLLM, Applied Energy 2026 | 10.1016/j.apenergy.2026.127822 | verified (OpenAlex) |
-| COIN (ICLR 2027 submission); "Future of Power Forecasting" (Sci. Rep. 2026) | — | **not found; check in S0** |
+| COIN (ICLR 2027 submission); "Future of Power Forecasting" (Sci. Rep. 2026) | — | **not found** (S0 re-check 2026-12-03) |
 | Zhao et al., Chinese diabetes datasets (Shanghai T1DM/T2DM), Sci Data 2023 | 10.1038/s41597-023-01940-7 | verified (OpenAlex) |
 | Toye, Celik, Kleinberg, CHIL 2025 | PMLR 287 | verified |
 | Simpson & Northrop, Environmetrics 2026 | 10.1002/env.70075 | verified |
@@ -1391,6 +1392,14 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-03 | One Kaggle client for all six accounts: `kagglesdk >= 0.1.28` with `machine_shape = NvidiaTeslaT4` (`scripts/kaggle_ops.py`, replaces `kaggle_push.py` and the CLI). Every launcher runs `scripts/smoke_model.py` (L6, oracle-hook identity and liveness, repeat, cross-GPU, speed) before its units | kagglesdk 0.1.28 added the machine-shape field, so pushes can request T4×2. One auth path for JSON keys and KGAT tokens. The smoke check gives each account's environment its own S0 record | Claude |
 | 2026-12-03 | L6 / identity smoke thresholds become max(fp32 threshold, 3ν), with ν the model's measured numerical noise floor | TiRex failed the fp32 thresholds (L6 9.6e-3, identity 7.9e-3) because its sLSTM runs in bf16 by design; the law holds, the resolution is coarser. A model-agnostic floor beats a TiRex special case | Claude |
 | 2026-12-03 | Agent orchestration: Opus orchestrates and does diagnosis/design; Sonnet implements wrappers and builders; Haiku does lookups (§12.8, `AGENTS.md`) | Pushkar: "use opus for orchestration ... use sonnet and haiku ... alter their reasoning according to the work" | Pushkar |
+| 2026-12-03 | **Licence policy for processed data:** commit a processed file only if its licence allows redistribution. D8 (ETDataset, CC BY-ND 4.0) and D10 (LSTNet Exchange, no licence) are git-ignored and rebuilt in each session (`mnarfm.data.ensure`), then checked against `values_sha256` in the committed json; `prepare_data.py` refuses to overwrite a json whose hash differs | The repo is public; ND forbids redistributing derivatives. The hash keeps every session on bit-identical data (R003: D8 rebuilt from source, hash matched) | Claude |
+| 2026-12-03 | **L7 index-number bracket:** the oracle-scale effect is measured two ways, OS-in (hook, g(z_oracle)) and OS-out (analytic μ_full + σ_full·(q_B0 − μ_rec)/σ_rec), and their shares of the H1 gap are reported **only when the H1 CI excludes 0**; otherwise the relative effect vs B0 is reported | Shares are a ratio with the H1 gap in the denominator, unstable when the gap ≈ 0 (R002 TiRex: shares of −140 to +1,100). OS-in alone confounds normalisation with out-of-distribution tokens (TiRex OS-in +52–283%) | Claude |
+| 2026-12-03 | **S0 exit, L6 clause:** a model passes S0 if it passes L6 **or its L6 failure is explained by a verified mechanism** read from the code (§5.5). t0 fills NaN with raw 0, so it is not affine-equivariant by construction; Moirai's 1e-5 sits inside the √ | L6 is a property of the model as shipped; a model that violates it by design is still a legitimate audit target, and the violation is itself a finding (E2) | Claude |
+| 2026-12-03 | **Wrapper defaults = model as shipped:** TimesFM 2.5 `infer_is_positive = True`; Moirai 2.0 default transform entry (causal-mean fill; `predict()` zero-fills) and `oracle_scope = "first"`; Sundial `forward()` with 100 samples, seed 0 and a fixed batch size across arms (common random numbers); t0-gamma with `trim_leading_missing`, no post-processing flags | Audit the models people actually run; deviations would be our choice, not the model's | Claude |
+| 2026-12-03 | **Sundial joins H4.** Its RevIN sits outside the network (HF remote code at 3212e42), so the oracle (loc, scale) replaces it exactly without a patch. Supersedes the "TimesFM 2.5 and Sundial … analysed through E2" part of the H4 row above for Sundial only | Read from the code in S0 | Claude |
+| 2026-12-03 | **Kaggle launcher installs:** `pip install -c keep.txt` pins Kaggle's preinstalled CUDA torch for every family; `uni2ts==2.0.0` and `transformers==4.40.1` go in with `--no-deps` (their pins: torch < 2.5, numpy ~= 1.26, tokenizers < 0.20 without a cp313 wheel), and `tokenizers` is removed for Sundial | One environment per family on Python 3.13 / torch 2.11 without replacing the GPU stack | Claude |
+| 2026-12-03 | **S0 desk outcomes:** D5's reference is neighbour-turbine wind / grid-meter power (no met mast); Shanghai CGM rejected for D7; K10 shadows = operational HRRR-Smoke (smoke days) and NWM open-loop only; TS-ICL main baseline; GINA, IdealTSF related work; PRDIM, DMM, MoTM on reported numbers | Tier-R desk check (Sonnet) and lookups (Haiku), spot-checked against NWS, Zenodo, White et al. 2026, water.noaa.gov | Claude |
+| 2026-12-03 | **T-now bias is reported as Δ vs the matched M0** (same dataset and model, pooled over seeds), next to the raw value. CI: entities resampled jointly for both arms when ≥ 20 entities, else each arm's gaps independently (`aggregate.delta_mean_ci`, tested) | R002: TiRex on D11 has +0.045σ bias under MCAR, where T1 predicts 0. That is a model–data baseline, not MNAR; T1's sign test applies to the difference | Claude |
 ---
 
 ## 20. Run log
@@ -1417,7 +1426,9 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 |---|---|---|---|---|---|
 | R000 | 2026-12-03 | S0 | Pipeline dry run, D0 synthetic, `naive-gaussian` reference model, CPU | laptop | pipeline works end to end; laws hold; found and fixed a path bug |
 | R001 | 2026-12-03 | S0 smoke + S2 probe | D8, gate models, M0 / M2a-up / M2b, m = 30%, 3 seeds | Kaggle A1 (Chronos-2), A2 (TiRex), T4×2 | Chronos-2: all smoke checks pass; T-now bias has the T1 sign; H1 significant for M2b only. TiRex: queued |
-| R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | launched |
+| R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: queued |
+| R003 | 2026-12-03 | S0 | D10 + D12 data, D8 rebuild with hash check | Actions `prepare.yml` | D10 14 series, D12 136 series; D8 rebuilt bit-identical |
+| R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | running |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -1449,7 +1460,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   - L5 / L11: signed PIT KS −0.11 to −0.15 (M2a-up; mass near 1); share of missing values above q0.9 = 0.204 (M2a-up), 0.151 (M2b), 0.109 (M0).
   - B1 oracle-π tilt removes 42–55% of the M2a-up T-now bias (77% on D0 with the reference model).
   - T-fc H1 (relative WQL gap, MNAR vs matched M0): M2a-up +2.8% [−1.2, 7.0] (n.s.); **M2b +6.2% [1.8, 14.3]**. B4 (full context) is 8–9% better than M0, so 30% MCAR missingness itself costs Chronos-2 ~8% on D8.
-  - H4 / L7: oracle-scale share 0.42 (M2a-up) vs 0.07 (M2b). Normalisation explains about 40% of the self-masking gap and almost none of the outage gap.
+  - H4 / L7: oracle-scale share 0.42 (M2a-up) vs 0.07 (M2b). **Superseded (R002, §19 L7 row):** the M2a-up share divides by an n.s. gap. With both arms, relative to B0: OS-in −1.2% (M2a-up) / −0.4% (M2b), OS-out +17.6% / +5.6%. Neither recovers the M0 level, so normalisation does not explain the gap on D8.
   - Impute-then-forecast: linear interpolation beats Chronos-2's native NaN path under M0 and M2a-up (LI share 1.8) but is much worse under M2b (WQL 0.236 vs 0.178; LI share −5.6), because M2b gaps are long blocks.
 - What it means: the pipeline, the T4×2 runner and the oracle hook are verified on a real TSFM. On D8 the T-now evidence matches T1, and the T-fc evidence is weak for self-masking and significant for outages. **No gate decision yet**: D8 has 14 single-source series (low power by design); S2's power comes from D11 (R002) and the second gate model.
 - Problems / surprises: (1) the launcher cloned the repo into `/kaggle/working`, so the clone was saved as kernel output → now `/tmp`; (2) `pull` wrote the kernel log in cp1252 → UTF-8; (3) `aggregate.py` reported T-now error in raw units mixing channels, and only per-seed CIs → σ units and seed-pooled gate tables; (4) A2's kernel stayed QUEUED for > 25 min while A1 started at once.
@@ -1461,5 +1472,36 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - How: `prepare.yml` run 47142031650 (two earlier attempts failed: 47141402224 legacy HDF5 attributes → h5py reader; 47141704873 read-only arrays under pandas copy-on-write → explicit copies) → `kaggle_ops.py push` at commit edc79e6
 - Config: `configs/S2_probe_b.yaml` (D11: 50 sensors, 1,000 windows, H 12; D9: 21 variables, 500 windows, H 96; L 512; same mechanisms, rate, seeds as R001)
 - Data: D11 2017-01-01 to 2017-06-30 (the DCRNN paper says May 31; the file ends June 30), zero-speed share 3e-5; D9 raw-NaN share 2.4e-4. L17: realised m 0.2997–0.3012 for all 18 masks.
+- Runtime / cost: A4 (TiRex) session 477.6 s wall = 0.13 h of quota (T4×2 is charged at 1× wall time). A1 (Chronos-2): queued for T4×2
+- Outputs: A4 kernel output (session scratchpad `runs/R002_A4`); tables to `results/tables/R002/` once Chronos-2 is in
+- Result (TiRex; pooled over 3 seeds; entity-cluster bootstrap; T-now error in entity-σ units):
+  - Smoke: repeat 0, cross-GPU 0, 158 windows/s per T4; ν ≈ 1e-2 σ (bf16 sLSTM), so L6 and identity are tested at 3ν (§19).
+  - L17: realised m 0.2997–0.3012.
+  - T-now (L3 / T1): D9 M0 −0.000 [−0.011, 0.017], **M2a-up −0.132 [−0.209, −0.063]**, **M2b −0.117 [−0.248, −0.017]**. D11 **M0 +0.045 [0.028, 0.065]**, **M2a-up −0.045 [−0.066, −0.029]**, M2b +0.013 [0.002, 0.024]. Share of missing values above q0.9 (M0 / M2a-up / M2b): D9 0.055 / 0.109 / 0.126; D11 0.074 / 0.131 / 0.108.
+  - B1 oracle-π tilt removes 38–57% (D9) and 63–74% (D11) of the M2a-up T-now bias.
+  - T-fc H1: D9 M2a-up +0.2% [−5.1, 6.0], M2b +9.5% [−1.1, 16.4]; **D11 M2a-up −5.5% [−8.2, −2.6]** (MNAR *better* than M0), M2b −0.5% [−5.3, 4.4].
+  - H4 / L7, relative to B0: OS-in +283% / +207% (D9 M2a-up / M2b), +52% / +64% (D11); OS-out +14% / +13% (D9), +10% / +11% (D11). Shares not reported (§19).
+  - B4 (full context) vs M0: +1.5% / +1.0% on D9 (30% MCAR costs TiRex nothing there), −17% / −18% on D11.
+- What it means:
+  1. **Δ vs matched M0 (§19), all with CIs excluding 0:** D9 M2a-up −0.132 [−0.205, −0.062], M2b −0.117 [−0.245, −0.023]; D11 M2a-up −0.091 [−0.116, −0.066], M2b −0.033 [−0.054, −0.012]. With Chronos-2 on D8 (Δ −0.127 [−0.160, −0.096], −0.032 [−0.057, −0.007]), **T1's sign holds in all 6 MNAR cells (2 models × 3 datasets)**. TiRex D8 pending.
+  2. **D11 has a +0.045σ bias under MCAR**, where T1 predicts 0. That is a model–data baseline (hypothesis, to test: the median of left-skewed speeds sits above the mean, because congestion pulls the mean down), not MNAR. T-now is therefore reported as Δ vs matched M0 (§19).
+  3. **H1 does not show for TiRex:** n.s. on D9, reversed on D11 M2a-up. Mechanism (hypothesis): M2a-up hides free-flow highs, which are near-constant (~65 mph) and cheap to lose, while matched M0 also hides congestion onsets. MNAR shows in what is imputed (T-now), not in forecast damage. **Kill-gate status:** H1 needs CI > 0 for both gate models on ≥ 2 of 3 datasets; TiRex has 0 of 2 so far. No decision until TiRex D8 (A2) and Chronos-2 D9/D11 (A1) are in.
+  4. Injecting the full-data (loc, scale) into TiRex (OS-in) makes it 1.5–3.8× worse: out-of-distribution tokens, not a normalisation fix. The analytic OS-out is 10–14% worse than B0. With Chronos-2 on D8, **H4 is not supported so far**: the damage is in the network's conditional g (term C of L7), not in the scale statistics. This is G2 input (TILT acts on the output, so it is not affected).
+- Problems / surprises: TiRex failed the fp32 smoke thresholds because its sLSTM runs in bf16 → ν-based thresholds (§19); oracle shares were ill-conditioned → OS-out arm + share guard (§19); `add_os_out` used float slice indices → int cast
+- Next: Chronos-2 R002 (A1) and TiRex D8 (A2), both queued
+
+### R003 — D10 Finance + D12 SKAB data; D8 rebuild under the licence policy (GitHub Actions)
+- Date / stage / who: 2026-12-03 / S0 / Claude (builders D10, D12 by a Sonnet agent, reviewed)
+- Where: GitHub Actions `prepare.yml` run 47148771712
+- How: commit fbb36fb; `prepare_data.py` (d08, d10, d12) → masks → `build_units.py` (R001 units rebuilt)
+- Result: D8 rebuilt from source in the session, `values_sha256` equal to the committed json (the build is deterministic, so in-session rebuilds are safe). D10: 14 series (8 FX + 6 STOCK), 82,814 points, no raw NaN. D12: 136 series (17 files × 8 sensors), 233,344 points, ~5.5% raw NaN from timestamp gaps. R001 units rebuilt identical
+- What it means: all five Tier B sets are built (D8–D12). D8 and D10 are not committed (licence, §19)
+- Next: Tier R builders after the S2 gate
+
+### R004 — S0 smoke on the last four model environments (Kaggle A3–A6)
+- Date / stage / who: 2026-12-03 / S0 / Claude (wrappers Moirai 2.0, Sundial, t0 by Sonnet agents, reviewed)
+- Where: Kaggle A3 `mnarfm-smoke-s0-timesfm25`, A4 `mnarfm-smoke-s0-moirai2`, A5 `mnarfm-smoke-s0-sundial`, A6 `mnarfm-smoke-s0-t0`; T4×2
+- How: commit 37cf24a; `kaggle_ops.py push --smoke only`; units `units/S0_<model>.json` = the R002 D11 smoke window (L 512, H 12, 20% M0 NaN), the same input the gate models were smoked on
+- Predictions (written before the run): TimesFM 2.5 L6 pass, ν ≈ 1e-6, no hook (identity / hook_live n/a). Moirai 2.0 L6 pass on D11 (high variance), identity 0, ν ≈ 2e-6, hook_live ≈ 2. Sundial L6 pass, identity 0, repeat 0, cross-GPU < 1e-5, ~30–40 windows/s. **t0 L6 fails** (raw-0 fill; dev of order 0.1–1 s). Main install risk: transformers 4.40.1 on Python 3.13 (Sundial)
 - Runtime / cost / Result / What it means: pending
 
