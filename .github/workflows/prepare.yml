@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -e .
+      - run: pip install -e .[data]
       - name: Build datasets
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d"; done

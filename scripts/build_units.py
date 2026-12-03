@@ -24,6 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_masks import mask_id  # noqa: E402
 
 
+def per_ds(v, ds):
+    """A config value may be one number or a {dataset: number} map (plan.md §9.2 sets L and H per dataset)."""
+    return v[ds] if isinstance(v, dict) else v
+
+
 def gap_onsets(rec, ys, L, split, cap, seed):
     out = []
     for e, (r, y) in enumerate(zip(rec, ys)):
@@ -48,11 +53,12 @@ def main():
     a = ap.parse_args()
     cfg = yaml.safe_load(Path(a.config).read_text())
     units, n_shard = [], cfg["shard_size"]
-    common = {"model": a.model, "L": cfg["L"], "H": cfg["H"], "taus": cfg["taus"]}
     for ds in cfg["datasets"]:
+        L, H = per_ds(cfg["L"], ds), per_ds(cfg["H"], ds)
+        common = {"model": a.model, "L": L, "H": H, "taus": cfg["taus"]}
         dpath = f"{cfg['data_dir']}/{ds}.parquet"
         ys = io.load_series(dpath)
-        wins = sample_windows(ys, cfg["L"], cfg["H"], cfg["split"], cfg["stride"], cfg["n_windows"][ds], seed=cfg["run_id"])
+        wins = sample_windows(ys, L, H, cfg["split"], per_ds(cfg["stride"], ds), cfg["n_windows"][ds], seed=cfg["run_id"])
         wl = [[w.entity, w.origin] for w in wins]
         for mech in cfg["mechanisms"]:
             for m in cfg["rates"]:
@@ -66,7 +72,7 @@ def main():
                                           "payload": {**common, "task": "tfc", "dataset": dpath, "mask": mpath,
                                                       "windows": wl[k : k + n_shard]}})
                     rec = io.load_mask(mpath, ys)
-                    ons = gap_onsets(rec, ys, cfg["L"], cfg["split"], cfg["tnow_onsets"], seed=(cfg["run_id"], mid))
+                    ons = gap_onsets(rec, ys, L, cfg["split"], per_ds(cfg["tnow_onsets"], ds), seed=(cfg["run_id"], mid))
                     for k in range(0, len(ons), n_shard):
                         units.append({"run_id": cfg["run_id"], "config_id": f"tnow|{ds}|{mid}|{a.model}",
                                       "shard_id": k // n_shard, "cost": 1.0,

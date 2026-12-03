@@ -1,0 +1,23 @@
+# S2 probe, second batch (kill gate) — plan.md §11: D11 PEMS-BAY (1,000 windows, power §7.3) and D9 Weather.
+# Same mechanisms, rate and seeds as R001 (configs/S2_probe.yaml, D8). L and H per dataset follow plan.md §9.2.
+run_id: R002_S2_probe_b
+data_dir: data/processed
+mask_dir: data/masks
+datasets: [d11_pemsbay, d09_weather]
+mechanisms:
+  - {name: M0}
+  - {name: M2a, direction: up}
+  - {name: M2b}
+rates: [0.3]
+seeds: [0, 1, 2]
+split: [0.8, 1.0]            # test portion only for zero-shot models (plan.md §9.2)
+L: 512
+H: {d11_pemsbay: 12, d09_weather: 96}
+stride: {d11_pemsbay: 12, d09_weather: 96}
+n_windows: {d11_pemsbay: 1000, d09_weather: 500}
+taus: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+shard_size: 100
+tnow_onsets: {d11_pemsbay: 1000, d09_weather: 500}
+models:                      # account -> model family (plan.md §12.6)
+  A1: chronos2
+  A2: tirex
