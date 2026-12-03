@@ -1,0 +1,44 @@
+# Data and run outputs live on Kaggle Datasets / GitHub Releases, never in git (AGENTS.md rule 6)
+data/
+results/runs/
+*.parquet
+*.feather
+*.nc
+*.h5
+*.zip
+*.tar.gz
+
+# Model weights and checkpoints
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Credentials
+kaggle.json
+kaggle*.json
+.env
+.env.*
+*.key
+*.pem
+
+# Not part of this project (AGENTS.md rule 7)
+c/
+base_papers/
+input/
+
+# Paper PDFs: copyrighted, and this repo is public. The list lives in plan.md §18.
+papers/**/*.pdf
+
+# Python / notebooks / OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
+Thumbs.db
