@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-data = ["tables>=3.8"]  # PyTables, for D11's HDF5 file (prepare.yml only)
+data = ["h5py>=3.8"]  # D11's HDF5 file (prepare.yml only)
 dev = ["pytest>=8"]
 # One Kaggle environment per model family (plan.md §8 environment rule); install only the one you run.
 chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0"]
