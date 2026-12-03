@@ -132,23 +132,31 @@ def cmd_pull(a) -> None:
     req.user_name = username(a.account)
     req.kernel_slug = slug_for(a.units, a.smoke_only)
     req.page_size = 200
-    n, log = 0, None
+    files, log = [], None
     while True:
         r = api.list_kernel_session_output(req)
         log = log or r.log
-        for f in r.files:
-            if a.only and not any(s in f.file_name for s in a.only.split(",")):
-                continue
-            out = dest / f.file_name
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(requests.get(f.url, timeout=120).content)
-            n += 1
+        files += [(f.file_name, f.url) for f in r.files
+                  if not a.only or any(s in f.file_name for s in a.only.split(","))]
         if not r.next_page_token:
             break
         req.page_token = r.next_page_token
+
+    def fetch(item):
+        name, url = item
+        out = dest / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        resp = requests.get(url, timeout=120)
+        resp.raise_for_status()
+        out.write_bytes(resp.content)
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(8) as ex:  # one file per request; sequential pulls took ~1 s per file
+        list(ex.map(fetch, files))
     if log:
         (dest / "kernel_log.json").write_text(log if isinstance(log, str) else json.dumps(log), encoding="utf-8")
-    print(f"pulled {n} files to {dest}")
+    print(f"pulled {len(files)} files to {dest}")
 
 
 def cmd_quota(a) -> None:
