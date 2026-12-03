@@ -1,0 +1,72 @@
+{
+ "name": "d08_ett",
+ "entities": [
+  "ETTh1/HUFL",
+  "ETTh1/HULL",
+  "ETTh1/MUFL",
+  "ETTh1/MULL",
+  "ETTh1/LUFL",
+  "ETTh1/LULL",
+  "ETTh1/OT",
+  "ETTm1/HUFL",
+  "ETTm1/HULL",
+  "ETTm1/MUFL",
+  "ETTm1/MULL",
+  "ETTm1/LUFL",
+  "ETTm1/LULL",
+  "ETTm1/OT"
+ ],
+ "freq": {
+  "ETTh1": "1h",
+  "ETTm1": "15min"
+ },
+ "split_index": {
+  "ETTh1": {
+   "calibration": [
+    0,
+    8640
+   ],
+   "val": [
+    8640,
+    11520
+   ],
+   "test": [
+    11520,
+    14400
+   ]
+  },
+  "ETTm1": {
+   "calibration": [
+    0,
+    34560
+   ],
+   "val": [
+    34560,
+    46080
+   ],
+   "test": [
+    46080,
+    57600
+   ]
+  }
+ },
+ "single_source": true,
+ "licence": "ETDataset licence [to verify]",
+ "n_entities": 14,
+ "lengths": [
+  14400,
+  14400,
+  14400,
+  14400,
+  14400,
+  14400,
+  14400,
+  57600,
+  57600,
+  57600,
+  57600,
+  57600,
+  57600,
+  57600
+ ]
+}
