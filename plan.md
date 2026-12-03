@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S2 probe: gate data complete, kill rule does not fire (R006)**. S0 closed 2026-12-04 (R004). S1 not started. Informative models running (R005). **Next stop: review gate G2 (§11.1)** |
+| Current stage | **S2 done for the gate models; at review gate G2 (§11.1).** S0 closed 2026-12-04 (R004). S1 done (R007: MUST checks pass on Actions). S2 gate data complete, kill rule does not fire (R006). Informative models: Moirai in, Sundial being collected, TimesFM 2.5 and t0 queued (R005) |
 | Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
 | Last updated | 2026-12-04 (fifth revision: S0 closed, S2 gate data for both gate models, R006) |
-| Next action | Agent: collect R005 (A3, A5, A6); run S1 on Actions (T1-predicted bias per config, needed for G2's H2 slope test). Then **stop at G2**: H1 is not shown at S2 power while the T-now bias holds everywhere, so G2 must decide whether the paper continues as imputation + correction with T-fc secondary (§2). Pushkar: read R006 before G2 |
+| Next action | Agent: finish R005 (Sundial, TimesFM, t0). **G2 with Pushkar** (§11.1): (1) H1 not shown at S2 power while the T-now bias holds in every cell: continue as imputation + correction with T-fc secondary (§2), or buy power for H1; (2) M2b's comparator: M0 or the pattern-matched M0b; (3) TILT step 3: replace causal history iteration by a smoother (R007). Nothing after S2 starts before G2 is logged in §19/§20 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
