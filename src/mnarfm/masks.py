@@ -1,0 +1,278 @@
+"""Missingness mechanisms M0-M5 (plan.md §5.2).
+
+Every mechanism returns a boolean array ``recorded`` (True = recorded, i.e. r = 1). Values are
+standardised with the **full-data** mean and std of each series (ỹ in §5.1), so the selection acts on
+true values, never on recorded statistics. Points that are already missing in the raw data (NaN) are
+"ineligible": they stay unrecorded and are excluded from the realised rate.
+
+Laws owned here: L17 (rate calibration) and determinism (diagnostic ladder step 2). Calibration is
+pooled over all series of a dataset (the calibration pool), with common random numbers, so the pooled
+realised rate equals the target up to the bisection tolerance for outage mechanisms, and up to
+binomial noise around the exact expected rate for pointwise ones.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.signal import lfilter
+from scipy.special import expit
+from scipy.stats import norm
+
+LINKS = {"logistic": expit, "probit": norm.cdf}
+
+
+def rng_for(*keys) -> np.random.Generator:
+    """Deterministic generator from any tuple of keys (seed, mechanism, entity, ...)."""
+    digest = hashlib.sha256(repr(keys).encode()).digest()
+    return np.random.default_rng(np.random.SeedSequence(int.from_bytes(digest[:16], "little")))
+
+
+def standardise(y: np.ndarray) -> np.ndarray:
+    """ỹ = (y - mean)/std over the finite values of the full series (oracle statistics)."""
+    y = np.asarray(y, float)
+    ok = np.isfinite(y)
+    mu, sd = y[ok].mean(), y[ok].std()
+    return (y - mu) / (sd if sd > 0 else 1.0)
+
+
+@dataclass
+class Mask:
+    recorded: np.ndarray
+    eligible: np.ndarray
+    mechanism: str
+    target_m: float
+    params: dict = field(default_factory=dict)
+
+    @property
+    def realised_m(self) -> float:
+        n = self.eligible.sum()
+        return float(1.0 - self.recorded[self.eligible].sum() / n) if n else float("nan")
+
+
+# --- selection scores --------------------------------------------------------------------------
+def _score(z: np.ndarray, direction: str) -> np.ndarray:
+    if direction == "up":
+        return z
+    if direction == "down":
+        return -z
+    if direction == "polar":
+        return z * z - 1.0
+    raise ValueError(f"unknown direction {direction!r}")
+
+
+def _bisect(rate_fn, target: float, lo: float = -40.0, hi: float = 40.0, iters: int = 60) -> float:
+    """Find a with rate_fn(a) = target; rate_fn is (nearly) increasing in a."""
+    r_lo, r_hi = rate_fn(lo), rate_fn(hi)
+    if not (r_lo <= target <= r_hi):
+        raise ValueError(f"target rate {target} outside [{r_lo:.4f}, {r_hi:.4f}]")
+    best_a, best_err = lo, abs(r_lo - target)
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        r = rate_fn(mid)
+        if abs(r - target) < best_err:
+            best_a, best_err = mid, abs(r - target)
+        if r < target:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-9:
+            break
+    return best_a
+
+
+# --- pointwise mechanisms: M0, M2a, M5 ---------------------------------------------------------
+def _pointwise(ys, m, seed, name, p_miss_fn) -> list[Mask]:
+    """p_miss_fn(a, z) gives P(r=0 | z) for intercept a. Calibrate a on the exact expected rate."""
+    zs = [standardise(y) for y in ys]
+    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+    a = _bisect(lambda a_: float(np.mean(p_miss_fn(a_, pool))), m)
+    out = []
+    for i, (y, z) in enumerate(zip(ys, zs)):
+        elig = np.isfinite(z)
+        u = rng_for(seed, name, i).random(z.size)
+        miss = np.zeros(z.size, bool)
+        miss[elig] = u[elig] < p_miss_fn(a, z[elig])
+        out.append(Mask(~miss & elig, elig, name, m, {"a": a}))
+    return out
+
+
+def m0_points(ys, m, seed):
+    """M0: MCAR points, r ~ Bernoulli(1 - m) i.i.d."""
+    return _pointwise(ys, m, seed, "M0", lambda a, z: np.full_like(z, expit(a)))
+
+
+def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic"):
+    """M2a: P(r=0 | ỹ) = link(a + b * s(ỹ)), s = ỹ (up), -ỹ (down), ỹ² - 1 (polar)."""
+    f = LINKS[link]
+    return _pointwise(ys, m, seed, f"M2a-{direction}", lambda a, z: f(a + b * _score(z, direction)))
+
+
+def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic"):
+    """M5: values far from normal are recorded more: P(r=0 | ỹ) = link(a - b |ỹ|)."""
+    f = LINKS[link]
+    return _pointwise(ys, m, seed, "M5", lambda a, z: f(a - b * np.abs(z)))
+
+
+# --- M1: known-threshold censoring -------------------------------------------------------------
+def m1_censor(ys, m, seed, side="up"):
+    """M1: r = 0 iff ỹ > U (up), ỹ < L (down), or either (two-sided, m/2 each). Bounds are known."""
+    zs = [standardise(y) for y in ys]
+    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+    lo_q = np.quantile(pool, m / 2 if side == "two-sided" else m)
+    hi_q = np.quantile(pool, 1 - (m / 2 if side == "two-sided" else m))
+    out = []
+    for y, z in zip(ys, zs):
+        elig = np.isfinite(z)
+        with np.errstate(invalid="ignore"):
+            miss = {"up": z > hi_q, "down": z < lo_q, "two-sided": (z > hi_q) | (z < lo_q)}[side]
+        out.append(Mask(~miss & elig, elig, f"M1-{side}", m, {"lower_z": lo_q, "upper_z": hi_q}))
+    return out
+
+
+# --- outage mechanisms: M0b, M0c, M2b, M2c, M3 -------------------------------------------------
+def _outages(h: np.ndarray, u: np.ndarray, dur: np.ndarray) -> np.ndarray:
+    """Onset at t iff u_t < h_t while recording; the gap covers [t, t + dur_t). Returns recorded."""
+    rec = np.ones(h.size, bool)
+    t_free = 0
+    for c in np.flatnonzero(u < h):
+        if c < t_free:
+            continue
+        rec[c : c + dur[c]] = False
+        t_free = c + dur[c]
+    return rec
+
+
+def _outages_lagged(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f) -> np.ndarray:
+    """MAR-history: the onset hazard at t depends on the last *recorded* value (never a missing one)."""
+    rec = np.ones(z.size, bool)
+    last, t = 0, 1
+    while t < z.size:
+        zl = z[last]
+        if np.isfinite(zl) and u[t] < f(a + b * zl):
+            d = dur[t]
+            rec[t : t + d] = False
+            t += d
+        else:
+            if np.isfinite(z[t]):
+                last = t
+            t += 1
+    return rec
+
+
+def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False):
+    """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); geometric durations."""
+    f = LINKS[link]
+    zs = [standardise(y) for y in ys]
+    crn = []
+    for i, z in enumerate(zs):
+        rng = rng_for(seed, name, i)
+        u = rng.random(z.size)
+        dur = rng.geometric(1.0 / mean_dur, size=z.size)
+        drv = None if lagged else np.nan_to_num(driver_fn(z, rng), nan=-np.inf)
+        crn.append((z, u, dur, drv))
+
+    def masks_for(a):
+        out = []
+        for z, u, dur, drv in crn:
+            if lagged:
+                rec = _outages_lagged(z, a, b, u, dur, f)
+            else:
+                with np.errstate(invalid="ignore"):
+                    h = np.where(np.isneginf(drv), 0.0, f(a + b * np.where(np.isneginf(drv), 0.0, drv)))
+                rec = _outages(h, u, dur)
+            out.append(rec)
+        return out
+
+    def pooled_rate(a):
+        miss = n = 0
+        for (z, *_), rec in zip(crn, masks_for(a)):
+            elig = np.isfinite(z)
+            miss += (~rec & elig).sum()
+            n += elig.sum()
+        return miss / n
+
+    a = _bisect(pooled_rate, m)
+    params = {"a": a, "b": b, "mean_dur": mean_dur}
+    return [Mask(rec & np.isfinite(z), np.isfinite(z), name, m, params) for (z, *_), rec in zip(crn, masks_for(a))]
+
+
+def m0b_blocks(ys, m, seed, mean_dur=24):
+    """M0b: MCAR blocks (onset hazard constant), geometric durations; matched rate."""
+    return _outage_mechanism(ys, m, seed, "M0b", lambda z, r: np.zeros_like(z), 0.0, mean_dur, "logistic")
+
+
+def m0c_mar_history(ys, m, seed, b=1.5, mean_dur=24):
+    """M0c: onset hazard depends on the last recorded value (MAR, ignorable)."""
+    return _outage_mechanism(ys, m, seed, "M0c", None, b, mean_dur, "logistic", lagged=True)
+
+
+def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic"):
+    """M2b: triggered outage. Onset hazard link(a + b ỹ_t); the value at onset is missing; durations
+    are geometric and independent of y (gauge destroyed at the peak, then repaired)."""
+    return _outage_mechanism(ys, m, seed, "M2b", lambda z, r: z, b, mean_dur, link)
+
+
+def m2c_stress(ys, m, seed, b=1.0, c=2.0, k=24, thr=1.0, mean_dur=24):
+    """M2c: onset hazard depends on ỹ_t and on the share of the last k *true* values above thr."""
+
+    def driver(z, rng):
+        exc = np.nan_to_num(z > thr).astype(float)
+        cs = np.concatenate([[0.0], np.cumsum(exc)])
+        idx = np.arange(z.size)
+        past = (cs[idx] - cs[np.maximum(idx - k, 0)]) / k
+        return z + (c / b) * past
+
+    return _outage_mechanism(ys, m, seed, "M2c", driver, b, mean_dur, "logistic")
+
+
+def m3_latent(ys, m, seed, b=3.0, corr=0.6, persistence=0.95, smooth=24, mean_dur=24):
+    """M3: onset hazard depends on a hidden regime s_t correlated with smoothed y (not identified)."""
+
+    def driver(z, rng):
+        zz = np.nan_to_num(z)
+        kern = np.ones(smooth) / smooth
+        zbar = np.convolve(zz, kern, mode="full")[: z.size]
+        zbar = (zbar - zbar.mean()) / (zbar.std() or 1.0)
+        e = rng.standard_normal(z.size) * np.sqrt(1 - persistence**2)
+        eta = lfilter([1.0], [1.0, -persistence], e)  # AR(1) with unit stationary variance
+        latent = corr * zbar + np.sqrt(1 - corr**2) * eta
+        return (latent > 1.0).astype(float)
+
+    return _outage_mechanism(ys, m, seed, "M3", driver, b, mean_dur, "logistic")
+
+
+# --- M4: cross-channel colluder ----------------------------------------------------------------
+def m4_colluder(Y: np.ndarray, m: float, seed, j: int = 0, k: int = 1, b=1.5):
+    """M4: channel j goes missing when channel k is high; channel k self-masks (M2a-up).
+
+    Y has shape (T, C). Returns a dict {j: Mask, k: Mask}.
+    """
+    zj, zk = standardise(Y[:, j]), standardise(Y[:, k])
+    mk = m2a_self_masking([Y[:, k]], m, (seed, "M4k"), "up", b)[0]
+    elig = np.isfinite(zj) & np.isfinite(zk)
+    a = _bisect(lambda a_: float(np.mean(expit(a_ + b * zk[elig]))), m)
+    u = rng_for(seed, "M4", j).random(zj.size)
+    miss = np.zeros(zj.size, bool)
+    miss[elig] = u[elig] < expit(a + b * zk[elig])
+    return {j: Mask(~miss & np.isfinite(zj), np.isfinite(zj), "M4", m, {"a": a, "driver": k}), k: mk}
+
+
+MECHANISMS = {
+    "M0": m0_points,
+    "M0b": m0b_blocks,
+    "M0c": m0c_mar_history,
+    "M1": m1_censor,
+    "M2a": m2a_self_masking,
+    "M2b": m2b_outage,
+    "M2c": m2c_stress,
+    "M3": m3_latent,
+    "M5": m5_observe_abnormal,
+}
+
+
+def make_masks(ys, mechanism: str, m: float, seed, **params) -> list[Mask]:
+    """Entry point used by scripts/make_masks.py. ``ys`` is the calibration pool (list of 1-D arrays)."""
+    return MECHANISMS[mechanism](ys, m, seed, **params)

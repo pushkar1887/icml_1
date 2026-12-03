@@ -11,11 +11,12 @@
 | Alternative title | *The Missingness Blind Spot of Time-Series Foundation Models* |
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
-| Code repository | https://github.com/pushkar1887/icml_1 (currently **public**, see Q4) |
+| Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
 | Current stage | **S0 Setup**. Nothing has been run yet |
-| Last updated | 2026-12-03 |
-| Next action | Pushkar: add the six Kaggle credentials as GitHub Actions secrets (names in §12.5) and decide Q4. Agent: build S0 (CI, data jobs on GitHub Actions, Kaggle launcher) |
-| Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (local only, see §13) |
+| Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
+| Last updated | 2026-12-03 (second revision: baselines, laws, G2, 2×T4) |
+| Next action | Pushkar: add the Kaggle secrets (names in §12.5) so `launch.yml` can push from Actions. Agent: run `prepare.yml` (D0 + D8), then the S0 Kaggle smoke test on A1 (Chronos-2) and A2 (TiRex); add D9/D11 builders |
+| Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
 ---
@@ -67,7 +68,23 @@
 8. **Credentials** live only in GitHub Actions secrets and outside the repo. Never in code, notebooks,
    logs or this file. Kaggle accounts are A1–A6 here (= Pushkar's A–F). The username mapping is in
    `configs/kaggle_accounts.local.yaml`, which is git-ignored because the repo is public.
-9. **Never** commit `data/`, model weights, paper PDFs (the repo is public) or credentials.
+9. **What goes in git** (Pushkar, 2026-12-03: "u can add the papers, data there"):
+   - yes: code, configs, `papers/**/*.pdf`, small processed data in `data/processed/` (each file
+     < 50 MB), masks < 50 MB, aggregated tables and figures, `third_party/repos.txt`;
+   - no: credentials, model weights, raw downloads (`data/raw/`), upstream clones (`third_party/*/`),
+     any file ≥ 50 MB (it goes to a GitHub Release or a Kaggle Dataset). CI fails on a tracked file
+     ≥ 50 MB.
+10. **Main baselines must be peer-reviewed** (Pushkar, 2026-12-03). A *main* baseline is a method the
+    paper claims to beat; it must be published at a conference or in a journal, preferably 2025–2026,
+    plus the classic published ones. Preprints may be used for comparison, as audited models,
+    datasets, method ideas, inspiration and *secondary* baselines, never as a main baseline. Roster:
+    §4.6.
+11. **Diagnose by law.** Every diagnostic, run and fix names the law or identity it tests (§5.4,
+    `L1…`), and writes down the predicted sign and size **before** it runs. A result that breaks a
+    law is a bug until shown otherwise. Use the diagnostic ladder (§5.6) in order.
+12. **Stage horizon.** Execute S0–S2 only. After S2, stop at gate G2 (§11.1): re-analyse the papers
+    against the findings, then decide the fix. Training is added if and only if the G2 rules say
+    it is needed and doable.
 
 ---
 
@@ -142,12 +159,12 @@ plan, which were never tested (§19, 2026-12-03).
 
 | ID | Hypothesis | Confirmed if | Tested in |
 |---|---|---|---|
-| H1 | MNAR context hurts forecasts beyond the missing rate | For ≥ 4 of the 6 core TSFMs (§8.1) on ≥ 8 of 12 real datasets, WQL on the same forecast targets is higher under M2a-up than under M0 at ρ = 30% (matched per window); paired entity-cluster bootstrap 95% CI excludes 0 | S2, S3 |
+| H1 | MNAR context hurts forecasts beyond the missing rate | For ≥ 4 of the 6 core TSFMs (§8.1) on ≥ 8 of 12 real datasets, WQL on the same forecast targets is higher under M2a-up than under M0 at m = 30% (matched per window); paired entity-cluster bootstrap 95% CI excludes 0 | S2, S3 |
 | H2 | TSFM imputations of MNAR gaps are biased in the direction theory predicts | Under M2a-up, mean signed error on masked points is < 0 for ≥ 5 of 6 TSFMs on ≥ 8 of 12 datasets (CI excludes 0). Across all configs, the measured bias regressed on the T1-predicted bias has slope in [0.7, 1.3] and R² ≥ 0.5 | S1, S3 |
 | H3 | Average metrics hide the damage in the tail | On D1–D5, the relative increase in MAE (all points) is < half the relative increase in 0.9 pinball loss on extreme windows | S3 |
-| H4 | Normalisation contamination is a real TSFM-specific cause | For the scale-normalising TSFMs, replacing the context scale by the full-data scale (oracle intervention) removes ≥ 30% of the M2a-up − M0 WQL gap on ≥ 6 of 12 datasets | S3 |
+| H4 | Normalisation contamination is a real TSFM-specific cause | For the scale-normalising TSFMs with an exposed scaler (Chronos-2, TiRex, Moirai 2.0; §5.5), replacing the context scale by the full-data scale (oracle intervention) removes ≥ 30% of the M2a-up − M0 WQL gap on ≥ 6 of 12 datasets | S3 |
 | H5 | Identification theory predicts which correction works | TILT with the TSFM prior (B2) removes ≥ 50% of the gap under M1, M2a, M2b but < 25% under M3 (latent). The lag-shadow route (B2-lag) removes ≥ 50% under M2a but < 25% under M2c | S4 |
-| H6 | TILT recovers the gap without retraining | For Chronos-2 and ≥ 2 other TSFMs, TILT (B2) removes ≥ 50% of the M2a-up − M0 WQL gap (T-fc) and ≥ 50% of the absolute imputation bias (T-now) on ≥ 8 of 12 datasets, while changing WQL under M0 by < 2% | S4 |
+| H6 | TILT recovers the gap without retraining | For Chronos-2 and ≥ 2 other TSFMs, TILT (B2) removes ≥ 50% of the M2a-up − M0 WQL gap (T-fc) and ≥ 50% of the absolute imputation bias (T-now) on ≥ 8 of 12 datasets, while changing WQL under M0 by < 2% (shown by a TOST equivalence test with margin ±2%, §7.3) | S4 |
 | H7 | The stability bound describes real behaviour | Across configs, the sign of (TILT gain over B0) is predicted by the T5 criterion in ≥ 75% of cases | S4, S6 |
 | E1 | Exploratory | Model rankings under M0 vs MNAR (Kendall τ) | S3 |
 | E2 | Exploratory | Does TimesFM 2.5's input interpolation hurt more than mask-aware models under MNAR? | S3 |
@@ -155,7 +172,7 @@ plan, which were never tested (§19, 2026-12-03).
 | E4 | Exploratory | Do the real-MNAR cases (D1–D7) show the same direction as the semi-synthetic results? | S5 |
 
 **Kill rule (checked in S2).** If H1 fails in the probe (CI includes 0 for most model–dataset pairs at
-ρ = 30%) **and** the T-now bias is negligible (< 5% of the series' IQR), MNAR does not matter for TSFMs
+m = 30%) **and** the T-now bias is negligible (< 5% of the series' IQR), MNAR does not matter for TSFMs
 in practice, and theory alone is not an ICML paper. Stop and switch to the backup project
 (`research/archive/backup-revisions/revision-aware-online-conformal-design.md`).
 
@@ -183,7 +200,7 @@ is the target.
 
 ### 4.1 Evidence matrix
 
-28 papers, each coded on six properties. ✓ = yes, ◐ = partial, ✗ = no. PDFs are in `papers/` (local);
+28 papers, each coded on six properties. ✓ = yes, ◐ = partial, ✗ = no. PDFs are in `papers/` (in git);
 identifiers in §18.
 
 **No paper is ✓ on both "value-dependent" and "zero-shot TSFM tested".** That empty cell is the
@@ -309,6 +326,56 @@ pattern, not just the result.
 5. Find at least one real MNAR case with a reference that is not itself selected (GINA's Yahoo R3).
 6. Give a simple drop-in recipe (not-MIWAE): TILT must work on any TSFM in a few lines.
 
+### 4.6 Baseline policy and roster (rule 10)
+
+**Three roles, kept apart.**
+- **Audited models** are the subjects of C1. They may be preprints (Chronos-2, Moirai 2.0, t0),
+  because we measure them, not claim to beat them.
+- **Main baselines** are the methods TILT must beat in the headline tables. Peer-reviewed only:
+  2025–2026 venues first, then the classic published methods. Main tables report main baselines
+  only.
+- **Secondary baselines** are preprints and unverified-venue methods. They appear in a separate
+  appendix table or as related work, or are compared on their reported numbers.
+
+Venues were checked against the official repo README or OpenReview page, and titles and years against
+OpenAlex/arXiv on 2026-12-03 (§18). "Code" means an official repository that we cloned
+(`third_party/repos.txt`).
+
+| Method | Venue | Code | Role | Task | Why it is in |
+|---|---|---|---|---|---|
+| **MNAR-specific** | | | | | |
+| DMM (Cai et al.) | IJCAI 2025 | ✓ (CC BY-NC-SA) | **main** | T-now | Newest published MNAR time-series imputer with identification theory |
+| not-MIWAE (Ipsen et al.) | ICLR 2021 | ✓ (TF; port to torch) | **main** | T-now | Canonical deep self-masking model; the same likelihood form as TILT step 1 |
+| GINA (Ma & Zhang) | NeurIPS 2021 | **[to verify in S0]** | main if code exists | T-now | Identifiable MNAR; real MNAR evaluation |
+| DiffPuter (Zhang et al.) | ICLR 2025 | ✓ | **main** (applied to flattened windows) | T-now | Published 2025 EM + diffusion imputer; its paper includes MNAR settings |
+| **Time-series imputers, trained per dataset** | | | | | |
+| T1 (Park et al.) | ICLR 2026 | ✓ | **main** | T-now | Newest published TS imputer |
+| ImputeFormer (Nie et al.) | KDD 2024 | ✓ (PyPOTS) | **main** | T-now | Strong published spatiotemporal imputer |
+| SAITS (Du et al.) | ESWA 2023 | ✓ (PyPOTS) | **main** | T-now; imputer for impute-then-forecast | Standard published TS imputer |
+| CSDI (Tashiro et al.) | NeurIPS 2021 | ✓ (PyPOTS) | **main** | T-now | Probabilistic: allows PIT/CRPS comparison with TILT |
+| BRITS (Cao et al.) | NeurIPS 2018 | ✓ (PyPOTS) | classic | T-now | Classic RNN imputer |
+| **Forecasting with missing context, trained** | | | | | |
+| GRU-D (Che et al.) | Sci. Rep. 2018 | ✓ (PyPOTS) | **main (required)** | T-fc | Uses the mask and time-since-last-observation, so it *can learn* informative missingness |
+| ChannelTokenFormer | ICLR 2026 | ✓ | **main** | T-fc | Newest published forecaster built for missingness |
+| Impute-then-forecast (best main imputer → same TSFM) | built from published parts | ✓ | **main** | T-fc | What practitioners actually do; the fair competitor for TILT step 3 |
+| **Zero-shot foundation models (B0 rows)** | | | | | |
+| TiRex | NeurIPS 2025 | ✓ | audited + main zero-shot | both | Published 2025 TSFM |
+| Sundial | ICML 2025 | weights on HF (remote code) | audited + main zero-shot | both | Published 2025 TSFM; impute-first family |
+| TimesFM (2.5 checkpoint of the ICML 2024 model) | ICML 2024 | ✓ | audited + main zero-shot | both | Published family |
+| Moirai (2.0 checkpoint; Moirai 1 is ICML 2024) | ICML 2024 family; the 2.0 report is a preprint | ✓ | audited | both | Published family |
+| TS-ICL | NeurIPS 2026 **[venue to verify]** | ✓ (EDF-Lab/ts-icl) | main if the venue is verified, else secondary | T-now | Zero-shot imputation FM |
+| MoTM (Le Naour et al.) | TMLR 2026 | ✗ (repo 404) | main on reported numbers only | T-now | Published imputation FM |
+| **Simple and statistical (always run)** | | | | | |
+| Linear interpolation, LOCF, seasonal naive, censored GPD | standard methods | ours | reference | both | Toye et al. 2025 show linear interpolation is hard to beat |
+| **Secondary (preprints)** | | | | | |
+| PRDIM, LIFTS, TabImpute, Sunesh et al., Toto 2.0, t0, Chronos-2 (as a fixed-baseline row), COIN (if it exists) | arXiv / unverified | mixed | secondary | mixed | Comparison, ideas, reported numbers |
+| **Published, but no code found** (cite; compare on reported numbers where the protocol matches) | | | | | |
+| LSCD (ICML 2025), HELIX (ICML 2026), RefiDiff (AAAI 2026), SADI / Islam et al. (AAAI 2025), IdealTSF (AAAI 2026; repo too small to run, re-check in S0) | peer-reviewed | ✗ | related work | — | Completeness of the related-work table |
+
+**[FLAG] Do not let the audited TSFMs pose as baselines.** TILT on Chronos-2 vs zero-shot Chronos-2 is
+an ablation (B2 vs B0), not a baseline comparison. The baseline claim is TILT vs DMM, not-MIWAE, T1,
+ImputeFormer, SAITS, CSDI and impute-then-forecast. That is the comparison reviewers ask for first.
+
 ---
 
 ## 5. Setting, mechanism taxonomy, theory
@@ -326,16 +393,24 @@ pattern, not just the result.
 | `ρ(h)` | `P(r_t = 1 \| h_t = h)`, the local recording rate |
 | `z_t` | Shadow: an always-recorded auxiliary series (rainfall, tide prediction, pressure, other channels) |
 | `Γ ≥ 1` | Prior-trust parameter: `p/q ∈ [1/Γ, Γ]` |
+| `m` | Missing rate used to calibrate mechanisms, `m = P(r=0)`, so the average recording rate is `ρ̄ = 1 − m`. **Do not use ρ for the missing rate** (fixed 2026-12-03, §19) |
+| `ỹ` | Standardised value `(y − μ)/σ` using the **full-data** (oracle) mean and std of the entity |
+| `φ, Φ` | Standard normal density and CDF |
+| `λ(τ)` | Inverse Mills ratio `φ(τ)/Φ(τ)` (Heckman 1979) |
+| `τ, δ` | For probit selection `π = Φ(α − βỹ)`: `τ = α/√(1+β²)`, `δ = β/√(1+β²)`; `β > 0` means "up" (high values go missing) |
+| `p₁, p₀` | `p(y \| r=1,h)` (law of recorded values), `p(y \| r=0,h)` (law of missing values) |
+| `μ̂_obs, σ̂_obs` | Location and scale a TSFM computes from the recorded context (§5.5) |
+| `τ_max` | Highest quantile level a model outputs (0.9 for most TSFMs, 0.99 for Chronos-2 and t0) |
 
 ### 5.2 Mechanism taxonomy
 
-All synthetic mechanisms are calibrated to the same missing rate ρ: main 10% and 30%; sweep 5% and 50%.
+All synthetic mechanisms are calibrated to the same missing rate m (so the recording rate is ρ̄ = 1 − m): main 10% and 30%; sweep 5% and 50%.
 "Up" means high values go missing, "down" means low values go missing, "polar" means both tails go
 missing.
 
 | ID | Class | Mechanism | Definition (`r_t = 0` = missing) | Real-world example | What identifies it |
 |---|---|---|---|---|---|
-| M0 | Ignorable | MCAR points | `r_t ~ Bernoulli(1−ρ)` i.i.d. | packet loss | ignorable (control) |
+| M0 | Ignorable | MCAR points | `r_t ~ Bernoulli(1−m)` i.i.d. | packet loss | ignorable (control) |
 | M0b | Ignorable | MCAR blocks | random contiguous blocks, matched rate | maintenance (current TSFM practice) | ignorable (control) |
 | M0c | Ignorable | MAR-history | onset probability depends on the last *recorded* value | operator switches the sensor off after a recorded alarm | ignorable (tests that TSFMs handle MAR) |
 | M1 | Censoring | Known-threshold censoring, up / down / two-sided | `r_t = 0` iff `y_t > U` (or `< L`); the bound is known | CGM "HI/LO", gauge range | the known threshold (censored likelihood) |
@@ -379,6 +454,96 @@ prior is only partly trusted.
 under MNAR the recorded history is itself selected. T4/T5 are stated for the full history. TILT handles
 the gap by iterating (§6.2 step 3): impute the history, then re-condition. Whether 2–3 passes are
 enough is checked numerically in S1. A convergence proof is a stretch goal.
+
+### 5.4 Laws, identities and invariants (the pin-point catalogue)
+
+Every number we compute is checked against one of these. Each row says what the law predicts, how we
+measure it, and which code function or test owns it. "Exact" means it must hold up to floating-point
+or Monte Carlo error; a violation is a **bug**, not a finding. "Model" means it holds under the stated
+assumption; a violation is a **finding** that tells us which assumption failed.
+
+Rows L4, L11 and L8 were checked numerically on 2026-12-03 (4M draws, scratch script). Probit "up"
+masking with α = β = 1 gave m = 24.0%. Recorded mean: −0.2888 simulated vs −0.2890 predicted.
+Recorded variance: 0.7718 vs 0.7720. Missing mean: +0.9162 vs +0.9164. 31.6% of missing values lie
+above the full-law q0.9, against a bound of ≥ 25.5%. CRPS from 20,000 pinball levels: 0.42157 vs the
+closed form 0.42157. **[verified]**
+
+| ID | Law | Statement | Type | Measured as | Predicted sign / size | Owner (code / test) |
+|---|---|---|---|---|---|---|
+| L1 | Selection (Bayes) identity | `p₁ = π·p/ρ`, `p₀ = (1−π)·p/(1−ρ)`, with `ρ = ∫π p` | exact | D0: histogram of recorded / missing values vs formula | — | `theory.selection_densities`; `test_selection_identity` |
+| L2 | Law of total expectation and variance | `E[y] = ρE[y \| r=1] + (1−ρ)E[y \| r=0]`; `Var y = E[Var(y \| r)] + Var(E[y \| r])` | exact | recombine recorded + missing moments on D0 | residual = 0 ± MC error | `test_moment_recombination` |
+| L3 | Covariance form of selection bias (T1) and Chebyshev's association inequality | `E[y \| r=0] − E[y] = −Cov(y,π)/(1−ρ)`; `E[y \| r=1] − E[y] = +Cov(y,π)/ρ`. If π is monotone in y, `Cov(y, π(y)) ≤ 0` (decreasing) or `≥ 0` (increasing) **for every distribution of y** | exact identity; sign is a theorem | mean signed error on masked points (T-now) | "up": missing mean is **higher** than the full mean (error of a gap-blind imputer < 0); recorded mean is lower; "down": reversed; "polar": recorded variance smaller, mean shift ≈ 0 | `theory.t1_bias`; `test_t1_sign`; H2 |
+| L4 | Probit–Gaussian closed form (Heckman 1979; extended skew-normal, Azzalini 1985) | For `ỹ ~ N(0,1)`, `π = Φ(α − βỹ)`: `ρ = Φ(τ)`; `E[ỹ \| r=1] = −δλ(τ)`; `Var[ỹ \| r=1] = 1 − δ²λ(τ)(τ + λ(τ))`; `E[ỹ \| r=0] = δφ(τ)/(1 − Φ(τ))` | exact | D0 Gaussian AR(1) innovations | e.g. α=β=1 (m=24%): recorded mean −0.29σ; recorded std ×0.879; missing mean +0.92σ | `theory.probit_selection_moments`; `test_probit_closed_form` (simulated vs exact within 4 MC s.e.) |
+| L5 | Probability integral transform | If `Y ~ F` continuous, `F(Y) ~ U(0,1)`. Under selection, the PIT of **missing** values under the true F has density `(1 − π(F⁻¹(u)))/(1 − ρ)` (T1) | exact | PIT histogram + KS distance on masked points | M0: uniform (KS p > 0.01). "Up": density increasing in u (mass near 1). Signed KS sign = direction of the bias | `metrics.pit`; `test_pit_uniform_m0`; H2 |
+| L6 | Location–scale equivariance of instance-normalised TSFMs | Chronos-2, TiRex and Moirai standardise the context, so `f(a + b·x) = a + b·f(x)` for `b > 0`, up to `eps` and the arcsinh option | model (holds by construction) | run each wrapper on `x` and `3 + 2x` | relative deviation < 1e-4 (fp32) | `test_affine_equivariance[model]` (S0 smoke on Kaggle) |
+| L7 | Normalisation contamination decomposition (T2) | With L6, the forecast is `μ̂_obs + σ̂_obs·g(z_obs)`, where `z_obs = (x − μ̂_obs)/σ̂_obs`. Error vs the oracle-normalised forecast = **(A)** `(μ̂_obs − μ)` + **(B)** `(σ̂_obs − σ)·g(z)` + **(C)** `σ̂_obs·(g(z_obs) − g(z))` | exact algebra | H4 oracle intervention removes A + B; the remainder is C (pattern / selection effect inside the network) | under "up", A < 0 and B shrinks the spread (L4 gives the size) | `models.*.forecast(..., loc_scale=...)`; H4 |
+| L8 | Proper scoring rules (Gneiting & Raftery 2007; Gneiting 2011) | Pinball loss is strictly consistent for the τ-quantile; `CRPS(F,y) = 2∫₀¹ pinball_τ(F⁻¹(τ), y) dτ` (Laio & Tamea 2007). WQL is a normalised Riemann sum of this integral | exact | grid CRPS vs closed-form Gaussian CRPS `σ[z(2Φ(z)−1) + 2φ(z) − 1/√π]` | agreement to 1e-4 on a fine grid | `metrics.wql`, `metrics.crps_from_quantiles`; `test_crps_gaussian` |
+| L9 | No quantile crossing (Chernozhukov et al. 2010) | `q_τ` non-decreasing in τ. Sorting crossed quantiles (rearrangement) never increases pinball loss | exact | share of crossed grids per model | crossings → sort, and log the share | `metrics.rearrange`; `test_rearrangement_never_hurts` |
+| L10 | Tails: Pickands–Balkema–de Haan; Karamata | Exceedances over a high threshold → GPD(ξ, σ_u). If the survival function is regularly varying with index −1/ξ and `π(y) ~ c·y^(−κ)`, the recorded tail index is `ξ/(1 + κξ)` (lighter). Logistic or probit selection gives a light (Gumbel-domain) recorded tail | model | Hill estimator (Hill 1975) on recorded vs full D0 series | recorded ξ̂ < full ξ̂ under "up"; equal under M0 | `theory.hill`; T3 |
+| L11 | Quantile-grid truncation bound | If π is non-increasing in y, `P(y > q_τmax \| r=0) ≥ (1 − τ_max)(1 − π(q_τmax))/(1 − ρ)`, where `q_τmax` is the full-law quantile | exact inequality | posterior mass of missing values above the model's top quantile | τ_max = 0.9, α=β=1: ≥ 25% (simulated 32%). A 0.1–0.9 model **cannot** place a quarter of the missing mass | `theory.grid_truncation_bound`; T3; motivates B2-tail |
+| L12 | Prior identification (T4) and its necessity (Nabi et al. 2020, Thm 1) | `π = ρ·p₁/q`. Self-censoring `y → r_y` is not identified from the graph alone, so outside information (q, a shadow, a threshold) is **necessary** | exact under q = p | T-sel: `L1(π̂, π)` on a grid | → 0 as the TSFM error → 0 (D0 with oracle q) | `tilt.selection`; T4 |
+| L13 | Stability law (T5) | Unclipped: `p̂₀ − p₀ = (q − p)/(1 − ρ)`, so `TV(p̂₀, p₀) = TV(q, p)/(1 − ρ)` = prior error × **1/m**. TILT beats the gap-blind predictor iff `TV(q,p)/(1−ρ) < TV(q, p₀)` | exact (unclipped) | inject controlled prior error on D0; real data: clipped share `P(π̂ > 1)` as the symptom | at m = 30% the prior error is amplified ×3.3 | `theory.t5_criterion`; H7 |
+| L14 | Quasi-MLE under misspecification (White 1982) | Fitting the wrong π family converges to the KL-closest member; the sandwich covariance `A⁻¹BA⁻¹` gives honest standard errors | model | sandwich SE of φ̂; "fit up when the truth is polar" ablation | wrong family → biased φ̂ with valid SE; AIC picks the right family on D0 | `tilt.selection.fit` (returns SE) |
+| L15 | Multiple imputation (Rubin 1987) | Mixing the K completed-context predictive CDFs is the posterior predictive (law of total probability). Between-imputation variance B adds `(1 + 1/K)B` to the total | exact | MC error of the forecast vs K | MC s.e. ∝ `√(B/K)`; choose K so the MC s.e. < 10% of the bootstrap CI half-width | `tilt.propagate`; K ablation |
+| L16 | Over-identification test (Hansen 1982) | With both a TSFM prior and a shadow, `J = n·ḡ'Wḡ ~ χ²(#moments − #params)` if both are right | model | J and its p-value per dataset | reject → the prior or the shadow is wrong (T7d) | `shadow.j_test` |
+| L17 | Rate calibration (binomial law) | The realised missing count in a series of length n is `Binomial(n, m)` for point mechanisms. Bisection on the intercept `a` hits the target m on the calibration pool | exact | realised m per config | \|m̂ − m\| < 0.5 percentage points pooled; per-series spread consistent with binomial | `masks.calibrate`; `test_rate_matching` |
+| L18 | Matched-count M0 (design invariant) | In T-fc, M0 drops **exactly** as many points as the MNAR mask in the same context window | exact | counts per window | difference = 0 | `masks.matched_m0`; `test_matched_counts` |
+| L19 | TILT reductions | (i) π ≡ const ⇒ the tilt is the identity, so B2 = B0 exactly. (ii) Oracle π on Gaussian D0 ⇒ the tilted mean equals L4's `E[y \| r=0]` | exact | unit tests | (i) max abs diff < 1e-6; (ii) within quadrature error | `test_tilt_identity`, `test_tilt_closed_form` |
+
+**Reading the catalogue.** L1–L5, L8, L9, L11, L13 (unclipped), L17–L19 are exact: if they fail, look for
+a bug in masks, metrics or the tilt before thinking about science. L6, L10, L12, L14, L16 depend on
+model assumptions: when they fail, the failure says which assumption broke, and that is the finding.
+
+### 5.5 How each TSFM handles missing context and normalises it (read from the code)
+
+Read from the upstream source in `third_party/` on 2026-12-03 **[verified]** unless marked. This table
+decides which T2 terms apply to which model, and where the H4 oracle intervention can be inserted.
+
+| Model | Missing input path | Location / scale computed from | Scale estimator | Network sees a mask? | Oracle-scale hook (H4) | T2 class |
+|---|---|---|---|---|---|---|
+| Chronos-2 (and Chronos-Bolt) | NaN kept. After scaling and patching, missing points set to 0; patch attention mask is true if ≥ 1 point in the patch is recorded (`chronos2/model.py` ≈ l.395–442) | recorded points only (`nanmean`) | `loc = nanmean(x)`, `scale = √nanmean((x−loc)²)` (population, ddof = 0); scale 0 → eps 1e-5; optional arcsinh (config default off, shipped value **[to verify]**) (`chronos_bolt.py:95`) | yes (mask meta-feature) | ✓ `loc_scale` argument of `InstanceNorm` | observed-moment |
+| TiRex | NaN → 0 (`nan_mask_value = 0`); a per-point mask is concatenated to each token (`tirex.py:185, 243`) | recorded points only | same as Chronos (`patcher.py:22`); scale 0 → \|loc\| + eps | yes (per-point) | ✓ patch `PatchedTokenizer.scaler.get_loc_scale` | observed-moment |
+| Moirai 2.0 | NaN filled **before** the model by `CausalMeanImputation` (leading NaN → next value; others → running mean of the past) (`moirai2/forecast.py:470`); `observed_mask = ~isnan` is computed before filling and passed in | recorded points only (`observed_mask * ~prediction_mask`, `module.py:142`) | `PackedStdScaler(correction=1, minimum_scale=1e-5)`: mean over recorded points, Bessel-corrected std | yes (mask concatenated, `module.py:150`) | ✓ replace `module.scaler` | observed-moment |
+| TimesFM 2.5 | leading NaN stripped, then **linear interpolation** (`np.interp`) before the model (`timesfm_2p5_base.py`) | the interpolated series | per-patch **running** mean/std (`update_running_stats`: pooled-variance update, population std), causal across patches | **no** (mask-blind after interpolation) | ✗ (needs a code patch; H4 not applied) | interpolated-moment, causal |
+| Sundial | no NaN support in the generation code; we feed a linearly interpolated context (same as TimesFM) | the interpolated series | RevIN mean/std over the whole context (HF remote code **[to verify in S0]**) | no | ✗ | interpolated-moment |
+| Toto 2.0 (secondary) | no NaN handling at inference: the padding mask defaults to all-true (`inference/forecaster.py:277`). NaN → 0 only in the dataset utilities | depends on the padding mask we pass | `CausalPatchStdMeanScaler` (Welford, causal per patch), weighted by the padding mask | via the padding mask only; whether a mid-sequence padding mask is valid is **[to verify]** | possible (scaler is a module) | causal |
+| t0 | **[to verify in S0]** (code not yet read) | — | — | — | — | — |
+
+**What this means for the theory and the audit.**
+1. **Two families, two different T2 laws.**
+   - *Observed-moment* models (Chronos-2, TiRex, Moirai 2.0) compute `μ̂_obs, σ̂_obs` from the recorded
+     points. Under probit "up" masking these are exactly L4: `μ̂_obs = μ − σδλ(τ)` and
+     `σ̂_obs = σ√(1 − δ²λ(τ)(τ+λ(τ)))`. That is a closed-form, per-config prediction of terms A and B
+     in L7.
+   - *Interpolated-moment* models (TimesFM 2.5, Sundial) compute moments of the linear interpolation.
+     Interpolating across an "up" gap fills a high value with the average of its neighbours, so the
+     interpolated mean is also biased down but by less, and these models never see a mask. So they
+     cannot even in principle learn that a gap is informative. **E2 tests exactly this contrast.**
+2. **Causal normalisers** (TimesFM 2.5 running stats; Toto) make contamination depend on *where* the
+   gap sits: a gap in the last patches changes the stats the decoder uses most. Report T-fc damage by
+   gap position (early / middle / late in the context) for these models.
+3. **B0 vs B0-LI collapse** for TimesFM 2.5 and Sundial: both see an interpolated context. For them,
+   B0-LI is not a separate baseline. Say so in the paper.
+4. **Wrapper rule.** Our wrappers pass NaN for missing points to every model and let each model use
+   its own documented path above. Any extra fill we add (Sundial) is recorded in `env.json` as
+   `missing_path`.
+
+### 5.6 Diagnostic ladder (run in this order when a result looks wrong)
+
+Each step names its law. Stop at the first failure and fix it before reading any later step.
+
+| Step | Check | Law | Pass condition | If it fails, look at |
+|---|---|---|---|---|
+| 1 | Realised missing rate and matched counts | L17, L18 | \|m̂ − m\| < 0.5 pp; matched counts equal | `masks.calibrate` bisection bracket; window boundaries |
+| 2 | Determinism | — | same config + seed ⇒ byte-identical mask file and metrics | RNG passed through every function; no global state |
+| 3 | Invariants per model | L6, L9 | equivariance error < 1e-4; quantile crossings logged and sorted | wrapper pre/post-processing; dtype (fp16 on T4 breaks L6, so fp32 only) |
+| 4 | M0 calibration | L5 | PIT of masked points under M0 is uniform (KS p > 0.01) | if M0 is miscalibrated, the model is miscalibrated on this data. Report it, and judge MNAR damage **relative to M0** |
+| 5 | Moment recombination on D0 | L1, L2 | residual within 4 MC s.e. | mask generator applies π to the wrong series (standardised vs raw) |
+| 6 | Sign | L3, L5 | sign of the bias matches the mechanism direction | mechanism direction flag ("up"/"down") inverted; ỹ standardised with recorded instead of full stats |
+| 7 | Size | L4 (D0), T1 regression (real data) | D0: within 4 MC s.e.; real: H2 slope in [0.7, 1.3] | model prior differs from the truth (then it is T5 territory, a finding) |
+| 8 | Normalisation share | L7 | oracle-scale share of the gap reported per model | if the share is > 100% or < 0: interaction term C dominates; report it |
+| 9 | Tail | L10, L11 | grid-truncation mass reported; Hill estimates reported | T3 claims |
+| 10 | TILT | L13, L15, L16, L19 | reductions exact; clipped share reported; K large enough; J-test reported | `tilt.*`; the prior misfit is a finding (H7) |
 
 ---
 
@@ -493,7 +658,7 @@ across all TSFMs is 0.1–0.9.
 
 ### 7.3 Statistics
 
-- **Seeds:** 3 mask seeds for the full grid; 5 for the primary configs (M0, M2a-up, M2b at ρ = 30%).
+- **Seeds:** 3 mask seeds for the full grid; 5 for the primary configs (M0, M2a-up, M2b at m = 30%).
 - **Pairing:** metrics are computed per entity (station, patient, turbine, series), then as paired
   differences on the same targets.
 - **CIs:** 95% CI by **entity-cluster bootstrap** (B = 2000). Spatially close entities are blocked
@@ -502,16 +667,51 @@ across all TSFMs is 0.1–0.9.
   reported as relative % with CIs.
 - **Ranking stability:** Kendall τ (E1).
 
+**Statistical laws and procedures (rule 11), with the reason for each.**
+
+| Procedure | Law / reference | Used for | Why this one |
+|---|---|---|---|
+| Paired differences on identical targets | design (L18) | every MNAR-vs-M0 comparison | cancels target difficulty; variance of a difference ≪ variance of each arm |
+| Entity-cluster bootstrap, percentile CI, B = 2000 | Efron; resampling whole entities | datasets with ≥ 20 entities (D1–D7, D11) | windows from one entity are correlated, so resampling windows would understate the CI |
+| **Moving-block bootstrap over forecast origins** | Künsch 1989 | **single-entity or few-entity datasets: D8 ETTh1/ETTm1 (1 transformer), D9 Weather (1 station), D10 FX, D12 SKAB** | **[FLAG]** an "entity-cluster" bootstrap with 1–8 entities is meaningless. Block length = ⌈(L + H)/stride⌉ so overlapping windows fall in one block |
+| Diebold–Mariano test with HAC variance | Diebold & Mariano 1995 | single-series loss differentials (same datasets as above) | loss differentials of overlapping windows are autocorrelated; DM is the standard test for that |
+| Holm step-down | Holm 1979 | families of tests within one hypothesis | controls FWER with no independence assumption |
+| **TOST equivalence test** | Schuirmann 1987 | H6 "changes WQL under M0 by < 2%" | "not significant" does not show "no harm". TOST rejects \|Δ\| ≥ 2% at α = 0.05: both one-sided 95% bounds must lie inside ±2% |
+| Signed KS distance and the PIT histogram | L5 | H2 calibration | the direction of the distortion is a prediction of T1 |
+| Regression of measured on predicted bias, with a CI on the slope | T1 | H2 slope in [0.7, 1.3] | a theory test needs a slope near 1, not only a correlation |
+| Wilcoxon signed-rank | nonparametric | robustness check of every paired claim | heavy-tailed losses (extremes) can break mean-based CIs |
+
+**Power analysis for the S2 kill gate (done before running).** For a paired design the number of
+independent units needed is `n = (z_{α/2} + z_β)² σ_d² / δ²`. With α = 0.05 and power 0.8,
+`(1.96 + 0.84)² = 7.84`.
+- Target: detect a relative WQL increase δ = 3% when the per-window SD of the relative difference is
+  σ_d = 15%. Then n = 7.84 × 25 = 196 effective windows.
+- Overlapping windows reduce the effective n by the design effect `1 + (k − 1)·ICC`. With k windows
+  per entity or block and an assumed ICC of 0.3, 500 windows in blocks of 10 give
+  n_eff ≈ 500/3.7 ≈ 135.
+- **[FLAG]** That is below 196. S2 therefore uses **1,000 windows on D11** (50 sensors) and 500 on
+  D8/D9, and replaces σ_d and ICC with measured values after the first S2 config. If n_eff is still
+  < 196, S2 reports "underpowered" rather than "no effect"; the kill rule needs a powered null.
+- **Monte Carlo error of the bootstrap:** with B = 2000, the tail level of the 2.5% bootstrap
+  percentile has s.e. `√(0.025 × 0.975 / 2000) ≈ 0.0035`, i.e. the nominal 2.5% is really 2.5 ± 0.35
+  percentage points. That is enough; do not lower B.
+
 ### 7.4 Baselines
 
-| Group | Baselines | Tasks |
-|---|---|---|
-| Simple | Linear interpolation + seasonal naive; LOCF; mean | T-now, T-fc |
-| Classic deep imputers (trained per dataset) | SAITS, BRITS, CSDI via PyPOTS | T-now |
-| MNAR specialists (trained per dataset) | not-MIWAE; PRDIM (if code is available); DMM (if code is available) | T-now (PRDIM-protocol track: D0, D8, D10, D11) |
-| Trained mask-aware forecaster (**required**) | GRU-D (uses the mask and time since the last observation, so it can *learn* informative missingness). Plus an LSTM with shadow input on D1–D4 | T-fc |
-| EVT | Per-entity censored GPD (M1-aware) | T-now tail |
-| Foundation models | §8.1 TSFMs zero-shot; §8.2 imputation FMs | both |
+Main = peer-reviewed (rule 10, roster in §4.6). Secondary = preprint or unverified venue.
+
+| Group | Main baselines (published) | Secondary | Tasks |
+|---|---|---|---|
+| Simple | Linear interpolation + seasonal naive; LOCF; mean | — | T-now, T-fc |
+| MNAR specialists (trained per dataset) | DMM (IJCAI 2025); not-MIWAE (ICLR 2021); GINA (NeurIPS 2021, if code); DiffPuter (ICLR 2025) | PRDIM, LIFTS | T-now (PRDIM-protocol track: D0, D8, D10, D11) |
+| TS imputers (trained per dataset) | T1 (ICLR 2026); ImputeFormer (KDD 2024); SAITS (ESWA 2023); CSDI (NeurIPS 2021); BRITS (NeurIPS 2018) | — | T-now |
+| Trained forecasters with missing context (**required**) | GRU-D (Sci. Rep. 2018); ChannelTokenFormer (ICLR 2026). Plus an LSTM with shadow input on D1–D4 | — | T-fc |
+| Impute-then-forecast | best main imputer on the calibration split → the same TSFM | — | T-fc |
+| EVT | Per-entity censored GPD (M1-aware; Coles 2001) | — | T-now tail |
+| Foundation models | TiRex, Sundial, TimesFM, Moirai (published families) zero-shot; TS-ICL / MoTM if venue + code verified | Chronos-2, t0, Toto 2.0 rows; TabPFN-TS | both |
+
+**Fairness rules for trained baselines:** same calibration split as TILT's π fit; hyperparameters
+from the authors' defaults plus a 10-trial random search on val; 3 seeds; the same mask files.
 
 ---
 
@@ -527,15 +727,20 @@ Status: **chosen by Claude under Pushkar's delegation (2026-12-03); Pushkar may 
 
 ### 8.1 Core forecasting TSFMs (the "6 core TSFMs" in H1)
 
-| Model | Missing input | Covariates | Quantiles | Licence | Environment notes | Role |
-|---|---|---|---|---|---|---|
-| **Chronos-2** (`amazon/chronos-2`) | Native NaN mask | Past + known-future | 0.01–0.99 | Apache-2.0 | fp32 on T4; LoRA via `pipeline.fit(finetune_mode="lora")` (chronos-forecasting ≥ 2.2.0) | Audit; B2-shadow; B3 backbone |
-| **TimesFM 2.5** (200M) | Accepts NaN but **linearly interpolates** before the model | XReg (JAX) | 0.1–0.9 | Apache-2.0 | Disable `torch.compile` on P100 | Audit; "interpolate-then-forecast" family (E2) |
-| **TiRex** (~35M) | Native NaN | none | 0.1–0.9 | Research use free | `backend="torch"` on T4 | Audit (small, fast) |
-| **t0-gamma** | Native NaN | Past + known-future (fill future NaN first) | 0.01–0.99 | Apache-2.0 | Not yet tested on T4 | Audit; second covariate model |
-| **Moirai 2.0** | Native NaN | Past dynamic | 0.1–0.9 | CC-BY-NC (research OK) | Pins `torch<2.5`, so it needs its own notebook | Audit |
-| **Toto 2.0** **[provisional]** | Native NaN | none | 0.1–0.9 | Apache-2.0 **[to verify]** | Needs Python ≥ 3.12 (use a uv venv in the notebook). **Fallback: Sundial on a linearly interpolated context** | Audit |
-| Chronos-Bolt-base (optional) | Native NaN | none | 0.1–0.9 | Apache-2.0 | Cheap | Same-family ablation |
+| Model | Peer-reviewed? | Missing input (§5.5) | Covariates | Output | Licence | Environment notes | Role |
+|---|---|---|---|---|---|---|---|
+| **Chronos-2** (`amazon/chronos-2`) | no (tech report); Chronos family TMLR 2024 | NaN + mask; observed-moment scaling | Past + known-future | quantiles 0.01–0.99 | Apache-2.0 | fp32 on T4; LoRA via `pipeline.fit(finetune_mode="lora")` (chronos-forecasting ≥ 2.2.0) | Audit; TILT host; B2-shadow; B3 backbone |
+| **TimesFM 2.5** (200M) | family ICML 2024 | **linear interpolation** before the model; mask-blind | XReg (JAX) | quantiles 0.1–0.9 | Apache-2.0 | Disable `torch.compile` on P100 | Audit; "interpolate-then-forecast" family (E2) |
+| **TiRex** (~35M) | **NeurIPS 2025** | NaN → 0 + per-point mask; observed-moment | none | quantiles 0.1–0.9 | Research use free | `backend="torch"` on T4 | Audit (small, fast); TILT host |
+| **Moirai 2.0** | family ICML 2024; 2.0 report is a preprint | causal-mean fill + mask; observed-moment (Bessel) | Past dynamic | quantiles 0.1–0.9 | CC-BY-NC (research OK) | Pins `torch<2.5`, so it needs its own notebook | Audit; TILT host |
+| **Sundial** (base, 128M) | **ICML 2025** | no NaN support → linear interpolation (ours); RevIN | none | **samples** (quantiles from 100 samples) | **[to verify]** | HF remote code; pin `transformers` per model card **[to verify]** | Audit; published impute-first model (replaces Toto 2.0 in the core six) |
+| **t0-gamma** | no (2026 preprint) | **[to verify]** | Past + known-future (fill future NaN first) | quantiles 0.01–0.99 | Apache-2.0 | Not yet tested on T4 | Audit; second covariate model; "possibly seen" leakage flag (§9.4) |
+| Toto 2.0 (secondary) | no (preprint) | no NaN path; padding mask | none | quantiles 0.1–0.9 | Apache-2.0 **[to verify]** | Python ≥ 3.12 (uv venv) | Secondary audit row if the environment works in S2 |
+| Chronos-Bolt-base (optional) | family TMLR 2024 | as Chronos-2 | none | quantiles 0.1–0.9 | Apache-2.0 | Cheap | Same-family ablation |
+
+**Published-subset check.** Four of the six core models come from peer-reviewed families (TimesFM,
+TiRex, Moirai, Sundial). Every H1–H4 result is also reported on this subset, so that no headline claim
+rests only on preprint models.
 
 ### 8.2 Imputation-native foundation models (T-now)
 
@@ -700,13 +905,13 @@ Each stage has a gate. Do not start the next stage until the gate result is logg
 
 | Stage | Goal | What runs | Where | Approx time | Want / expect | If yes → / if no → |
 |---|---|---|---|---|---|---|
-| **S0** Setup | Working pipeline, data, checks | Package skeleton + tests; `ci.yml`; data jobs for **Tier B + D0 first** (small, fast), then Tier R; Kaggle launcher on A1 with Chronos-2; secrets; S0 checks (below) | Actions + 1 Kaggle session | 3 days | CI green; one Kaggle run end-to-end; ≥ 6 datasets processed | → S1, S2 / fix |
+| **S0** Setup | Working pipeline, data, checks | Package skeleton; **laws L1–L19 as unit tests** (§5.4); `ci.yml`; 2×T4 runner (§12.7); data jobs for **Tier B + D0 first** (small, fast), then Tier R; Kaggle launcher smoke test on **all six accounts** (one model family each, §12.6); L6 equivariance check per model; secrets; S0 checks (below) | Actions + 6 short Kaggle sessions | 3 days | CI green; one end-to-end Kaggle run per account; every model environment loads and passes L6; ≥ 6 datasets processed | → S1, S2 / fix |
 | **S1** Theory checks | Numbers before proofs | D0: T1 predicted vs measured bias and PIT; T2 scale bias; T3 Hill + grid-truncated mass; T4 π recovery; T5 with injected prior error; T6 bound coverage; T7 lag vs shadow GMM; history-iteration convergence | Actions CPU | 1–2 days (parallel with S2) | Formulas within Monte Carlo error | → write proofs / adjust statements |
-| **S2** Probe (**kill gate**) | Is the effect real? | D8 (ETTh1), D11 (PEMS-BAY), D9 (or D1 if ready); Chronos-2 + TiRex; T-fc M0 vs M2a-up and M2b at ρ = 30%; T-now bias; 3 seeds; 500 windows; **measures throughput** | Kaggle A1 | 2–4 GPU-h | H1 CI excludes 0 for both models on ≥ 2 of 3 datasets; T-now bias sign as T1 predicts | → S3 / **kill rule** (§2) |
-| **S3** Full audit | C1 (H1–H4, E1, E2) | 6 TSFMs × 12 datasets × 11 mechanisms × ρ ∈ {10, 30}% × 3 seeds (5 for primary) × T-fc + T-now; imputation FMs on T-now; oracle-scale intervention (H4); rate sweep 5/50% for M0 and M2a-up | Kaggle A2–A5 in parallel | 40–70 session-h (recompute after S2) | Damage grows with selection strength; bias matches T1; normalisation explains part of it | → S4 / reframe as "effect only in X" |
-| **S4** Method | C3 (H5–H7) | π fits (Actions); B1, B2, B2-tail, B2-lag, B2-shadow; Γ-bounds; ablations; B3 LoRA only if B2 leaves a gap | Actions + Kaggle | 15–30 GPU-h | B2 removes ≥ 50% of the gap; failures exactly where T5/T7 say | → S5 / analyse which step fails |
+| **S2** Probe (**kill gate**) | Is the effect real, and *which law explains it*? | D8 (ETTh1), D11 (PEMS-BAY, **1,000 windows**, power §7.3), D9 (or D1 if ready). **Gate models: Chronos-2 + TiRex (frozen).** Also run, in parallel on A3–A6 for information only: TimesFM 2.5, Moirai 2.0, Sundial, t0. Mechanisms M0, M2a-up, M2b at m = 30%; 3 seeds; T-fc + T-now. **Cheap diagnostics in the same pass:** B0-LI; B4 oracle context; oracle-scale (H4, Chronos-2/TiRex/Moirai); B1 oracle-π tilt on T-now (CPU post-processing of the saved quantile grids, no extra GPU); grid-truncation mass (L11). **Measures throughput** for every model | Kaggle A1–A6 in parallel | 4–8 GPU-h in total (≤ 2 per account) | H1 CI excludes 0 for both gate models on ≥ 2 of 3 datasets; T-now bias sign as T1 predicts | → **G2** (§11.1) / **kill rule** (§2) |
+| **S3** Full audit | C1 (H1–H4, E1, E2) | 6 TSFMs × 12 datasets × 11 mechanisms × m ∈ {10, 30}% × 3 seeds (5 for primary) × T-fc + T-now; imputation FMs on T-now; oracle-scale intervention (H4); rate sweep 5/50% for M0 and M2a-up | Kaggle A1–A6 in parallel (allocation set at G2) | 40–70 session-h (recompute after S2) | Damage grows with selection strength; bias matches T1; normalisation explains part of it | → S4 / reframe as "effect only in X" |
+| **S4** Method | C3 (H5–H7) | π fits (Actions); B1, B2, B2-tail, B2-lag, B2-shadow; Γ-bounds; ablations; fix chosen at G2 (§11.1); B3 LoRA only if G2's training rule fires | Actions + Kaggle | 15–30 GPU-h | B2 removes ≥ 50% of the gap; failures exactly where T5/T7 say | → S5 / analyse which step fails |
 | **S5** Real MNAR | External validity (E4) | §9.3 analyses for D1–D7 | Actions + Kaggle | 5–10 GPU-h | Same direction as semi-synthetic; D5 π̂ matches the met-mast curve | → S6 / report as a limitation |
-| **S6** Baselines + robustness | Reviewer questions | PyPOTS imputers; GRU-D; not-MIWAE/PRDIM/DMM (PRDIM-protocol track, E3); L sweep {256, 512, 2048}; ρ sweep; π-family misspecification; mechanism-mismatch matrix; leakage split; post-release period | Kaggle A6 + others | 35–60 GPU-h | Conclusions stable | → write up |
+| **S6** Baselines + robustness | Reviewer questions | PyPOTS imputers; GRU-D; not-MIWAE/PRDIM/DMM (PRDIM-protocol track, E3); L sweep {256, 512, 2048}; m sweep; π-family misspecification; mechanism-mismatch matrix; leakage split; post-release period | Kaggle A6 + others | 35–60 GPU-h | Conclusions stable | → write up |
 | **S7** Write | Paper | Figures, tables, appendix proofs, code + mask release | Laptop | 10 days | Full draft by 2027-01-12 | → submit |
 
 **S0 checks:**
@@ -718,10 +923,53 @@ Each stage has a gate. Do not start the next stage until the gate result is logg
 - D6/D8/D10 licences;
 - K10 shadow validity;
 - whether the Kaggle API can select the T4×2 accelerator;
-- which kaggle client version reads KGAT tokens (A4–A6).
+- which kaggle client version reads KGAT tokens (A4–A6);
+- GINA code availability; TS-ICL venue; IdealTSF runnable or not (§4.6);
+- t0 and Sundial missing-input paths (§5.5 rows marked [to verify]);
+- whether a T4×2 session draws the weekly GPU quota at the same rate as a single GPU.
 
-**Cut list (pre-declared, in order).** If the schedule slips, cut these first: D7 → D4 → Toto 2.0 →
-PRDIM/DMM baselines → B3 LoRA → M4 → the ρ = 50% sweep. Anything not running by **Dec 30** is cut.
+**Cut list (pre-declared, in order).** If the schedule slips, cut these first: D7 → D4 → Toto 2.0 (already secondary) →
+PRDIM/DMM baselines → B3 LoRA → M4 → the m = 50% sweep. Anything not running by **Dec 30** is cut.
+
+### 11.1 Review gate G2 (after S2): re-analyse, then choose the fix
+
+S0–S2 are executed now. **Nothing after S2 is committed until G2 is logged in §20 and §19.** G2 has
+three steps.
+
+**Step 1: write down the findings as numbers per law.** For each gate model × dataset: the H1 gap with
+CI; the T-now bias vs the T1 prediction (L3/L4); the PIT direction (L5); the oracle-scale share of
+the gap (L7 terms A + B); the grid-truncation mass (L11); B1 oracle-π recovery on T-now; B4 oracle-context
+recovery on T-fc; and the realised m, matched counts and L6 checks (sanity).
+
+**Step 2: re-analyse the papers against the findings.** Re-read the §4.5 papers whose assumptions the
+findings touch:
+- bias matches T1 → Miao, Nabi, Chen (identification);
+- the normalisation share is large → the Chronos-2/TiRex/Moirai scaling code and RevIN-type papers;
+- tail mass dominates → Simpson, McVittie, Coles;
+- B1 does not close the gap → not-MIWAE, GINA, DMM, LIFTS (what a *trained* model adds);
+- the newest published baselines (§4.6) for anything they now cover.
+
+Update §4.1–§4.5, the gaps G1–G6 and the novelty risks (§6.4) if a paper turns out closer than
+assumed.
+
+**Step 3: choose the fix by rule.** Training is used **if and only if** a training-free fix is shown
+insufficient **and** training is doable (data + budget). All shares below are fractions of the
+MNAR − M0 gap, averaged over the gate models and S2 datasets.
+
+| Finding at G2 | Diagnosis (law) | Fix for S3–S4 | Training? |
+|---|---|---|---|
+| Kill rule fires, with power ≥ 0.8 (§7.3) | effect absent | stop; backup project | — |
+| B1 oracle-π tilt closes ≥ 50% of the T-now bias, and the bias matches T1 (H2 slope in [0.7, 1.3]) | selection bias (L3) is the cause; the tilt is the right object | **TILT (B2)** as planned | no |
+| Oracle-scale share ≥ 30% (L7 A + B) | normalisation contamination (T2) | add a **training-free normalisation repair** to TILT: re-normalise with the tilted moments `E_p̂[y]`, `Var_p̂[y]` (one extra pass) | no |
+| Grid-truncation mass ≥ 20% (L11) and the tail metrics carry the gap | tail and grid truncation (T3) | **B2-tail** (GPD completion) becomes the default | no |
+| B1 closes < 50%, but B4 (oracle context) closes ≥ 50% on T-fc | the TSFM conditions on a *selected history* (§5.3 subtlety); the tilt alone is not enough | history iteration (TILT step 3 repeated 2–3 times), then re-test | no |
+| B1 **and** history iteration leave > 50% of the gap, while B4 closes it | the frozen model cannot use a corrected context well enough; a learned component is needed | **upgrade to training:** B3 TILT-LoRA (IPW-weighted loss + GPD head) on Chronos-2, ≤ 15 GPU-h, calibration split only | **yes**, if doable: ≥ 2 datasets with ≥ 5k calibration windows and the budget in §12.3 |
+| The T5 criterion fails (L13): clipped share P(π̂ > 1) > 10%, or the M0 PIT is miscalibrated (L5, KS p < 0.01) on a domain | prior misfit q ≠ p | B2-shadow where a shadow exists; otherwise report the Γ-bounds (T6). Few-shot LoRA on the domain only if B3 is already justified above | only if the row above holds |
+| B4 itself leaves a large gap | the model is weak on this data even with full context; not an MNAR problem | report it; do not attribute it to MNAR | no |
+
+**What G2 produces:** a §20 entry with the numbers, a §19 decision row naming the chosen fix and the
+law that justified it, updated H5–H7 wording if the fix changed (before any S4 data are seen), and an
+updated S3–S6 plan and budget.
 
 ---
 
@@ -758,7 +1006,7 @@ TimesFM 2.5 and ~100 for TiRex.
 |---|---|---|---|
 | S0 data + CI | 13 data jobs, tests | Actions | ~15–25 runner-h (free) |
 | S1 theory | D0 simulations | Actions | ~5–10 runner-h (free) |
-| S2 probe | 3 datasets × 2 models × 3 mechanisms × 3 seeds × 500 windows × 2 tasks | Kaggle A1 | 2–4 GPU-h |
+| S2 probe | 3 datasets × 6 models (2 gate + 4 informative) × 3 mechanisms × 3 seeds × 500–1,000 windows × 2 tasks + diagnostics (B0-LI, B4, oracle-scale) | Kaggle A1–A6 | 4–8 GPU-h |
 | S3 audit | 12 datasets × ~1,000 windows × ~20 configs × 3 seeds × 6 models × 2 tasks ≈ 4–5M forecasts (+ imputation FMs) | Kaggle A2–A5 | 40–70 |
 | S4 method | K = 4–8 re-runs for 3 TSFMs on primary mechanisms; ablations; optional LoRA | Kaggle + Actions | 15–30 |
 | S5 real MNAR | §9.3 | Kaggle + Actions | 5–10 |
@@ -773,13 +1021,14 @@ needed only for editing and reading results.
 | Item | Size | Where | On the laptop? |
 |---|---|---|---|
 | Raw downloads (Penmanshiel 3.6 GB, CAMELSH subset 2–5 GB, AQS 0.5 GB, ISD ~1 GB, others small) | ~8–10 GB, streamed per dataset | GitHub runner (deleted after each job) | **No** |
+| Small processed Parquet (D0 sample, D8, D9, D10, D12; each file < 50 MB) | < 0.2 GB | **git** `data/processed/` → every Kaggle account gets it with `git clone` | Yes (small) |
 | Processed Parquet (all datasets, float32, zstd) | ~1–2 GB | Kaggle dataset `mnarfm-data` (A1, shared) | No (debug samples < 1 GB only) |
 | Masks (index files) | ~0.2–0.5 GB | Kaggle `mnarfm-masks` + GitHub Release | No |
 | Model weights | ~3–5 GB (6 TSFMs) | Downloaded from Hugging Face inside Kaggle sessions; cached as Kaggle dataset `mnarfm-weights` | **No** |
 | Predictions (quantiles per window) | ~4–8 GB total | Kaggle kernel outputs (20 GB cap each) | No |
 | Window-level metrics per run | ~10–50 MB per run | GitHub Release `R###` | Optional |
 | Aggregated tables, figures | < 100 MB | git (`results/tables`, `results/figures`) | Yes |
-| Paper PDFs | ~100 MB | `papers/` (git-ignored, public repo) | Yes |
+| Paper PDFs | ~97 MB (largest file 22 MB) | `papers/` **in git** (rule 9) | Yes |
 | **Laptop total** | **< 2 GB** | | |
 
 ### 12.5 Job orchestration and credentials
@@ -792,28 +1041,74 @@ needed only for editing and reading results.
 - **GitHub Actions secrets** (Pushkar sets them in GitHub → Settings → Secrets and variables →
   Actions; agents never read or print keys):
   - A1–A3: `KAGGLE_USERNAME_A1 … _A3` and `KAGGLE_KEY_A1 … _A3`.
-  - A4–A6: `KAGGLE_API_TOKEN_A4 … _A6`.
+  - A4–A6: `KAGGLE_USERNAME_A4 … _A6` and `KAGGLE_API_TOKEN_A4 … _A6`.
+  - **[verified 2026-12-03 from the client source]** kaggle 1.7.4.5 (the newest on PyPI) ships
+    `kagglesdk`, whose HTTP client accepts `KAGGLE_API_TOKEN` as a Bearer token. The CLI does not use
+    it, so `scripts/kaggle_push.py` pushes A4–A6 kernels through `kagglesdk.KaggleClient` and A1–A3
+    through the CLI.
+  - **[verified]** Neither the CLI's kernel metadata nor `ApiSaveKernelRequest` has an accelerator
+    or machine-shape field. An API push gets Kaggle's default GPU; which one is an S0 check. The
+    runner uses whatever is visible (two workers on T4×2, one on a P100).
   - Actions cannot read the laptop's credential files, so these secrets are required for automation.
-- **Data ownership:** A1 owns `mnarfm-data`, `mnarfm-masks`, `mnarfm-weights` and shares them
-  (read-only) with A2–A6.
+- **How each Kaggle account gets code and data** (no cross-account sharing needed for small items):
+  - code + small processed data + masks < 50 MB: `git clone --depth 1` of the public repo at a
+    fixed commit (rule 9);
+  - larger processed data and mask sets: public GitHub Release assets, downloaded with `curl` (no
+    credentials needed), or the Kaggle dataset `mnarfm-data` owned by A1 and shared read-only with
+    A2–A6;
+  - weights: Hugging Face inside the session, cached per account.
 - **Kaggle job rules:**
   - One notebook = one model family × a list of configs.
   - It writes `metrics_window.parquet` after **each** config and skips configs already done, so a
     session timeout loses at most one config.
   - It records the installed commit hash in `env.json`.
 
-### 12.6 Kaggle account allocation (proposal, Q5)
+### 12.6 Kaggle account allocation (all six used; Pushkar 2026-12-03)
 
-| Account | Credential | Jobs |
-|---|---|---|
-| A1 | JSON key | Owns datasets; S0 smoke tests; S2 probe; S5 |
-| A2 | JSON key | S3: Chronos-2 + t0 (+ TILT re-runs for Chronos-2) |
-| A3 | JSON key | S3: TimesFM 2.5 + TiRex (+ TILT re-runs) |
-| A4 | KGAT token | S3: Moirai 2.0 (own environment) |
-| A5 | KGAT token | S3: Toto 2.0 / Sundial + imputation FMs (TS-ICL, MoTM, TabPFN-TS) |
-| A6 | KGAT token | S6: PyPOTS imputers, GRU-D, MNAR specialists, B3 LoRA |
+S0–S2 use all six accounts, one model family (= one environment) per account, so every environment
+is proven early (K11) and S2 finishes in one day.
 
-If KGAT automation fails in S0, A4–A6 run the same notebooks by "Save & Run All" in the browser.
+| Account | Credential | S0 (smoke) | S2 (probe) |
+|---|---|---|---|
+| A1 | JSON key | owns the big Kaggle datasets; end-to-end smoke test | **gate model Chronos-2** (+ Chronos-Bolt) |
+| A2 | JSON key | smoke: TiRex env | **gate model TiRex** |
+| A3 | JSON key | smoke: TimesFM 2.5 env | TimesFM 2.5 (informative) |
+| A4 | KGAT token | smoke: Moirai 2.0 env (torch < 2.5) | Moirai 2.0 (informative) |
+| A5 | KGAT token | smoke: Sundial env (+ Toto 2.0 env test) | Sundial (informative) |
+| A6 | KGAT token | smoke: t0 env + PyPOTS/GRU-D env (needed from S3 on) | t0 (informative) |
+
+The S3+ allocation is set at G2 (§11.1). If KGAT automation fails in S0, A4–A6 run the same notebooks
+by "Save & Run All" in the browser.
+
+### 12.7 Two-GPU (2×T4) execution design
+
+Every Kaggle job runs on the "GPU T4 ×2" accelerator (2 × 16 GB) and uses **both** GPUs. A P100
+session runs the same code with one worker.
+
+- **Parallelism: one worker process per GPU, no model parallelism.** All core models fit on one T4 in
+  fp32 (≤ 0.5 B parameters, ≤ 2 GB of weights). The work is inference over many independent windows,
+  so two independent replicas give close to 2× throughput with zero inter-GPU communication.
+  - Not `DataParallel`: it re-scatters every batch and is bound by the GIL.
+  - Not DDP: there are no gradients to synchronise.
+  - The B3 LoRA stage, if G2 justifies it, may use DDP over the two T4s; that is decided at G2.
+- **Process layout.** `runner.py` (parent, no CUDA) enumerates the work units: `(config_id, shard_id)`,
+  where a shard is ≤ 200 windows. It skips units whose output already exists and puts the rest on a
+  `multiprocessing` queue sorted by estimated cost (longest first). Each worker is started with
+  `CUDA_VISIBLE_DEVICES=k` (k = 0, 1) **before** torch is imported, loads its own model replica, and
+  pulls units until the queue is empty.
+- **Outputs and resume.** Each unit writes `out/<run_id>/<config_id>/part-<shard_id>.parquet`
+  atomically (write to `.tmp`, then `os.replace`). A session timeout loses at most one in-flight unit
+  per GPU. `merge` concatenates the parts at the end. `env.json` records GPU names, the torch/CUDA
+  versions, the package commit and each model's `missing_path` (§5.5).
+- **Determinism across GPUs.** A unit's result must not depend on which GPU ran it:
+  - the seed is a hash of `(run_id, config_id, shard_id)`;
+  - fp32 only (fp16 on T4 also breaks L6);
+  - `torch.backends.cudnn.deterministic = True`.
+  - **S0 check:** run one unit on GPU 0 and on GPU 1 and require max abs diff < 1e-5 in the quantiles.
+- **Batch size.** Start from the model's default; on CUDA OOM, halve and retry the unit. The final
+  batch size is logged.
+- **CPU work stays off the GPU workers.** TILT step 1 and the B1 tilt run on GitHub Actions or in the
+  parent process from saved quantile grids.
 
 ---
 
@@ -823,30 +1118,38 @@ If KGAT automation fails in S0, A4–A6 run the same notebooks by "Save & Run Al
 icml_1/  (local: D:\icml\)
 ├── plan.md                  ← THIS FILE: single source of truth
 ├── AGENTS.md                ← short entry point for Codex / Gemini / Claude → read plan.md
-├── .gitignore               ← data/, weights, credentials, PDFs, *.local.*, c/ are ignored
+├── .gitignore               ← raw data, weights, credentials, *.local.*, third_party clones, c/ are ignored (rule 9)
 ├── .github/workflows/       ← ci.yml, data-<D>.yml, masks.yml, theory.yml, select.yml, launch.yml, collect.yml
 ├── src/mnarfm/              ← python package
 │   ├── data/                ← one loader per dataset: d00_synthetic.py, d01_camelsh.py … d12_skab.py
 │   ├── masks.py             ← M0–M5 generators (deterministic, rate-matched)
 │   ├── windows.py           ← origins, strata, matched-target pairing
 │   ├── models/              ← one wrapper per TSFM / imputer, common interface
-│   ├── metrics.py           ← WQL, pinball, PIT, bias, coverage, peak error
+│   ├── metrics.py           ← WQL, pinball, CRPS-from-quantiles, PIT, bias, coverage, peak error, rearrangement (L8, L9)
+│   ├── theory.py            ← closed forms used as predictions and tests: L1, L3, L4, L10, L11, L13 (§5.4)
+│   ├── runner.py            ← 2×T4 work-queue runner, resumable parts (§12.7)
+│   ├── stats.py             ← cluster + block bootstrap, Diebold–Mariano, Holm, TOST, power (§7.3)
 │   ├── tilt/                ← density.py (grid → CDF + GPD tail), selection.py (step 1),
 │   │                          posterior.py (step 2), propagate.py (step 3), bounds.py (T6)
 │   ├── shadow.py            ← shadow / lag GMM, over-identification test (T7)
-│   └── theory_checks.py     ← S1 simulations
+│   └── theory_checks.py     ← S1 simulations (call theory.py)
 ├── configs/                 ← one YAML per run family; kaggle_accounts.local.yaml (git-ignored)
 ├── scripts/                 ← entry points (prepare_d01.py, make_masks.py, run_eval.py, fit_selection.py, aggregate.py)
-├── notebooks/kaggle/        ← thin launchers: install the package at a commit, call scripts, save outputs
-├── tests/                   ← unit tests (masks, metrics, windows, tilt)
-├── papers/                  ← PDFs, local only (git-ignored)
+├── notebooks/kaggle/        ← launcher_template.py: a Kaggle *script* kernel (sparse clone at a commit, install one model extra, run_units.py)
+├── units/                   ← work-unit JSON per run × model (built by prepare.yml, read on Kaggle)
+├── tests/                   ← one test per exact law L1–L19 (§5.4) + masks, windows, runner resume
+├── papers/                  ← PDFs, in git (rule 9)
 │   ├── mnar-theory/         ← Miao, Mohan–Pearl, Nabi, not-MIWAE, GINA, Sportisse ×2, NeuMiss, Chen, IPI
 │   ├── mnar-timeseries/     ← PRDIM, partial blackout, LIFTS, TabImpute
 │   ├── tsfm-missingness/    ← MoTM (TMLR), TS-ICL, SensorFault-Bench, Chronos-2 extended, TimeDiT
 │   ├── outages-extremes/    ← Simpson, McVittie, Sunesh (Blackouts), Cai (DMM), Toye
 │   └── other-directions/    ← directions we did not pick
 ├── research/                ← background only; frozen (archive/, reports/, research_notes/)
-├── data/                    ← NOT in git; normally empty on the laptop
+├── data/
+│   ├── raw/                 ← NOT in git (downloads live only on the Actions runner)
+│   ├── processed/           ← small Parquet files (< 50 MB each) in git; bigger ones in Releases / Kaggle
+│   └── masks/<dataset>/     ← run-length-encoded masks + JSON (params, oracle entity mean/std, realised m)
+├── third_party/             ← repos.txt in git; clones (scripts/clone_third_party.sh) git-ignored, read-only reference
 ├── results/
 │   ├── runs/<run_id>/       ← NOT in git (lives in Releases / Kaggle)
 │   ├── tables/              ← aggregated csv used by the paper (in git)
@@ -900,8 +1203,12 @@ Today is 2026-12-03. The deadline is 2027-01-22. That is 7 weeks.
 | K11 | Package conflicts (Moirai torch < 2.5; Toto Python ≥ 3.12; TimesFM compile) | High for those models | One notebook per family; Sundial fallback for Toto |
 | K12 | USGS old WaterServices shut down 2027-02-22; slowed from mid-Nov 2026 | Certain | New Water Data API only; D1 download in week 2 at the latest |
 | K13 | Kaggle API cannot select T4×2, or KGAT tokens don't work in automation (A4–A6) | Medium | S0 check; fall back to "Save & Run All" on prepared notebooks |
-| K14 | Public repo: idea visible before submission; double-blind link | Medium | Q4: make the repo private until submission, or accept the risk; anonymised mirror for review |
+| K14 | Public repo: idea visible before submission; double-blind link | Medium | Accepted by Pushkar (Q4, public). Anonymised mirror (anonymous.4open.science) for the review link; no names in code or configs |
 | K15 | GitHub runner disk (~14 GB) too small for some raw downloads | Low–Med | Stream per year/station; delete raw after processing; add a free-disk-space step |
+| K16 | Public repo with paper PDFs: a publisher takedown (DMCA) disables the repo, and with it every Kaggle `git clone` | Low | Most PDFs are arXiv versions; on any notice, delete `papers/` from git history and move the PDFs to a private Kaggle dataset; the pipeline does not depend on `papers/` |
+| K17 | 2×T4 nondeterminism or quota surprises (a T4×2 session may draw the quota faster than one GPU) | Low–Med | S0 cross-GPU determinism check (§12.7); quota rate checked in S0 and the budget recomputed |
+| K18 | Too few independent units for valid CIs on single-entity datasets (D8, D9, D10, D12) | **Certain if ignored** | Block bootstrap + Diebold–Mariano (§7.3); headline claims rest on multi-entity sets (D1–D7, D11) |
+| K19 | S2 underpowered, so a false "kill" | Medium | Power analysis (§7.3); 1,000 windows on D11; the kill rule needs a powered null |
 
 ---
 
@@ -925,17 +1232,19 @@ Not investigated:
 | Q1 | Pillars | **Decided 2026-12-03: all three** |
 | Q2 | Datasets D0–D12 (§9) | **Chosen by Claude under delegation (2026-12-03); Pushkar may veto** |
 | Q3 | Models (§8) | **Chosen by Claude under delegation (2026-12-03); Pushkar may veto** |
-| Q4 | Repo visibility | Repo created **public** at github.com/pushkar1887/icml_1. **[FLAG]** Recommend private until submission (scoop risk, double-blind). Public gives unlimited free Actions minutes; private gives 2,000 min/month on the Free plan. Pushkar decides |
+| Q4 | Repo visibility | **Decided 2026-12-03: public** (Pushkar: "repo will be public"). It holds code, papers and small data (rule 9); credentials never. Risks K14, K16 |
 | Q5 | Kaggle allocation (§12.6) | Access to all six accounts verified 2026-12-03 (§19). Allocation proposed; Pushkar adds GitHub secrets |
 | Q6 | Title and method name (TILT) | Working names; final by week 5 |
 | Q7 | D7 CGM dataset | S0 check: Shanghai T1DM/T2DM vs other open CGM sets |
-| Q8 | Keep B3 (TILT-LoRA)? | Decide after S4 B2 results |
+| Q8 | Keep B3 (TILT-LoRA)? | Decided at **G2** by the training rule in §11.1 (training iff training-free is insufficient and training is doable) |
+| Q9 | Core six: Sundial in, Toto 2.0 out | **Decided by Claude 2026-12-03** (published-subset rule); Pushkar may veto |
+| Q10 | Main-baseline roster (§4.6) | Rule fixed by Pushkar (peer-reviewed only); roster by Claude; GINA/TS-ICL/IdealTSF status in S0 |
 
 ---
 
 ## 18. References
 
-Checked against arXiv/OpenAlex on 2026-12-03 unless marked otherwise. PDFs are in `papers/` (local).
+Checked against arXiv/OpenAlex on 2026-12-03 unless marked otherwise. PDFs are in `papers/` (in git).
 
 | Reference | Identifier | Check |
 |---|---|---|
@@ -974,8 +1283,8 @@ Checked against arXiv/OpenAlex on 2026-12-03 unless marked otherwise. PDFs are i
 | Huang et al., 2026 | arXiv 2607.07951 | verified |
 | Goswami et al., MOMENT, ICML 2024 | arXiv 2402.03885 | verified |
 | Du et al., TSI-Bench | arXiv 2406.12747 | verified |
-| Che et al., GRU-D, Sci. Rep. 2018 | — | [to verify] |
-| Dorn & Guo, sharp bounds under the marginal sensitivity model, JASA 2022 | — | [to verify] |
+| Che et al., GRU-D, Sci. Rep. 2018 | 10.1038/s41598-018-24271-9 | verified |
+| Dorn & Guo, "Sharp Sensitivity Analysis for IPW via Quantile Balancing", JASA 2022 | 10.1080/01621459.2022.2069572 | verified |
 | Coles 2001, *Statistical Modeling of Extreme Values* | — | not re-checked |
 | Tran et al., CAMELSH, 2025 | see verification report | from report |
 | Meyer et al., TSFM pretraining overlap | arXiv 2510.13654 | from report |
@@ -984,6 +1293,37 @@ Checked against arXiv/OpenAlex on 2026-12-03 unless marked otherwise. PDFs are i
 | Penmanshiel wind farm data (Zenodo 5946808), CC BY 4.0 | Zenodo record | verified |
 | SKAB (waico/SKAB), GPL-3.0 | GitHub | verified |
 | PhysioNet 2019 Sepsis Challenge; PhysioNet 2012 (open access) | physionet.org | verified (access) |
+| **Laws and statistics (§5.4, §7.3)** | | |
+| Heckman, "Sample Selection Bias as a Specification Error", Econometrica 1979 | 10.2307/1912352 | verified |
+| Azzalini, "A class of distributions which includes the normal ones", Scand. J. Stat. 1985 | — | verified (title/year) |
+| Gneiting & Raftery, "Strictly Proper Scoring Rules, Prediction, and Estimation", JASA 2007 | 10.1198/016214506000001437 | verified |
+| Gneiting, "Making and Evaluating Point Forecasts", JASA 2011 | 10.1198/jasa.2011.r10138 | verified |
+| Laio & Tamea, CRPS as an integral of quantile scores, HESS 2007 | 10.5194/hess-11-1267-2007 | verified |
+| Chernozhukov, Fernández-Val, Galichon, "Quantile and Probability Curves Without Crossing", Econometrica 2010 | 10.3982/ECTA7880 | verified |
+| Pickands, Ann. Stat. 1975 | 10.1214/aos/1176343003 | verified |
+| Balkema & de Haan, "Residual Life Time at Great Age", Ann. Probab. 1974 | 10.1214/aop/1176996548 | verified |
+| Hill, tail-index estimator, Ann. Stat. 1975 | 10.1214/aos/1176343247 | verified |
+| White, "Maximum Likelihood Estimation of Misspecified Models", Econometrica 1982 | 10.2307/1912526 | verified |
+| Hansen, GMM, Econometrica 1982 | 10.2307/1912775 | verified |
+| Rubin, *Multiple Imputation for Nonresponse in Surveys*, Wiley 1987 | 10.1002/9780470316696 | verified |
+| Diebold & Mariano, "Comparing Predictive Accuracy", JBES 1995 | 10.1080/07350015.1995.10524599 | verified |
+| Holm, Scand. J. Stat. 1979 | — | verified (title/year) |
+| Künsch, block bootstrap, Ann. Stat. 1989 | 10.1214/aos/1176347265 | verified |
+| Schuirmann, TOST, J. Pharmacokinet. Biopharm. 1987 | 10.1007/BF01068419 | verified |
+| **Published baselines and TSFM families (§4.6)** | | |
+| Du, Côté, Liu, SAITS, ESWA 2023 | 10.1016/j.eswa.2023.119619 | verified |
+| Cao et al., BRITS, NeurIPS 2018 | arXiv 1805.10572 | verified |
+| Tashiro et al., CSDI, NeurIPS 2021 | arXiv 2107.03502 | verified |
+| Nie et al., ImputeFormer, KDD 2024 | arXiv 2312.01728; 10.1145/3637528.3671751 | verified |
+| Wu et al., TimesNet, ICLR 2023 | arXiv 2210.02186 | verified |
+| Zhang et al., DiffPuter, ICLR 2025 | arXiv 2405.20690 | verified (venue from repo README) |
+| Park et al., T1 (channel-head binding), ICLR 2026 | arXiv 2602.21043 | verified (venue from repo README) |
+| ChannelTokenFormer, ICLR 2026 | arXiv 2506.08660; OpenReview r4ZamwBE8P | partial (title only; authors to add) |
+| Auer et al., TiRex, NeurIPS 2025 | arXiv 2505.23719 | verified |
+| Liu et al., Sundial, ICML 2025 | arXiv 2502.00816 | verified |
+| Das et al., TimesFM, ICML 2024 | arXiv 2310.10688 | verified |
+| Woo et al., Moirai, ICML 2024 | arXiv 2402.02592 | verified |
+| Ansari et al., Chronos, TMLR 2024 | arXiv 2403.07815 | verified |
 
 ---
 
@@ -1009,7 +1349,19 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-03 | Models: 6 core TSFMs (Chronos-2, TimesFM 2.5, TiRex, t0, Moirai 2.0, Toto 2.0 with a Sundial fallback) + imputation FMs (TS-ICL, MoTM, TabPFN-TS) + MNAR specialists | Pushkar asked for more models; the ChatGPT notes suggested 6 TSFMs | Claude (delegated) |
 | 2026-12-03 | Compute policy: the laptop holds no raw data or weights; CPU on GitHub Actions; GPU on 6 Kaggle accounts; data on Kaggle Datasets; masks/metrics on GitHub Releases | Pushkar: minimise local downloads; use GitHub and Kaggle | Pushkar |
 | 2026-12-03 | Repo pushed to github.com/pushkar1887/icml_1 (public). PDFs, data, weights, credentials, `*.local.*` and `c/` are git-ignored | Pushkar asked to upload; PDFs are copyrighted and the repo is public | Pushkar (upload), Claude (ignore rules) |
+| 2026-12-03 | **Main baselines must be peer-reviewed** (2025–2026 first, plus classic). Preprints only as audited models, secondary baselines, ideas, datasets. Roster in §4.6; rule 10 | Reviewer credibility; Pushkar's rule | Pushkar (rule), Claude (roster) |
+| 2026-12-03 | Core six: **Sundial (ICML 2025) replaces Toto 2.0** (now secondary). Every H1–H4 result is also reported on the published-family subset | 4 of 6 core models now come from peer-reviewed families; Toto also needed Python ≥ 3.12 (K11) | Claude (Q9) |
+| 2026-12-03 | **Notation fix:** ρ means only the recording rate `P(r=1 \| h)`; the calibrated missing rate is `m`. H1, the kill rule, §5.2, §7.3 and §11 now say "m = 30%". **No threshold changed** | The old text used ρ for both, so T1's `1 − ρ` and H1's "ρ = 30%" disagreed by a factor that flips the meaning | Claude |
+| 2026-12-03 | Added the **laws catalogue** (§5.4, L1–L19), the per-model normalisation table read from the code (§5.5) and the diagnostic ladder (§5.6); rules 11–12 | Pushkar: ground every diagnostic, run and fix in maths/stats laws so failures can be pin-pointed. Closed forms L4, L11, L8 checked numerically | Pushkar (asked), Claude (designed) |
+| 2026-12-03 | H4 restricted to models with an exposed scaler (Chronos-2, TiRex, Moirai 2.0). TimesFM 2.5 and Sundial are mask-blind interpolators, analysed through E2 | Read from the code (§5.5): their normalisation cannot be overridden without patching the model | Claude |
+| 2026-12-03 | Statistics: block bootstrap + Diebold–Mariano for single-entity datasets; TOST for H6's "< 2% under M0"; S2 power analysis; D11 probe raised to 1,000 windows. **Test procedures changed, thresholds unchanged** | An entity-cluster bootstrap with 1–8 entities is invalid; "not significant" does not show "no harm"; a non-powered null cannot trigger the kill rule | Claude |
+| 2026-12-03 | **Execution horizon S0–S2, then review gate G2** (§11.1) with explicit rules for when training (B3) is allowed: only if B1 oracle-π + history iteration leave > 50% of the gap while B4 closes it, and data + budget allow | Pushkar: "do till stage 2, then on the findings ... upgrade the fix; training if and only if needed and doable" | Pushkar (asked), Claude (rules) |
+| 2026-12-03 | S2 expanded: all 6 Kaggle accounts in parallel (2 frozen gate models + 4 informative), plus cheap diagnostics (B0-LI, B4, oracle-scale, B1 on T-now, L11 mass) so that G2 can choose the fix | Pushkar: "use all 6 kaggle"; G2 needs those numbers | Pushkar (accounts), Claude (design) |
+| 2026-12-03 | **2×T4 design:** one worker process per GPU, a work queue of (config, shard) units, atomic per-unit outputs, cross-GPU determinism check (§12.7) | Pushkar: "make the code for 2 T4 GPUs"; inference over independent windows needs no model parallelism | Claude |
+| 2026-12-03 | Repo stays **public** and now holds paper PDFs and small processed data (< 50 MB per file). Kaggle accounts get code and small data by `git clone`. Raw data, weights, clones and credentials stay out (rule 9). Supersedes the 2026-12-03 "PDFs git-ignored" row | Pushkar: "repo will be public ... u can add the papers, data there"; makes all six accounts identical to set up | Pushkar |
+| 2026-12-03 | Upstream repos cloned for reading only (`third_party/`, 16 of 17; MoTM 404). The manifest is tracked, the clones are not | Pushkar: "download and use any repo to understand the system"; nested git repos do not belong in this repo | Claude |
 
+| 2026-12-03 | S0 code: package `mnarfm` with laws L1–L19 as tests (44 passing), mechanisms M0–M5, metrics, statistics, 2×T4 runner, Chronos-2/Bolt/TiRex wrappers with oracle-scale hooks, a CPU reference model `naive-gaussian`, D0/D8 builders, prepare/launch/ci workflows. Launchers are Kaggle *script* kernels generated from one template, not notebooks | Script kernels diff cleanly and are generated per account; the CPU reference model lets CI test the whole pipeline without a GPU | Claude |
 ---
 
 ## 20. Run log
@@ -1034,4 +1386,20 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 
 | Run | Date | Stage | What | Where | Outcome |
 |---|---|---|---|---|---|
-| — | — | — | No runs yet | — | — |
+| R000 | 2026-12-03 | S0 | Pipeline dry run, D0 synthetic, `naive-gaussian` reference model, CPU | laptop | pipeline works end to end; laws hold; found and fixed a path bug |
+
+### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
+- Date / stage / who: 2026-12-03 / S0 / Claude
+- Where: laptop (CPU, 1 worker); outputs in the session scratchpad, not kept
+- How: `prepare_data.py --dataset d00_synthetic` → `make_masks.py` → `build_units.py --model naive-gaussian` → `run_units.py --n-gpus 0` → `aggregate.py`; code as committed after this entry
+- Config: D0 (200 series × 4096), M0 / M2a-up / M2b at m = 30%, seed 0, L = 512, H = 24, 300 windows, 300 T-now onsets
+- Runtime / cost: 16 s end to end; no GPU
+- Outputs: none kept (dry run)
+- Result:
+  - L17: pooled realised m = 0.3003 (M0), 0.2999 (M2a-up), 0.3000 (M2b).
+  - T-now, M0: PIT KS 0.027, signed KS −0.007, 80% coverage 0.795, share above q0.9 = 0.104, i.e. calibrated (L5).
+  - T-now, M2a-up: median signed error −1.39 (sign as T1/L3 predicts); signed KS −0.48 (PIT mass near 1, L5); 45% of missing values above the model's q0.9 (L11); the B1 oracle-π tilt removes 77% of the bias.
+  - T-fc: H1 relative gap +6.7% [3.8, 9.8] (M2a-up) and +1.9% [0.4, 3.5] (M2b). Oracle-scale share 0.98 / 1.02, the expected value for a model whose forecast is location and scale only (L7 term C = 0). B4 ≈ M0 (+0.1%).
+- What it means: the pipeline and the law checks work. **No scientific claim**: the reference model is not a TSFM and D0 is synthetic.
+- Problems / surprises: config ids contain `|`, which is illegal in Windows paths. The runner logged the failure but reported success. Fixed: `safe_name()` for paths, `missing` count in the runner summary, and `run_units.py` exits non-zero. Regression test added.
+- Next: `prepare.yml` on Actions (D0, D8), then S0 Kaggle smoke tests (A1 Chronos-2, A2 TiRex): L6 equivariance, the oracle-hook identity, the cross-GPU determinism check, and which GPU an API push gets.

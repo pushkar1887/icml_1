@@ -1,0 +1,18 @@
+name: ci
+# Exact laws L1–L19 as unit tests (plan.md §5.4), pipeline tests on CPU, repo rules (plan.md §0 rule 9).
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -o addopts="" -q --durations=5

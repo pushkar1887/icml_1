@@ -1,0 +1,51 @@
+name: prepare
+# Build processed data, masks (generated ONCE) and work units for a stage config, on the runner, then
+# commit the small outputs back (plan.md §0 rule 9: files < 50 MB; raw downloads never leave the runner).
+on:
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: "space-separated dataset builders"
+        default: "d00_synthetic d08_ett"
+      config:
+        description: "stage config"
+        default: "configs/S2_probe.yaml"
+      models:
+        description: "space-separated model names for unit files"
+        default: "chronos2 tirex"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Build datasets
+        run: |
+          for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d"; done
+      - name: Make masks (L17 check printed per mask)
+        run: python scripts/make_masks.py --config "${{ inputs.config }}" | tee masks_log.txt
+      - name: Fail on a rate-calibration violation
+        run: "! grep -q 'L17 FAIL' masks_log.txt"
+      - name: Build units
+        run: |
+          RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
+          for m in ${{ inputs.models }}; do
+            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m}.json"
+          done
+      - name: Commit small outputs
+        run: |
+          find data/processed data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed data/masks units
+          git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} via ${{ inputs.config }} (run ${{ github.run_id }})"
+          git push

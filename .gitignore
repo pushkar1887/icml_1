@@ -1,12 +1,17 @@
-# Data and run outputs live on Kaggle Datasets / GitHub Releases, never in git (AGENTS.md rule 6)
-data/
+# What goes in git is set by plan.md §0 rule 9.
+# In git: code, configs, papers/**/*.pdf, data/processed/ (each file < 50 MB), small masks,
+# results/tables, results/figures, third_party/repos.txt. CI fails on any tracked file >= 50 MB.
+
+# Raw downloads and run outputs (raw data lives only on the Actions runner; runs in Releases / Kaggle)
+data/raw/
+data/tmp/
 results/runs/
-*.parquet
-*.feather
+out/
 *.nc
 *.h5
 *.zip
 *.tar.gz
+*.grib2
 
 # Model weights and checkpoints
 *.safetensors
@@ -16,21 +21,20 @@ results/runs/
 *.ckpt
 *.onnx
 
-# Credentials
+# Credentials (never in git)
 kaggle.json
 kaggle*.json
+.kaggle/
 .env
 .env.*
 *.key
 *.pem
+*token*.txt
 
-# Not part of this project (AGENTS.md rule 7)
+# Not part of this project (AGENTS.md)
 c/
 base_papers/
 input/
-
-# Paper PDFs: copyrighted, and this repo is public. The list lives in plan.md §18.
-papers/**/*.pdf
 
 # Python / notebooks / OS
 __pycache__/
@@ -38,11 +42,17 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+build/
+dist/
 .ipynb_checkpoints/
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 Thumbs.db
 
-# Local-only files (account mapping etc.)
+# Local-only files (Kaggle account mapping etc.)
 *.local.yaml
 *.local.*
+
+# Upstream clones: read-only reference; the manifest third_party/repos.txt is tracked
+third_party/*/

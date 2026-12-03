@@ -1,0 +1,145 @@
+"""Two-GPU (2×T4) work-queue runner (plan.md §12.7).
+
+One worker process per GPU, no model parallelism. Each worker sets CUDA_VISIBLE_DEVICES *before*
+anything imports torch, loads its own model replica (via the task's own cache) and pulls work units
+from a shared queue. Each unit writes one Parquet part atomically, so a killed session loses at most
+one in-flight unit per GPU, and a rerun skips finished units.
+
+A task is a function "package.module:function" with signature ``fn(unit: dict, device: str) ->
+pandas.DataFrame``. It must derive all randomness from the unit (seed = hash of run, config, shard),
+so the result does not depend on which GPU ran it.
+
+This module never imports torch, so it is safe to import in the parent process.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import traceback
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Unit:
+    run_id: str
+    config_id: str
+    shard_id: int
+    payload: dict = field(default_factory=dict, compare=False, hash=False)
+    cost: float = 1.0
+
+    def out_path(self, out_dir: Path) -> Path:
+        return Path(out_dir) / self.run_id / safe_name(self.config_id) / f"part-{self.shard_id:05d}.parquet"
+
+
+def safe_name(s: str) -> str:
+    """Config ids use '|' as a separator; that is not a legal path character on Windows."""
+    return re.sub(r"[^A-Za-z0-9._=-]+", "__", s)
+
+
+def count_gpus() -> int:
+    """GPUs visible to this machine, without importing torch (nvidia-smi -L)."""
+    if os.environ.get("MNARFM_FORCE_CPU"):
+        return 0
+    if shutil.which("nvidia-smi") is None:
+        return 0
+    try:
+        out = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    return sum(1 for line in out.splitlines() if line.startswith("GPU "))
+
+
+def _resolve(spec: str):
+    module, fn = spec.split(":")
+    return getattr(importlib.import_module(module), fn)
+
+
+def _write_atomic(df, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".parquet.tmp")
+    df.to_parquet(tmp, index=False)
+    os.replace(tmp, path)
+
+
+def _is_oom(exc: BaseException) -> bool:
+    return "out of memory" in str(exc).lower()
+
+
+def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str) -> None:
+    if gpu is not None:
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
+        device = "cuda:0"
+    else:
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        device = "cpu"
+    fn = _resolve(task_spec)
+    while True:
+        item = queue.get()
+        if item is None:
+            return
+        unit = Unit(**item)
+        t0 = time.time()
+        payload = dict(unit.payload)
+        for attempt in range(5):
+            try:
+                df = fn({**asdict(unit), "payload": payload}, device)
+                df["gpu"] = -1 if gpu is None else gpu
+                _write_atomic(df, unit.out_path(Path(out_dir)))
+                status = "ok"
+                break
+            except Exception as exc:  # noqa: BLE001 - logged and the queue continues
+                if _is_oom(exc) and payload.get("batch_size", 0) > 1:
+                    payload["batch_size"] = max(1, payload["batch_size"] // 2)
+                    continue
+                status = "failed: " + "".join(traceback.format_exception_only(type(exc), exc)).strip()
+                break
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"unit": [unit.config_id, unit.shard_id], "gpu": gpu, "status": status,
+                                "seconds": round(time.time() - t0, 2), "batch_size": payload.get("batch_size")}) + "\n")
+
+
+def run_units(units: list[Unit], task_spec: str, out_dir: str | Path, n_gpus: int | None = None) -> dict:
+    """Run all unfinished units on up to ``n_gpus`` GPUs (default: all visible; 0 means one CPU worker).
+
+    Returns a summary {"total", "skipped", "queued", "workers"}.
+    """
+    import multiprocessing as mp
+
+    out_dir = Path(out_dir)
+    pending = [u for u in units if not u.out_path(out_dir).exists()]
+    pending.sort(key=lambda u: -u.cost)  # longest first: better balance across the two GPUs
+    n = count_gpus() if n_gpus is None else n_gpus
+    gpus: list[int | None] = list(range(n)) if n > 0 else [None]
+    if not pending:
+        return {"total": len(units), "skipped": len(units), "queued": 0, "workers": 0}
+    ctx = mp.get_context("spawn")
+    queue = ctx.Queue()
+    for u in pending:
+        queue.put(asdict(u))
+    for _ in gpus:
+        queue.put(None)
+    log_path = str(out_dir / "runner_log.jsonl")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    procs = [ctx.Process(target=_worker, args=(g, task_spec, queue, str(out_dir), log_path)) for g in gpus]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join()
+    missing = sum(1 for u in pending if not u.out_path(out_dir).exists())
+    return {"total": len(units), "skipped": len(units) - len(pending), "queued": len(pending),
+            "workers": len(gpus), "missing": missing}
+
+
+def merge_parts(out_dir: str | Path, run_id: str):
+    """Concatenate all parts of a run into one DataFrame."""
+    import pandas as pd
+
+    parts = sorted((Path(out_dir) / run_id).glob("*/part-*.parquet"))
+    return pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True) if parts else pd.DataFrame()

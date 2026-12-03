@@ -1,0 +1,23 @@
+# S2 probe (kill gate) — plan.md §11. Gate models: chronos2 + tirex (frozen). The other core models
+# run on A3–A6 for information only. Mechanisms at m = 30%: M0 (control), M2a-up, M2b. 3 seeds.
+run_id: R001_S2_probe
+data_dir: data/processed
+mask_dir: data/masks
+datasets: [d08_ett]          # D11 (1,000 windows) and D9 are added when their builders land (S0)
+mechanisms:
+  - {name: M0}
+  - {name: M2a, direction: up}
+  - {name: M2b}
+rates: [0.3]
+seeds: [0, 1, 2]
+split: [0.8, 1.0]            # test portion only for zero-shot models (plan.md §9.2)
+L: 512
+H: 24
+stride: 24
+n_windows: {d08_ett: 500, d11_pemsbay: 1000, d09_weather: 500}
+taus: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+shard_size: 100
+tnow_onsets: 500             # gap onsets per (dataset, mask) for T-now
+models:                      # account -> model family (plan.md §12.6)
+  A1: chronos2
+  A2: tirex

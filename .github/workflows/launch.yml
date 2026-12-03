@@ -1,0 +1,39 @@
+name: launch
+# Push one Kaggle kernel for one account (plan.md §12.5). Secrets are set by Pushkar in GitHub ->
+# Settings -> Secrets and variables -> Actions. Agents never read or print them.
+#   A1–A3: KAGGLE_USERNAME_Ax, KAGGLE_KEY_Ax      A4–A6: KAGGLE_USERNAME_Ax, KAGGLE_API_TOKEN_Ax
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        type: choice
+        options: [A1, A2, A3, A4, A5, A6]
+      units:
+        description: "units file (committed), e.g. units/R001_S2_probe_chronos2.json"
+        required: true
+      extra:
+        description: "pip extra of the model family (chronos, tirex, ...)"
+        required: true
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml kaggle
+      - name: Push kernel
+        env:
+          KAGGLE_USERNAME: ${{ secrets[format('KAGGLE_USERNAME_{0}', inputs.account)] }}
+          KAGGLE_KEY: ${{ secrets[format('KAGGLE_KEY_{0}', inputs.account)] }}
+          KAGGLE_API_TOKEN: ${{ secrets[format('KAGGLE_API_TOKEN_{0}', inputs.account)] }}
+          KAGGLE_USERNAME_A1: ${{ secrets.KAGGLE_USERNAME_A1 }}
+          KAGGLE_USERNAME_A2: ${{ secrets.KAGGLE_USERNAME_A2 }}
+          KAGGLE_USERNAME_A3: ${{ secrets.KAGGLE_USERNAME_A3 }}
+          KAGGLE_USERNAME_A4: ${{ secrets.KAGGLE_USERNAME_A4 }}
+          KAGGLE_USERNAME_A5: ${{ secrets.KAGGLE_USERNAME_A5 }}
+          KAGGLE_USERNAME_A6: ${{ secrets.KAGGLE_USERNAME_A6 }}
+        run: python scripts/kaggle_push.py --account "${{ inputs.account }}" --units "${{ inputs.units }}" --extra "${{ inputs.extra }}" --commit "${{ github.sha }}"

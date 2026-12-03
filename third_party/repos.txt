@@ -1,0 +1,19 @@
+# Upstream repos used to understand the systems (shallow clones, git-ignored). Re-create with scripts/clone_third_party.sh
+# name                       url                                                        role
+chronos-forecasting          https://github.com/amazon-science/chronos-forecasting      TSFM audited (Chronos-2, Bolt); LoRA API
+timesfm                      https://github.com/google-research/timesfm                 TSFM audited (TimesFM 2.5)
+tirex                        https://github.com/NX-AI/tirex                             TSFM audited (NeurIPS 2025)
+uni2ts                       https://github.com/SalesforceAIResearch/uni2ts             TSFM audited (Moirai 2.0)
+Sundial                      https://github.com/thuml/Sundial                           TSFM audited (ICML 2025)
+toto                         https://github.com/DataDog/toto                            TSFM optional (preprint)
+PyPOTS                       https://github.com/WenjieDu/PyPOTS                         SAITS, BRITS, CSDI, GRU-D, ImputeFormer, TimesNet
+DMM                          https://github.com/DMIRLAB-Group/DMM                       MNAR TS baseline (IJCAI 2025)
+T1                           https://github.com/Oppenheimerdinger/T1                    TS imputation baseline (ICLR 2026)
+DiffPuter                    https://github.com/hengruizhang98/DiffPuter                EM-diffusion imputation baseline (ICLR 2025)
+MoTM                         https://github.com/EtienneLnr/MoTM                         imputation FM (TMLR 2026)
+ts-icl                       https://github.com/EDF-Lab/ts-icl                          imputation FM (TS-ICL)
+SensorFault-Bench            https://github.com/awindmann/SensorFault-Bench             TSFM fault benchmark (NeurIPS 2026 E&D)
+ChannelTokenFormer           https://github.com/jinkwan1115/ChannelTokenFormer          forecasting with missingness (ICLR 2026)
+notMIWAE                     https://github.com/nbip/notMIWAE                           MNAR baseline (ICLR 2021)
+lifts-open-source            https://github.com/sanyouwu/lifts-open-source              MNAR TS (preprint, secondary)
+tabular                      https://github.com/jacobf18/tabular                        TabImpute mechanisms (preprint, secondary)

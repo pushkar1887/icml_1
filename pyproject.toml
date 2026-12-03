@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mnarfm"
+version = "0.1.0"
+description = "Time-series foundation models under MNAR: audit, laws and the TILT correction (plan.md)"
+readme = "AGENTS.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "pandas>=2.0",
+  "pyarrow>=14",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# One Kaggle environment per model family (plan.md §8 environment rule); install only the one you run.
+chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0"]
+tirex = ["torch>=2.2", "tirex-ts"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
