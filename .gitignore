@@ -56,3 +56,7 @@ Thumbs.db
 
 # Upstream clones: read-only reference; the manifest third_party/repos.txt is tracked
 third_party/*/
+
+# licence-restricted processed data: rebuilt in session, never committed (plan.md §19)
+data/processed/d08_ett.parquet
+data/processed/d10_finance.parquet

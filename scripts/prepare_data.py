@@ -5,6 +5,7 @@
 
 import argparse
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -22,6 +23,11 @@ def main():
     a = ap.parse_args()
     series, meta = importlib.import_module(BUILDERS[a.dataset]).build(Path(a.raw) / a.dataset)
     out = Path(a.out) / f"{a.dataset}.parquet"
+    old_meta = out.with_suffix(".json")
+    if old_meta.exists():  # a rebuild must reproduce the committed values exactly (masks depend on them)
+        expected = json.loads(old_meta.read_text()).get("values_sha256")
+        if expected and expected != io.values_sha256(series):
+            sys.exit(f"{a.dataset}: values differ from the committed hash; refusing to overwrite (source changed?)")
     io.save_series(series, out, meta)
     print(f"{a.dataset}: {len(series)} series, {sum(map(len, series))} points -> {out} "
           f"({out.stat().st_size / 1e6:.1f} MB)")

@@ -23,6 +23,7 @@ dev = ["pytest>=8"]
 # One Kaggle environment per model family (plan.md §8 environment rule); install only the one you run.
 chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0"]
 tirex = ["torch>=2.2", "tirex-ts"]
+timesfm = ["torch>=2.2", "timesfm[torch] @ git+https://github.com/google-research/timesfm@918df02c9d366b2145bc5876135fa2131d3ed2a6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

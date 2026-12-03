@@ -91,6 +91,9 @@ def main():
     a = ap.parse_args()
     os.chdir(ROOT)
     u = json.loads(Path(a.units).read_text())[0]["payload"]
+    from mnarfm.data import ensure
+
+    ensure(u["dataset"])
     name, L, H, taus = u["model"], u["L"], u["H"], u["taus"]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

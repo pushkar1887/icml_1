@@ -16,13 +16,23 @@ import numpy as np
 import pandas as pd
 
 
+def values_sha256(ys) -> str:
+    """Hash of the float32 values in entity order: proves an in-session rebuild equals the committed data."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for y in ys:
+        h.update(np.asarray(y, np.float32).tobytes())
+    return h.hexdigest()
+
+
 def save_series(ys: list[np.ndarray], path: str | Path, meta: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     frames = [pd.DataFrame({"entity": np.int32(e), "t": np.arange(len(y), dtype=np.int32),
                             "value": np.asarray(y, np.float32)}) for e, y in enumerate(ys)]
     pd.concat(frames, ignore_index=True).to_parquet(path, index=False, compression="zstd")
-    meta = {**meta, "n_entities": len(ys), "lengths": [int(len(y)) for y in ys]}
+    meta = {**meta, "n_entities": len(ys), "lengths": [int(len(y)) for y in ys], "values_sha256": values_sha256(ys)}
     path.with_suffix(".json").write_text(json.dumps(meta, indent=1))
 
 

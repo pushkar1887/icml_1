@@ -49,6 +49,10 @@ def main():
     a = ap.parse_args()
     os.chdir(ROOT)  # unit paths are relative to the repo root
     raw = json.loads(Path(a.units).read_text())
+    from mnarfm.data import ensure
+
+    for ds in sorted({u["payload"]["dataset"] for u in raw if "dataset" in u["payload"]}):
+        ensure(ds)  # licence-restricted sets are rebuilt from source here (hash-checked)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "env.json").write_text(json.dumps(env_info(raw[0]["payload"]["model"]), indent=1))
