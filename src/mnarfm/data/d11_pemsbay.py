@@ -1,4 +1,6 @@
-"""D11: PEMS-BAY traffic speed, 5 min, 2017-01-01 to 2017-05-31 (Li et al., ICLR 2018, DCRNN; plan.md §9.1).
+"""D11: PEMS-BAY traffic speed, 5 min, 2017-01-01 to 2017-06-30 (Li et al., ICLR 2018, DCRNN; plan.md §9.1).
+
+The file ends 2017-06-30 23:55 (52116 steps = 181 days); the DCRNN paper text says May 31.
 
 Entities: 50 of the 325 sensors, drawn once with a fixed seed (plan.md §9.1). Speed in mph.
 Source [verified 2026-12-03]: Hugging Face mirror ``jimmygao3218/PEMSBAY``, file ``PEMS-BAY.h5``

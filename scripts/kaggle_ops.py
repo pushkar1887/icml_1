@@ -147,7 +147,7 @@ def cmd_pull(a) -> None:
             break
         req.page_token = r.next_page_token
     if log:
-        (dest / "kernel_log.json").write_text(log if isinstance(log, str) else json.dumps(log))
+        (dest / "kernel_log.json").write_text(log if isinstance(log, str) else json.dumps(log), encoding="utf-8")
     print(f"pulled {n} files to {dest}")
 
 

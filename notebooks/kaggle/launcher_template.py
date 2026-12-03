@@ -11,7 +11,7 @@ COMMIT = "{commit}"
 UNITS = "{units}"
 EXTRA = "{extra}"
 SMOKE = "{smoke}"  # first | only | skip
-DST = "/kaggle/working/icml_1"
+DST = "/tmp/icml_1"  # outside /kaggle/working, so the clone is not saved as kernel output
 OUT = "/kaggle/working/out"
 
 
