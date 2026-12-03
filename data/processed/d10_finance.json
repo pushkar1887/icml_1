@@ -1,0 +1,82 @@
+{
+ "name": "d10_finance",
+ "entities": [
+  "exchange/0",
+  "exchange/1",
+  "exchange/2",
+  "exchange/3",
+  "exchange/4",
+  "exchange/5",
+  "exchange/6",
+  "exchange/7",
+  "stock/Open",
+  "stock/High",
+  "stock/Low",
+  "stock/Close",
+  "stock/Adj_Close",
+  "stock/Volume"
+ ],
+ "freq": "1D",
+ "lengths": [
+  7588,
+  7588,
+  7588,
+  7588,
+  7588,
+  7588,
+  7588,
+  7588,
+  3685,
+  3685,
+  3685,
+  3685,
+  3685,
+  3685
+ ],
+ "split_index": {
+  "exchange": {
+   "calibration": [
+    0,
+    5311
+   ],
+   "val": [
+    5311,
+    6070
+   ],
+   "test": [
+    6070,
+    7588
+   ]
+  },
+  "stock": {
+   "calibration": [
+    0,
+    2579
+   ],
+   "val": [
+    2579,
+    2948
+   ],
+   "test": [
+    2948,
+    3685
+   ]
+  }
+ },
+ "raw_nan_share": 0.0,
+ "single_source": {
+  "exchange": true,
+  "stock": true
+ },
+ "note": "Volume is ~1e7-scale and heavy-tailed; kept, scale per series downstream",
+ "source": {
+  "exchange": "https://raw.githubusercontent.com/laiguokun/multivariate-time-series-data/master/exchange_rate/exchange_rate.txt.gz",
+  "stock": "https://raw.githubusercontent.com/jsyoon0823/TimeGAN/master/data/stock_data.csv"
+ },
+ "licence": {
+  "exchange": "LSTNet data repo has no licence file [to verify]",
+  "stock": "TimeGAN repo licence reported as 'Other' by GitHub; underlying Yahoo Finance GOOG prices [to verify]"
+ },
+ "n_entities": 14,
+ "values_sha256": "122533d9dc73198f5d43d5f669b4664377f47b184604f6c25f8345f4c40101d0"
+}

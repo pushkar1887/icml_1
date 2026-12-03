@@ -1,0 +1,991 @@
+{
+ "name": "d12_skab",
+ "entities": [
+  "anomaly-free/Accelerometer1RMS",
+  "anomaly-free/Accelerometer2RMS",
+  "anomaly-free/Current",
+  "anomaly-free/Pressure",
+  "anomaly-free/Temperature",
+  "anomaly-free/Thermocouple",
+  "anomaly-free/Voltage",
+  "anomaly-free/Volume Flow RateRMS",
+  "valve1/0/Accelerometer1RMS",
+  "valve1/0/Accelerometer2RMS",
+  "valve1/0/Current",
+  "valve1/0/Pressure",
+  "valve1/0/Temperature",
+  "valve1/0/Thermocouple",
+  "valve1/0/Voltage",
+  "valve1/0/Volume Flow RateRMS",
+  "valve1/1/Accelerometer1RMS",
+  "valve1/1/Accelerometer2RMS",
+  "valve1/1/Current",
+  "valve1/1/Pressure",
+  "valve1/1/Temperature",
+  "valve1/1/Thermocouple",
+  "valve1/1/Voltage",
+  "valve1/1/Volume Flow RateRMS",
+  "valve1/2/Accelerometer1RMS",
+  "valve1/2/Accelerometer2RMS",
+  "valve1/2/Current",
+  "valve1/2/Pressure",
+  "valve1/2/Temperature",
+  "valve1/2/Thermocouple",
+  "valve1/2/Voltage",
+  "valve1/2/Volume Flow RateRMS",
+  "valve1/3/Accelerometer1RMS",
+  "valve1/3/Accelerometer2RMS",
+  "valve1/3/Current",
+  "valve1/3/Pressure",
+  "valve1/3/Temperature",
+  "valve1/3/Thermocouple",
+  "valve1/3/Voltage",
+  "valve1/3/Volume Flow RateRMS",
+  "valve1/4/Accelerometer1RMS",
+  "valve1/4/Accelerometer2RMS",
+  "valve1/4/Current",
+  "valve1/4/Pressure",
+  "valve1/4/Temperature",
+  "valve1/4/Thermocouple",
+  "valve1/4/Voltage",
+  "valve1/4/Volume Flow RateRMS",
+  "valve1/5/Accelerometer1RMS",
+  "valve1/5/Accelerometer2RMS",
+  "valve1/5/Current",
+  "valve1/5/Pressure",
+  "valve1/5/Temperature",
+  "valve1/5/Thermocouple",
+  "valve1/5/Voltage",
+  "valve1/5/Volume Flow RateRMS",
+  "valve1/6/Accelerometer1RMS",
+  "valve1/6/Accelerometer2RMS",
+  "valve1/6/Current",
+  "valve1/6/Pressure",
+  "valve1/6/Temperature",
+  "valve1/6/Thermocouple",
+  "valve1/6/Voltage",
+  "valve1/6/Volume Flow RateRMS",
+  "valve1/7/Accelerometer1RMS",
+  "valve1/7/Accelerometer2RMS",
+  "valve1/7/Current",
+  "valve1/7/Pressure",
+  "valve1/7/Temperature",
+  "valve1/7/Thermocouple",
+  "valve1/7/Voltage",
+  "valve1/7/Volume Flow RateRMS",
+  "valve1/8/Accelerometer1RMS",
+  "valve1/8/Accelerometer2RMS",
+  "valve1/8/Current",
+  "valve1/8/Pressure",
+  "valve1/8/Temperature",
+  "valve1/8/Thermocouple",
+  "valve1/8/Voltage",
+  "valve1/8/Volume Flow RateRMS",
+  "valve1/9/Accelerometer1RMS",
+  "valve1/9/Accelerometer2RMS",
+  "valve1/9/Current",
+  "valve1/9/Pressure",
+  "valve1/9/Temperature",
+  "valve1/9/Thermocouple",
+  "valve1/9/Voltage",
+  "valve1/9/Volume Flow RateRMS",
+  "valve1/10/Accelerometer1RMS",
+  "valve1/10/Accelerometer2RMS",
+  "valve1/10/Current",
+  "valve1/10/Pressure",
+  "valve1/10/Temperature",
+  "valve1/10/Thermocouple",
+  "valve1/10/Voltage",
+  "valve1/10/Volume Flow RateRMS",
+  "valve1/11/Accelerometer1RMS",
+  "valve1/11/Accelerometer2RMS",
+  "valve1/11/Current",
+  "valve1/11/Pressure",
+  "valve1/11/Temperature",
+  "valve1/11/Thermocouple",
+  "valve1/11/Voltage",
+  "valve1/11/Volume Flow RateRMS",
+  "valve1/12/Accelerometer1RMS",
+  "valve1/12/Accelerometer2RMS",
+  "valve1/12/Current",
+  "valve1/12/Pressure",
+  "valve1/12/Temperature",
+  "valve1/12/Thermocouple",
+  "valve1/12/Voltage",
+  "valve1/12/Volume Flow RateRMS",
+  "valve1/13/Accelerometer1RMS",
+  "valve1/13/Accelerometer2RMS",
+  "valve1/13/Current",
+  "valve1/13/Pressure",
+  "valve1/13/Temperature",
+  "valve1/13/Thermocouple",
+  "valve1/13/Voltage",
+  "valve1/13/Volume Flow RateRMS",
+  "valve1/14/Accelerometer1RMS",
+  "valve1/14/Accelerometer2RMS",
+  "valve1/14/Current",
+  "valve1/14/Pressure",
+  "valve1/14/Temperature",
+  "valve1/14/Thermocouple",
+  "valve1/14/Voltage",
+  "valve1/14/Volume Flow RateRMS",
+  "valve1/15/Accelerometer1RMS",
+  "valve1/15/Accelerometer2RMS",
+  "valve1/15/Current",
+  "valve1/15/Pressure",
+  "valve1/15/Temperature",
+  "valve1/15/Thermocouple",
+  "valve1/15/Voltage",
+  "valve1/15/Volume Flow RateRMS"
+ ],
+ "roles": [
+  {
+   "file": "anomaly-free",
+   "sensor": "Accelerometer1RMS",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Accelerometer2RMS",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Current",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Pressure",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Temperature",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Thermocouple",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Voltage",
+   "role": "calibration"
+  },
+  {
+   "file": "anomaly-free",
+   "sensor": "Volume Flow RateRMS",
+   "role": "calibration"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/0",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/1",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/2",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/3",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/4",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/5",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/6",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/7",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/8",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/9",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/10",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/11",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/12",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/13",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/14",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Accelerometer1RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Accelerometer2RMS",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Current",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Pressure",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Temperature",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Thermocouple",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Voltage",
+   "role": "test"
+  },
+  {
+   "file": "valve1/15",
+   "sensor": "Volume Flow RateRMS",
+   "role": "test"
+  }
+ ],
+ "freq": "1s",
+ "L": 600,
+ "H": 60,
+ "split": "by file: anomaly-free = calibration, valve1 = test",
+ "lengths": [
+  9961,
+  9961,
+  9961,
+  9961,
+  9961,
+  9961,
+  9961,
+  9961,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1202,
+  1202,
+  1202,
+  1202,
+  1202,
+  1202,
+  1202,
+  1202,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1199,
+  1199,
+  1199,
+  1199,
+  1199,
+  1199,
+  1199,
+  1199,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1200,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201,
+  1201
+ ],
+ "too_short": [],
+ "anomaly_share": {
+  "anomaly-free": null,
+  "valve1/0": 0.34960767218831734,
+  "valve1/1": 0.35109170305676857,
+  "valve1/2": 0.31348837209302327,
+  "valve1/3": 0.3519163763066202,
+  "valve1/4": 0.3187214611872146,
+  "valve1/5": 0.3492201039861352,
+  "valve1/6": 0.3509532062391681,
+  "valve1/7": 0.3702010968921389,
+  "valve1/8": 0.34965034965034963,
+  "valve1/9": 0.3501742160278746,
+  "valve1/10": 0.349912739965096,
+  "valve1/11": 0.3496932515337423,
+  "valve1/12": 0.35,
+  "valve1/13": 0.35,
+  "valve1/14": 0.35030728709394204,
+  "valve1/15": 0.35130434782608694
+ },
+ "raw_nan_share": 0.054957487657707076,
+ "single_source": true,
+ "source": "https://raw.githubusercontent.com/waico/SKAB/master/data/{anomaly-free/anomaly-free.csv, valve1/*.csv}",
+ "licence": "GPL-3.0 [verified: GitHub API license endpoint, waico/SKAB]",
+ "n_entities": 136,
+ "values_sha256": "54562fc7f1997575974c13c7aeea8b64912069a568bfa9550ebadec5b540f3d6"
+}
