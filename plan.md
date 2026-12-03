@@ -1042,13 +1042,17 @@ needed only for editing and reading results.
   Actions; agents never read or print keys):
   - A1–A3: `KAGGLE_USERNAME_A1 … _A3` and `KAGGLE_KEY_A1 … _A3`.
   - A4–A6: `KAGGLE_USERNAME_A4 … _A6` and `KAGGLE_API_TOKEN_A4 … _A6`.
-  - **[verified 2026-12-03 from the client source]** kaggle 1.7.4.5 (the newest on PyPI) ships
-    `kagglesdk`, whose HTTP client accepts `KAGGLE_API_TOKEN` as a Bearer token. The CLI does not use
-    it, so `scripts/kaggle_push.py` pushes A4–A6 kernels through `kagglesdk.KaggleClient` and A1–A3
-    through the CLI.
-  - **[verified]** Neither the CLI's kernel metadata nor `ApiSaveKernelRequest` has an accelerator
-    or machine-shape field. An API push gets Kaggle's default GPU; which one is an S0 check. The
-    runner uses whatever is visible (two workers on T4×2, one on a P100).
+  - **[verified 2026-12-03 from the client source]** One client for all six accounts:
+    `kagglesdk >= 0.1.28` (`KaggleClient`). It takes a KGAT token as a Bearer header (A4–A6) or a
+    classic username + key as basic auth (A1–A3). `scripts/kaggle_ops.py` does `push`, `status`,
+    `pull` and `quota` with it. The kaggle CLI 1.7.4.5 is no longer used.
+  - **[verified]** `ApiSaveKernelRequest.machine_shape` exists from kagglesdk 0.1.28 (options
+    `NvidiaTeslaT4`, `NvidiaTeslaP100`, `Tpu1VmV38`). `kaggle_ops.py push` sends `NvidiaTeslaT4` by
+    default, which is meant to be the "GPU T4 ×2" machine. **[S0 check: does the session show 2 GPUs?]**
+    The runner uses whatever is visible (two workers on T4×2, one on a P100).
+  - Gotcha: `KaggleHttpClient` prefers any `KAGGLE_API_TOKEN` (env or `~/.kaggle/access_token`) over
+    basic auth. `kaggle_ops.py` removes the env variable for A1–A3 so a KGAT token cannot push to the
+    wrong account.
   - Actions cannot read the laptop's credential files, so these secrets are required for automation.
 - **How each Kaggle account gets code and data** (no cross-account sharing needed for small items):
   - code + small processed data + masks < 50 MB: `git clone --depth 1` of the public repo at a
@@ -1362,6 +1366,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-03 | Upstream repos cloned for reading only (`third_party/`, 16 of 17; MoTM 404). The manifest is tracked, the clones are not | Pushkar: "download and use any repo to understand the system"; nested git repos do not belong in this repo | Claude |
 
 | 2026-12-03 | S0 code: package `mnarfm` with laws L1–L19 as tests (44 passing), mechanisms M0–M5, metrics, statistics, 2×T4 runner, Chronos-2/Bolt/TiRex wrappers with oracle-scale hooks, a CPU reference model `naive-gaussian`, D0/D8 builders, prepare/launch/ci workflows. Launchers are Kaggle *script* kernels generated from one template, not notebooks | Script kernels diff cleanly and are generated per account; the CPU reference model lets CI test the whole pipeline without a GPU | Claude |
+| 2026-12-03 | One Kaggle client for all six accounts: `kagglesdk >= 0.1.28` with `machine_shape = NvidiaTeslaT4` (`scripts/kaggle_ops.py`, replaces `kaggle_push.py` and the CLI). Every launcher runs `scripts/smoke_model.py` (L6, oracle-hook identity and liveness, repeat, cross-GPU, speed) before its units | kagglesdk 0.1.28 added the machine-shape field, so pushes can request T4×2. One auth path for JSON keys and KGAT tokens. The smoke check gives each account's environment its own S0 record | Claude |
 ---
 
 ## 20. Run log

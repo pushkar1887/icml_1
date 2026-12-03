@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, select_levels
+from .base import Forecaster, select_levels, set_deterministic
 
 
 class Chronos2(Forecaster):
@@ -28,6 +28,7 @@ class Chronos2(Forecaster):
         from chronos import BaseChronosPipeline
 
         self.torch = torch
+        set_deterministic(torch)
         self.batch_size = batch_size
         self.pipe = BaseChronosPipeline.from_pretrained(
             model_id or self.model_id, device_map=device, torch_dtype=torch.float32

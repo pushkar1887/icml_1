@@ -1,0 +1,185 @@
+"""S0 smoke checks for one model family on the visible GPUs (plan.md §11 S0, §12.7; laws L6, L7).
+
+    python scripts/smoke_model.py --units units/R001_S2_probe_chronos2.json --out /kaggle/working/out/smoke
+
+Model, dataset, L, H and taus come from the first unit. Contexts are real windows of that dataset
+with 20% of points set to NaN at random (M0), so every model's missing path (§5.5) is exercised.
+Deviations are measured in units of the window's own scale s_i (the model's own_loc_scale), so the
+thresholds do not depend on the data's units.
+
+Check       Law / claim                                              Predicted (written before running)
+shape       interface: (N, H, K), all finite                        holds
+L6          f(3 + 2x) = 3 + 2 f(x)  (b > 0)                          max |dev| / (2 s_i) < 1e-4 (fp32)
+L6_stress   f(100 + 0.5x) = 100 + 0.5 f(x), level >> scale           informational: fp32 rounding of the
+                                                                     level, ~1e-7 * 100 / (0.5 s) per point
+identity    loc_scale = own_loc_scale(x) reproduces f(x) exactly     max |dev| / s_i < 1e-5 (hook aligned)
+hook_live   loc_scale with 2x the scale changes f(x)                 max |dev| / s_i > 1e-3 (hook acts)
+repeat      the same batch twice on GPU 0                            max |dev| / s_i < 1e-6
+cross_gpu   the same batch on GPU 0 and GPU 1 (plan §12.7)           max |dev| / s_i < 1e-5
+speed       windows per second at the default batch size              recorded (replaces §12.2 guesses)
+
+Writes smoke.json. Exit code 0 when the model loads (failed checks are data, not crashes); 1 when the
+model cannot load or predict at all.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from mnarfm import io  # noqa: E402
+from mnarfm.models import get_model  # noqa: E402
+from mnarfm.runner import count_gpus  # noqa: E402
+
+THRESH = {"L6": 1e-4, "identity": 1e-5, "repeat": 1e-6, "cross_gpu": 1e-5}
+
+
+def contexts(dataset: str, L: int, n: int, nan_share: float, seed: int = 0) -> np.ndarray:
+    ys = io.load_series(dataset)
+    rng = np.random.default_rng(seed)
+    out = []
+    while len(out) < n:
+        y = ys[rng.integers(len(ys))]
+        if y.size < L + 1:
+            continue
+        o = int(rng.integers(L, y.size))
+        x = np.array(y[o - L : o], dtype=np.float64)
+        if np.isfinite(x).sum() < L // 2:
+            continue
+        x[rng.random(L) < nan_share] = np.nan
+        out.append(x)
+    return np.stack(out)
+
+
+def scaled_dev(qa: np.ndarray, qb: np.ndarray, s: np.ndarray) -> float:
+    return float(np.max(np.abs(qa - qb) / s[:, None, None]))
+
+
+def gpu_names() -> list[str]:
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=30).stdout
+        return [line.strip() for line in out.splitlines() if line.strip()]
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--units", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--n", type=int, default=64)
+    ap.add_argument("--n-speed", type=int, default=512)
+    a = ap.parse_args()
+    os.chdir(ROOT)
+    u = json.loads(Path(a.units).read_text())[0]["payload"]
+    name, L, H, taus = u["model"], u["L"], u["H"], u["taus"]
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    n_gpu = count_gpus()
+    rep = {"model": name, "dataset": u["dataset"], "L": L, "H": H, "taus": taus, "n_windows": a.n,
+           "gpus": gpu_names(), "n_gpus": n_gpu, "python": platform.python_version(), "checks": {}}
+
+    def save():
+        (out / "smoke.json").write_text(json.dumps(rep, indent=1, default=str))
+
+    dev0 = "cuda:0" if n_gpu else "cpu"
+    try:
+        import torch
+
+        rep["torch"], rep["cuda"] = torch.__version__, torch.version.cuda
+    except ImportError:
+        pass
+    try:
+        t0 = time.time()
+        m = get_model(name, device=dev0)
+        rep["load_seconds"] = round(time.time() - t0, 1)
+        rep["describe"] = m.describe()
+        x = contexts(u["dataset"], L, a.n, nan_share=0.2)
+        s = m.own_loc_scale(x)[:, 1]
+        q = m.predict_quantiles(x, H, taus)
+    except Exception:  # noqa: BLE001 - recorded, then a hard failure
+        rep["fatal"] = traceback.format_exc()
+        save()
+        print(rep["fatal"], flush=True)
+        sys.exit(1)
+
+    c = rep["checks"]
+    c["shape"] = {"shape": list(q.shape), "finite": bool(np.isfinite(q).all()),
+                  "crossing_share": float(np.mean(np.diff(q, axis=-1) < 0)),
+                  "pass": q.shape == (a.n, H, len(taus)) and bool(np.isfinite(q).all())}
+
+    def check(key, fn):
+        try:
+            c[key] = fn()
+        except Exception:  # noqa: BLE001
+            c[key] = {"pass": False, "error": traceback.format_exc()}
+        save()
+
+    def l6(aa, bb, thresh):
+        q2 = m.predict_quantiles(aa + bb * x, H, taus)
+        d = scaled_dev(q2, aa + bb * q, bb * s)
+        return {"a": aa, "b": bb, "dev": d, "threshold": thresh, "pass": None if thresh is None else d < thresh}
+
+    check("L6", lambda: l6(3.0, 2.0, THRESH["L6"]))
+    check("L6_stress", lambda: l6(100.0, 0.5, None))
+    if m.supports_loc_scale:
+        ls = m.own_loc_scale(x)
+
+        def identity():
+            d = scaled_dev(m.predict_quantiles(x, H, taus, loc_scale=ls), q, s)
+            return {"dev": d, "threshold": THRESH["identity"], "pass": d < THRESH["identity"]}
+
+        def hook_live():
+            ls2 = ls.copy()
+            ls2[:, 1] *= 2
+            d = scaled_dev(m.predict_quantiles(x, H, taus, loc_scale=ls2), q, s)
+            return {"dev": d, "threshold_min": 1e-3, "pass": d > 1e-3}
+
+        check("identity", identity)
+        check("hook_live", hook_live)
+
+    def repeat():
+        d = scaled_dev(m.predict_quantiles(x, H, taus), q, s)
+        return {"dev": d, "threshold": THRESH["repeat"], "pass": d < THRESH["repeat"]}
+
+    check("repeat", repeat)
+    if n_gpu >= 2:
+        def cross_gpu():
+            m1 = get_model(name, device="cuda:1")
+            d = scaled_dev(m1.predict_quantiles(x, H, taus), q, s)
+            del m1
+            return {"dev": d, "threshold": THRESH["cross_gpu"], "pass": d < THRESH["cross_gpu"]}
+
+        check("cross_gpu", cross_gpu)
+    else:
+        c["cross_gpu"] = {"pass": None, "note": f"{n_gpu} GPU(s) visible"}
+
+    def speed():
+        xs = contexts(u["dataset"], L, a.n_speed, nan_share=0.2, seed=1)
+        t = time.perf_counter()
+        m.predict_quantiles(xs, H, taus)
+        dt = max(time.perf_counter() - t, 1e-9)
+        return {"windows": a.n_speed, "seconds": round(dt, 3), "windows_per_s": round(a.n_speed / dt, 1), "pass": True}
+
+    check("speed", speed)
+    rep["all_pass"] = all(v.get("pass") is not False for v in c.values())
+    save()
+    print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "error"} for k, v in c.items()}, indent=1), flush=True)
+    print("all_pass", rep["all_pass"], flush=True)
+
+
+if __name__ == "__main__":
+    main()

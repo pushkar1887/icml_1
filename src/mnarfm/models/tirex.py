@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, select_levels
+from .base import Forecaster, select_levels, set_deterministic
 
 
 class TiRex(Forecaster):
@@ -26,6 +26,7 @@ class TiRex(Forecaster):
         from tirex import load_model
 
         self.torch = torch
+        set_deterministic(torch)
         self.batch_size = batch_size
         self.model = load_model(model_id or self.model_id, device=device, backend="torch")
 

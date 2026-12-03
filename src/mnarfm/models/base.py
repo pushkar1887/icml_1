@@ -37,6 +37,14 @@ class Forecaster:
         return {"model": self.name, "missing_path": self.missing_path, "native_levels": list(self.native_levels)}
 
 
+def set_deterministic(torch) -> None:
+    """Cross-GPU determinism (plan.md §12.7): fp32, deterministic cuDNN, no TF32."""
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+
+
 def select_levels(q: np.ndarray, native, taus) -> np.ndarray:
     """Pick requested levels from a native grid; refuse to extrapolate beyond it (L11 / T3 matter)."""
     native = [round(float(t), 6) for t in native]

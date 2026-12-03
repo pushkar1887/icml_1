@@ -1,0 +1,195 @@
+"""Kaggle operations for all six accounts through one client (plan.md §12.5–§12.7).
+
+    python scripts/kaggle_ops.py push   --account A1 --units units/R001_S2_probe_chronos2.json --extra chronos
+    python scripts/kaggle_ops.py status --account A1 --units units/R001_S2_probe_chronos2.json
+    python scripts/kaggle_ops.py pull   --account A1 --units units/R001_S2_probe_chronos2.json --dest <dir>
+    python scripts/kaggle_ops.py quota  --account A1
+
+One path for every account: ``kagglesdk >= 0.1.28`` (``KaggleClient``), whose ``ApiSaveKernelRequest``
+has ``machine_shape``. "NvidiaTeslaT4" is Kaggle's "GPU T4 x2" (two GPUs; the runner starts one worker
+per GPU). The kaggle CLI 1.7.4.5 has no accelerator field, so it is not used.
+
+Credentials are read inside this process and never printed or written to the repo:
+- A1–A3 (classic JSON key): env KAGGLE_USERNAME + KAGGLE_KEY (Actions secrets), or ``--cred-file`` =
+  that account's kaggle.json, or ``cred_file`` in configs/kaggle_accounts.local.yaml (git-ignored).
+- A4–A6 (KGAT token): env KAGGLE_API_TOKEN (Actions secret), or ``--cred-file`` / ``cred_file`` = a
+  text file holding the token.
+The username comes from KAGGLE_USERNAME_<A> (Actions) or configs/kaggle_accounts.local.yaml.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "https://github.com/pushkar1887/icml_1"
+LOCAL = ROOT / "configs" / "kaggle_accounts.local.yaml"
+MACHINES = ("NvidiaTeslaT4", "NvidiaTeslaP100")
+
+
+def _local(account: str) -> dict:
+    return (yaml.safe_load(LOCAL.read_text()) or {}).get(account, {}) if LOCAL.exists() else {}
+
+
+def username(account: str) -> str:
+    return os.environ.get(f"KAGGLE_USERNAME_{account}") or _local(account)["username"]
+
+
+def auth_kind(account: str) -> str:
+    return "json" if account in {"A1", "A2", "A3"} else "kgat"
+
+
+def client(account: str, cred_file: str | None = None):
+    """A KaggleClient authenticated as ``account``. Nothing secret is printed."""
+    from kagglesdk import KaggleClient
+
+    path = cred_file or _local(account).get("cred_file")
+    if auth_kind(account) == "json":
+        # KaggleHttpClient prefers any KAGGLE_API_TOKEN over basic auth, so it must not leak in here
+        os.environ.pop("KAGGLE_API_TOKEN", None)
+        if path:
+            key = json.loads(Path(path).read_text())
+            return KaggleClient(username=key["username"], password=key["key"])
+        if os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY"):
+            return KaggleClient(username=os.environ["KAGGLE_USERNAME"], password=os.environ["KAGGLE_KEY"])
+        sys.exit(f"{account}: no JSON key (set KAGGLE_USERNAME/KAGGLE_KEY or --cred-file)")
+    token = Path(path).read_text().strip() if path else os.environ.get("KAGGLE_API_TOKEN")
+    if not token:
+        sys.exit(f"{account}: no KGAT token (set KAGGLE_API_TOKEN or --cred-file)")
+    return KaggleClient(api_token=token)
+
+
+def slug_for(units: str, smoke_only: bool = False) -> str:
+    stem = Path(units).stem.lower().replace("_", "-")
+    return (f"mnarfm-{'smoke-' if smoke_only else ''}{stem}")[:50]
+
+
+def render(units: str, extra: str, commit: str, smoke: str) -> str:
+    tpl = (ROOT / "notebooks" / "kaggle" / "launcher_template.py").read_text()
+    fill = {"{repo}": REPO, "{commit}": commit, "{units}": units, "{extra}": extra, "{smoke}": smoke}
+    for k, v in fill.items():
+        tpl = tpl.replace(k, v)
+    if any(k in tpl for k in fill):
+        raise ValueError("unfilled placeholder in the launcher")
+    return tpl
+
+
+def cmd_push(a) -> None:
+    commit = a.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
+                                        text=True, check=True).stdout.strip()
+    user = username(a.account)
+    slug = slug_for(a.units, a.smoke == "only")
+    text = render(a.units, a.extra, commit, a.smoke)
+    meta = {"slug": f"{user}/{slug}", "machine_shape": a.machine, "commit": commit, "smoke": a.smoke}
+    if a.dry_run:
+        print(json.dumps(meta, indent=1))
+        print(text)
+        return
+    from kagglesdk.kernels.types.kernels_api_service import ApiSaveKernelRequest
+
+    req = ApiSaveKernelRequest()
+    req.slug = f"{user}/{slug}"
+    req.new_title = slug
+    req.text = text
+    req.language = "python"
+    req.kernel_type = "script"
+    req.is_private = True
+    req.enable_gpu = True
+    req.enable_internet = True
+    req.machine_shape = a.machine
+    resp = client(a.account, a.cred_file).kernels.kernels_api_client.save_kernel(req)
+    if getattr(resp, "error", None):
+        sys.exit(f"push failed: {resp.error}")
+    print(json.dumps({**meta, "url": resp.url, "version": resp.version_number}, indent=1))
+
+
+def cmd_status(a) -> None:
+    from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelSessionStatusRequest
+
+    req = ApiGetKernelSessionStatusRequest()
+    req.user_name = username(a.account)
+    req.kernel_slug = slug_for(a.units, a.smoke_only)
+    r = client(a.account, a.cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
+    print(json.dumps({"kernel": f"{req.user_name}/{req.kernel_slug}", "status": r.status.name,
+                      "failure": r.failure_message or ""}))
+
+
+def cmd_pull(a) -> None:
+    import requests
+    from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
+
+    dest = Path(a.dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    api = client(a.account, a.cred_file).kernels.kernels_api_client
+    req = ApiListKernelSessionOutputRequest()
+    req.user_name = username(a.account)
+    req.kernel_slug = slug_for(a.units, a.smoke_only)
+    req.page_size = 200
+    n, log = 0, None
+    while True:
+        r = api.list_kernel_session_output(req)
+        log = log or r.log
+        for f in r.files:
+            if a.only and not any(s in f.file_name for s in a.only.split(",")):
+                continue
+            out = dest / f.file_name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(requests.get(f.url, timeout=120).content)
+            n += 1
+        if not r.next_page_token:
+            break
+        req.page_token = r.next_page_token
+    if log:
+        (dest / "kernel_log.json").write_text(log if isinstance(log, str) else json.dumps(log))
+    print(f"pulled {n} files to {dest}")
+
+
+def cmd_quota(a) -> None:
+    from datetime import timedelta
+
+    from kagglesdk import kaggle_object
+    from kagglesdk.kernels.types.kernels_api_service import ApiGetAcceleratorQuotaStatisticsRequest
+
+    # kagglesdk 0.1.28 parses durations as "<s>.<frac>s" only and crashes on whole seconds ("108000s")
+    kaggle_object.TimeDeltaSerializer._from_dict_value = staticmethod(lambda v: timedelta(seconds=float(v.rstrip("s"))))
+
+    r = client(a.account, a.cred_file).kernels.kernels_api_client.get_accelerator_quota_statistics(
+        ApiGetAcceleratorQuotaStatisticsRequest())
+    g = r.gpu_quota
+    hours = lambda td: None if td is None else round(td.total_seconds() / 3600, 2)  # noqa: E731
+    print(json.dumps({"account": a.account, "gpu_used_h": hours(g.time_used), "gpu_allowed_h": hours(g.total_time_allowed),
+                      "refresh": str(r.quota_refresh_time)}))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("push", "status", "pull", "quota"):
+        p = sub.add_parser(name)
+        p.add_argument("--account", required=True, choices=[f"A{i}" for i in range(1, 7)])
+        p.add_argument("--cred-file", default=None, help="kaggle.json (A1–A3) or KGAT token file (A4–A6)")
+        if name != "quota":
+            p.add_argument("--units", required=True, help="units file relative to the repo root (committed, pushed)")
+        if name in ("status", "pull"):
+            p.add_argument("--smoke-only", action="store_true", help="the smoke-only kernel of these units")
+    sub.choices["push"].add_argument("--extra", required=True, help="pip extra of the model family (chronos, tirex)")
+    sub.choices["push"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
+    sub.choices["push"].add_argument("--machine", default="NvidiaTeslaT4", choices=MACHINES)
+    sub.choices["push"].add_argument("--smoke", default="first", choices=["first", "only", "skip"],
+                                     help="run scripts/smoke_model.py before the units, instead of them, or not")
+    sub.choices["push"].add_argument("--dry-run", action="store_true")
+    sub.choices["pull"].add_argument("--dest", required=True)
+    sub.choices["pull"].add_argument("--only", default=None, help="comma-separated substrings of files to keep")
+    a = ap.parse_args()
+    {"push": cmd_push, "status": cmd_status, "pull": cmd_pull, "quota": cmd_quota}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
