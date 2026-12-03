@@ -1434,7 +1434,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: T-now Δ < 0 on both; H1 underpowered (M2a-up), +8.7% on D11 M2b |
 | R003 | 2026-12-03 | S0 | D10 + D12 data, D8 rebuild with hash check | Actions `prepare.yml` | D10 14 series, D12 136 series; D8 rebuilt bit-identical |
 | R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | all load; L6 passes for TimesFM, Moirai, Sundial; t0 fails L6 by design (0.13 s, predicted); cross-GPU 0 for all |
-| R005 | 2026-12-04 | S2 informative | D8 + D9 + D11 (R001 + R002 units), TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | running |
+| R005 | 2026-12-04 | S2 informative | D8 + D9 + D11 (R001 + R002 units), TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | Moirai, Sundial in: T-now Δ < 0 in 6/6; first powered H1 null (Sundial D11); TimesFM, t0 queued |
 | R006 | 2026-12-04 | S2 gate | Gate table: Chronos-2 + TiRex × D8, D9, D11 (analysis of R001 + R002) | laptop | H1 not shown (0/6; 5 underpowered, 1 negative); T1 sign 6/6; kill rule does not fire → G2 |
 | R007 | 2026-12-04 | S1 | Theory checks: T1–T5 + selected-history decomposition + history iteration on AR(1)/Pareto | Actions `theory.yml` (+ laptop) | all MUST checks pass; history term explains the T1 shortfall; causal history iteration leaves a residual, a smoother removes it |
 
@@ -1541,7 +1541,13 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   3. H1 (T-fc, informative): small and mostly not resolved, like the gate models; no sign prediction for D11 beyond "≤ 0 is plausible" (R002 mechanism).
   4. H4: Moirai OS-in worse than B0 (out-of-distribution tokens, as TiRex); Sundial OS-in closer to B0 (its RevIN is outside the network, so oracle stats only rescale).
   5. Throughput: Sundial ≈ 26 windows/s per T4 makes it the longest session (≈ 1 h); the others < 15 min.
-- Runtime / cost / Result / What it means: pending
+- Result so far (Moirai A4, Sundial A5; TimesFM A3 and t0 A6 still queued for T4×2; tables `results/tables/R005/`):
+  - **T-now Δ vs M0, M2a-up** (prediction 1): Moirai −0.148 / −0.120 / −0.076σ, Sundial −0.097 / −0.120 / −0.072σ (D8 / D9 / D11), all CIs exclude 0. **Holds.** The sub-claim that interpolators are *at least as* biased as mask-aware models **fails** for Sundial on D8 (−0.097 vs −0.127 to −0.182 for the others) and is a tie on D9 / D11.
+  - **H1, M2a-up:** Moirai D8 **−11.4% [−18.5, −3.7]** (MNAR better than M0), D9 / D11 underpowered; Sundial D8 / D9 underpowered, **D11 a powered null** (−0.1% [−1.7, 1.4], MDE₈₀ 2.2%), the first one in S2.
+  - **H1, M2b:** Sundial **+32% / +20% / +23%**, all resolved > 0; Moirai D8 −23%, D11 +7.8%. Sundial interpolates linearly across M2b's long runs (mean 25 steps), so its M2b gap is mostly the pattern effect (R006 point 4), not selection.
+  - **B4 vs M0:** Moirai −50% / −28% / −25% (scattered NaN fills hurt it most); Sundial −7% / −3% / −5%.
+  - **H4** (prediction 4): Sundial OS-in within 1.5% of B0 and OS-out within 4% (holds); Moirai OS-in −6% / +7.5% / −2%, OS-out −8% / +7% / +2%.
+- Runtime / cost: Moirai session < 15 min; Sundial ≈ 29 min (26 windows/s, as R004 measured)
 
 ### R006 — S2 kill gate: Chronos-2 + TiRex on D8, D9, D11 (analysis of R001 + R002, laptop)
 - Date / stage / who: 2026-12-04 / S2 gate / Claude
