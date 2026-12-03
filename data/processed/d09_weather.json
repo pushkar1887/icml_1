@@ -1,0 +1,73 @@
+{
+ "name": "d09_weather",
+ "entities": [
+  "p (mbar)",
+  "T (degC)",
+  "Tpot (K)",
+  "Tdew (degC)",
+  "rh (%)",
+  "VPmax (mbar)",
+  "VPact (mbar)",
+  "VPdef (mbar)",
+  "sh (g/kg)",
+  "H2OC (mmol/mol)",
+  "rho (g/m**3)",
+  "wv (m/s)",
+  "max. wv (m/s)",
+  "wd (deg)",
+  "rain (mm)",
+  "raining (s)",
+  "SWDR (W/m\u00b2)",
+  "PAR (\u00b5mol/m\u00b2/s)",
+  "max. PAR (\u00b5mol/m\u00b2/s)",
+  "Tlog (degC)",
+  "CO2 (ppm)"
+ ],
+ "freq": "10min",
+ "start": "2020-01-01 00:10:00",
+ "end": "2021-01-01 00:00:00",
+ "split_index": {
+  "calibration": [
+   0,
+   36892
+  ],
+  "val": [
+   36892,
+   42163
+  ],
+  "test": [
+   42163,
+   52704
+  ]
+ },
+ "raw_nan_share": 0.00024395003903200624,
+ "sentinel_share": 7.318501170960187e-05,
+ "off_grid_rows_dropped": 0,
+ "single_source": true,
+ "source": "https://www.bgc-jena.mpg.de/wetter/data/mpi_roof_2020{a,b}.zip",
+ "licence": "MPI-BGC Jena weather data, free use with attribution [to verify]",
+ "n_entities": 21,
+ "lengths": [
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704,
+  52704
+ ]
+}
