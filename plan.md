@@ -1428,7 +1428,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R001 | 2026-12-03 | S0 smoke + S2 probe | D8, gate models, M0 / M2a-up / M2b, m = 30%, 3 seeds | Kaggle A1 (Chronos-2), A2 (TiRex), T4×2 | Chronos-2: all smoke checks pass; T-now bias has the T1 sign; H1 significant for M2b only. TiRex: queued |
 | R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: queued |
 | R003 | 2026-12-03 | S0 | D10 + D12 data, D8 rebuild with hash check | Actions `prepare.yml` | D10 14 series, D12 136 series; D8 rebuilt bit-identical |
-| R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | running |
+| R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | all load; L6 passes for TimesFM, Moirai, Sundial; t0 fails L6 by design (0.13 s, predicted); cross-GPU 0 for all |
+| R005 | 2026-12-04 | S2 informative | D8 + D9 + D11 (R001 + R002 units), TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | running |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -1503,10 +1504,32 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - Where: Kaggle A3 `mnarfm-smoke-s0-timesfm25`, A4 `mnarfm-smoke-s0-moirai2`, A5 `mnarfm-smoke-s0-sundial`, A6 `mnarfm-smoke-s0-t0`; T4×2
 - How: commit 37cf24a; `kaggle_ops.py push --smoke only`; units `units/S0_<model>.json` = the R002 D11 smoke window (L 512, H 12, 20% M0 NaN), the same input the gate models were smoked on
 - Predictions (written before the run): TimesFM 2.5 L6 pass, ν ≈ 1e-6, no hook (identity / hook_live n/a). Moirai 2.0 L6 pass on D11 (high variance), identity 0, ν ≈ 2e-6, hook_live ≈ 2. Sundial L6 pass, identity 0, repeat 0, cross-GPU < 1e-5, ~30–40 windows/s. **t0 L6 fails** (raw-0 fill; dev of order 0.1–1 s). Main install risk: transformers 4.40.1 on Python 3.13 (Sundial)
-- Result so far:
-  - **Moirai 2.0 (A4): all pass, as predicted.** Identity 0.0, hook live 1.95 s, repeat 0, cross-GPU 0.0, 1,914 windows/s per T4 (L 512, H 12).
-  - **Sundial (A5) v1: failed to load.** The agent's recipe uninstalled `tokenizers`, but transformers 4.40.1 imports it unconditionally (t5 → `convert_slow_tokenizer`). Fix (commit 96f6e06): keep Kaggle's tokenizers and relax only the `tokenizers<0.20` pin in transformers' version table. v2 was running when this was written.
-  - TimesFM 2.5 (A3), t0 (A6): queued for T4×2.
-- Problems / surprises: a subagent's install claim ("transformers skips tokenizers when absent") was true for the version check only, which is why the rule is trust, then verify (§12.8)
-- Next: pull A3/A5/A6 smoke.json (`kaggle_ops.py pull --smoke-only`), check against the predictions, then log the S0 gate
+- Runtime / cost: each smoke session 1–4 min wall (A5 twice: v1 failed at load); < 0.1 h per account
+- Outputs: Kaggle outputs (session scratchpad `runs/R004_A3…A6`, `smoke.json` each)
+- Result (64 windows, L 512, H 12, 20% M0 NaN; deviations in units of the window scale s; all on 2 × T4, Python 3.13.16, torch 2.11.0+cu130):
+
+  | Model | L6 dev | ν | identity | hook live | repeat | cross-GPU | windows/s per T4 | verdict |
+  |---|---|---|---|---|---|---|---|---|
+  | TimesFM 2.5 | 9.8e-6 | 6.5e-5 | n/a (no hook) | n/a | 0 | 0 | 202 | pass |
+  | Moirai 2.0 | 9.8e-6 | 5.7e-6 | 0.0 | 1.95 | 0 | 0 | 1,914 | pass |
+  | Sundial | 1.0e-5 | 1.0e-5 | 0.0 | 3.08 | 0 | 0 | 26 | pass (v2, transformers 4.40.1) |
+  | t0 | **0.130** | 2.7e-5 | n/a (no hook) | n/a | 0 | 0 | 317 | **L6 fails, as predicted** (raw-0 fill, §5.5) |
+
+  L6 stress (level 100, scale 0.5, informational): 5.5e-5 / 3.9e-5 / 4.0e-5 / **1.28** (t0). Crossing share 0 for all four.
+- What it means: every prediction held except TimesFM's ν (predicted ≈ 1e-6, measured 6.5e-5). ν is the output change for a random 1e-6 s input change, so it measures the model's sensitivity to its input as well as rounding: it is an upper bound on the numerical resolution, not the resolution itself. It only loosens a threshold when 3ν > 1e-4 (TimesFM 1.96e-4); TimesFM's L6 dev passes the fp32 threshold anyway. t0 breaks affine equivariance by 0.13 s at 20% missing (1.3 s at level 100): a design property, recorded under E2, and the reason t0 is excluded from H4. **All six model environments are proven on Kaggle**; Sundial throughput (26 windows/s) makes it the slowest model by 8×, which matters for the S3 allocation
+- Problems / surprises: Sundial v1 failed at load: a subagent's claim ("transformers skips tokenizers when absent") was true for the version check only, so the package was still needed. Fixed in 96f6e06 (§19 launcher row); hence the trust-then-verify rule (§12.8)
+- Next: S2 informative runs on A3–A6 (R005)
+
+### R005 — S2 informative runs: TimesFM 2.5, Moirai 2.0, Sundial, t0 on D8 + D9 + D11 (Kaggle A3–A6)
+- Date / stage / who: 2026-12-04 / S2 (informative, not gate) / Claude
+- Where: Kaggle A3 `mnarfm-s2-info-timesfm25`, A4 `mnarfm-s2-info-moirai2`, A5 `mnarfm-s2-info-sundial`, A6 `mnarfm-s2-info-t0`; T4×2
+- How: commit 8ead49b; `units/S2_info_<model>.json` = the gate models' R001 (D8) + R002 (D11, D9) units with only the model swapped (same windows, masks, onsets); `kaggle_ops.py push --smoke skip` (smoke done in R004)
+- Config: as R001 + R002 (M0 / M2a-up / M2b, m = 30%, seeds 0–2). The OS arm runs only for Moirai and Sundial (hooks); TimesFM and t0 skip it (`tasks.py:74`)
+- Predictions (written before the run):
+  1. T1 / H2: T-now Δ vs M0 < 0 under M2a-up for all 4 models on all 3 datasets (12 cells), magnitude 0.05–0.2σ like the gate models. The interpolating models (TimesFM, Sundial) bridge a hidden high stretch between its recorded, lower neighbours, so their Δ should be **at least as negative** as the mask-aware models' (E2).
+  2. M2b: Δ < 0 but smaller (|Δ| < M2a-up's), as for the gate models.
+  3. H1 (T-fc, informative): small and mostly not resolved, like the gate models; no sign prediction for D11 beyond "≤ 0 is plausible" (R002 mechanism).
+  4. H4: Moirai OS-in worse than B0 (out-of-distribution tokens, as TiRex); Sundial OS-in closer to B0 (its RevIN is outside the network, so oracle stats only rescale).
+  5. Throughput: Sundial ≈ 26 windows/s per T4 makes it the longest session (≈ 1 h); the others < 15 min.
+- Runtime / cost / Result / What it means: pending
 

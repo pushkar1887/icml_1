@@ -150,7 +150,12 @@ def tfc_pooled(df, taus, rng):
         row = {"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(), "n_windows": n,
                "n_entities": n_ent, "ci": "entity-cluster" if n_ent >= 20 else "moving-block",
                "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi, "H1_excludes_0": bool(lo > 0 or hi < 0),
+               # minimum detectable effect at alpha 0.05, power 0.8, read off the bootstrap CI (SE = width / 3.92):
+               # a CI that includes 0 is a powered null only if MDE80 <= delta = 3% (plan §7.3)
+               "H1_mde80": (1.96 + 0.84) * (hi - lo) / 3.92,
                **{f"wql_{k}": v for k, v in wql.items()}}
+        row["H1_verdict"] = ("gap>0" if lo > 0 else "gap<0" if hi < 0 else
+                             "powered null" if row["H1_mde80"] <= 0.03 else "underpowered")
         # H4: relative effect of each oracle ordering on B0 (always defined); the share of the H1 gap
         # only when the gap is resolved (CI excludes 0), else the ratio is ill-conditioned
         for arm, key in (("OS-mnar", "in"), ("OSout-mnar", "out")):
