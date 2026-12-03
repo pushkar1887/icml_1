@@ -13,10 +13,18 @@ EXTRA = "{extra}"
 SMOKE = "{smoke}"  # first | only | skip
 DST = "/tmp/icml_1"  # outside /kaggle/working, so the clone is not saved as kernel output
 OUT = "/kaggle/working/out"
-SPECIAL = {
-    "moirai": [["pip", "install", "-q", "--no-deps", "uni2ts==2.0.0"]],
-    "sundial": [["pip", "install", "-q", "--no-deps", "transformers==4.40.1"],
-                ["pip", "uninstall", "-y", "tokenizers"]],
+# transformers 4.40.1 (Sundial's model card) pins tokenizers<0.20, which has no cp313 wheel, yet imports tokenizers
+# unconditionally (t5 -> convert_slow_tokenizer; R004). Sundial never tokenizes: keep Kaggle's tokenizers and relax
+# only that pin in transformers' version table.
+RELAX_TOKENIZERS = (
+    "import importlib.util, pathlib; "
+    "p = pathlib.Path(importlib.util.find_spec('transformers').submodule_search_locations[0]) / 'dependency_versions_table.py'; "
+    "s = p.read_text(); n = s.replace('\"tokenizers>=0.19,<0.20\"', '\"tokenizers>=0.19\"'); "
+    "assert n != s, 'tokenizers pin not found'; p.write_text(n); print('relaxed the tokenizers pin in', p)"
+)
+SPECIAL = {  # argv after the python executable, run after the extra is installed
+    "moirai": [["-m", "pip", "install", "-q", "--no-deps", "uni2ts==2.0.0"]],
+    "sundial": [["-m", "pip", "install", "-q", "--no-deps", "transformers==4.40.1"], ["-c", RELAX_TOKENIZERS]],
 }
 
 
@@ -35,7 +43,7 @@ with open("/tmp/keep.txt", "w") as f:
 sh(sys.executable, "-m", "pip", "install", "-q", "-c", "/tmp/keep.txt", "-e", f"{DST}[{EXTRA}]")
 # model families whose upstream pins clash with Kaggle's Python 3.13 / torch stack (plan.md §12.7)
 for cmd in SPECIAL.get(EXTRA, []):
-    sh(sys.executable, "-m", *cmd)
+    sh(sys.executable, *cmd)
 sh("nvidia-smi")
 os.makedirs(OUT, exist_ok=True)
 if SMOKE in ("first", "only"):
