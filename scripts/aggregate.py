@@ -8,6 +8,10 @@ when there are >= 20 entities; oracle-scale share (L7 A+B); B4 and LI recovery.
 T-now: signed error of the median in entity-sigma units (z, the scale of T1 / L3), randomised PIT KS
 and signed KS (L5), 80% coverage, the share of missing values above the model's 0.9 quantile (L11),
 and for M2a masks the B1 oracle-pi tilt bias.
+OS-out (analytic, no GPU): mu_full + sigma_full * (q_B0 - mu_rec) / sigma_rec, i.e. the network output g(z_obs)
+kept in-distribution and only the de-normalisation swapped to the full-context statistics. OS-in (the
+hook arm "OS-mnar") feeds g the oracle-standardised tokens instead. The two orderings of the L7
+substitution bracket the A + B share (an index-number problem); their gap is the interaction term.
 Pooled tables (the G2 gate numbers): seeds of one (dataset, mechanism, model) are pooled. T-fc resamples
 windows with all their seeds together (the seeds share windows, so they are not independent); T-now
 resamples whole gaps, or entities when there are >= 20.
@@ -29,7 +33,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from mnarfm import io, metrics, stats  # noqa: E402
 from mnarfm.runner import merge_parts  # noqa: E402
+from mnarfm.models import REGISTRY  # noqa: E402
 from mnarfm.tilt.posterior import tilt_mean  # noqa: E402
+from mnarfm.windows import apply_mask  # noqa: E402
 
 LINK = {"logistic": expit, "probit": norm.cdf}
 
@@ -60,6 +66,50 @@ def _gap_ci(sub, a_arm, b_arm, taus, n_entities, rng):
     return float(est), float(lo), float(hi), int(a.size)
 
 
+def _own_stats(model: str):
+    """The model's own_loc_scale without loading weights (the estimator needs no instance state)."""
+    import importlib
+
+    module, cls = REGISTRY[model]
+    klass = getattr(importlib.import_module(module), cls)
+    return lambda x: klass.own_loc_scale(object.__new__(klass), x)
+
+
+def add_os_out(df, taus):
+    """Append the analytic OS-out arm, computed from the saved B0-mnar quantiles (L7, other ordering)."""
+    b0 = df[df.arm == "B0-mnar"]
+    if b0.empty:
+        return df
+    out = []
+    for (mask, ds_path, model), sub in b0.groupby(["mask", "dataset_path", "model"]):
+        ys = io.load_series(ds_path)
+        rec = io.load_mask(mask, ys)
+        stats = _own_stats(model)
+        L, H = int(sub.L.iloc[0]), int(sub.H.iloc[0])
+        eo = list(zip(sub.entity.astype(int), sub.origin.astype(int)))
+        c = np.stack([ys[e][o - L : o] for e, o in eo])
+        r = np.stack([rec[e][o - L : o] for e, o in eo]) & np.isfinite(c)
+        s_rec = stats(np.where(r, c, np.nan))
+        s_full = stats(np.where(np.isfinite(c), c, np.nan))
+        ratio = s_full[:, 1] / s_rec[:, 1]
+        degenerate = s_rec[:, 1] < 1e-3 * s_full[:, 1]  # recorded context ~constant: shift only
+        ratio = np.where(degenerate, 1.0, ratio)
+        rows = sub.copy()
+        new_q, pls = [], []
+        for i, (q, (y_e, o)) in enumerate(zip(sub.q, eo)):
+            qq = np.asarray(q, float).reshape(H, len(taus))
+            qq = s_full[i, 0] + ratio[i] * (qq - s_rec[i, 0])
+            y = ys[y_e][o : o + H]
+            pls.append(metrics.pinball(qq, y, taus).sum(axis=0))
+            new_q.append(qq.ravel().tolist())
+        pls = np.asarray(pls)
+        for k, t in enumerate(taus):
+            rows[f"pl_{t:.2f}"] = pls[:, k]
+        rows["q"], rows["arm"] = new_q, "OSout-mnar"
+        out.append(rows)
+    return pd.concat([df, *out], ignore_index=True)
+
+
 def tfc_table(df, taus, rng):
     rows = []
     for (cfg, mask, model), sub in df.groupby(["config_id", "mask", "model"]):
@@ -71,7 +121,9 @@ def tfc_table(df, taus, rng):
                **{f"wql_{k}": v for k, v in wql.items()}, "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi}
         d_gap = wql["B0-mnar"] - wql["B0-m0"]
         if "OS-mnar" in wql and d_gap != 0:
-            row["oracle_scale_share"] = (wql["B0-mnar"] - wql["OS-mnar"]) / d_gap  # L7 A+B
+            row["oracle_scale_share"] = (wql["B0-mnar"] - wql["OS-mnar"]) / d_gap  # L7 A+B, OS-in ordering
+        if "OSout-mnar" in wql and d_gap != 0:
+            row["oracle_scale_share_out"] = (wql["B0-mnar"] - wql["OSout-mnar"]) / d_gap  # OS-out ordering
         if "B4-full" in wql:
             row["B4_rel_vs_m0"] = (wql["B4-full"] - wql["B0-m0"]) / wql["B0-m0"]
         if "B0LI-mnar" in wql and d_gap != 0:
@@ -99,8 +151,12 @@ def tfc_pooled(df, taus, rng):
                "n_entities": n_ent, "ci": "entity-cluster" if n_ent >= 20 else "moving-block",
                "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi, "H1_excludes_0": bool(lo > 0 or hi < 0),
                **{f"wql_{k}": v for k, v in wql.items()}}
-        if "OS-mnar" in wql and d_gap != 0:
-            row["oracle_scale_share"] = (wql["B0-mnar"] - wql["OS-mnar"]) / d_gap
+        # H4: relative effect of each oracle ordering on B0 (always defined); the share of the H1 gap
+        # only when the gap is resolved (CI excludes 0), else the ratio is ill-conditioned
+        for arm, key in (("OS-mnar", "in"), ("OSout-mnar", "out")):
+            if arm in wql:
+                row[f"OS{key}_rel_vs_b0"] = (wql[arm] - wql["B0-mnar"]) / wql["B0-mnar"]
+                row[f"OS{key}_share"] = (wql["B0-mnar"] - wql[arm]) / d_gap if row["H1_excludes_0"] else np.nan
         if "B4-full" in wql:
             row["B4_rel_vs_m0"] = (wql["B4-full"] - wql["B0-m0"]) / wql["B0-m0"]
         if "B0LI-mnar" in wql and d_gap != 0:
@@ -167,6 +223,7 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--dest", required=True)
+    ap.add_argument("--units", default=None, help="units file(s), comma-separated; enables the OS-out arm")
     ap.add_argument("--taus", default="0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9")
     a = ap.parse_args()
     taus = [float(t) for t in a.taus.split(",")]
@@ -175,6 +232,12 @@ def main():
     dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
     d_fc, d_now = df[df.config_id.str.startswith("tfc")], df[df.config_id.str.startswith("tnow")]
+    if len(d_fc) and a.units:  # window geometry (dataset path, L, H) comes from the units file
+        geo = {u["config_id"]: (u["payload"]["dataset"], u["payload"]["L"], u["payload"]["H"])
+               for f in a.units.split(",") for u in json.loads(Path(f).read_text())}
+        g = d_fc.config_id.map(geo)
+        d_fc = d_fc.assign(dataset_path=g.str[0], L=g.str[1], H=g.str[2])
+        d_fc = add_os_out(d_fc, taus)
     tfc, tfc_p = tfc_table(d_fc, taus, rng), tfc_pooled(d_fc, taus, rng)
     tnow, pts = tnow_table(d_now, taus, rng)
     tnow_p = tnow_pooled(pts, rng) if len(pts) else pd.DataFrame()
