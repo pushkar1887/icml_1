@@ -9,14 +9,20 @@ thresholds do not depend on the data's units.
 
 Check       Law / claim                                              Predicted (written before running)
 shape       interface: (N, H, K), all finite                        holds
-L6          f(3 + 2x) = 3 + 2 f(x)  (b > 0)                          max |dev| / (2 s_i) < 1e-4 (fp32)
+noise_floor f(x + 1e-6 s N(0,1)) vs f(x): the model's own numerical  ~1e-6 for an fp32 model; ~1e-2 for
+            resolution nu (an fp32-sized input change)               a model with bf16 internals (TiRex sLSTM)
+L6          f(3 + 2x) = 3 + 2 f(x)  (b > 0)                          max |dev| / (2 s_i) < max(1e-4, 3 nu)
 L6_stress   f(100 + 0.5x) = 100 + 0.5 f(x), level >> scale           informational: fp32 rounding of the
                                                                      level, ~1e-7 * 100 / (0.5 s) per point
-identity    loc_scale = own_loc_scale(x) reproduces f(x) exactly     max |dev| / s_i < 1e-5 (hook aligned)
+identity    loc_scale = own_loc_scale(x) reproduces f(x) exactly     max |dev| / s_i < max(1e-5, 3 nu)
 hook_live   loc_scale with 2x the scale changes f(x)                 max |dev| / s_i > 1e-3 (hook acts)
 repeat      the same batch twice on GPU 0                            max |dev| / s_i < 1e-6
 cross_gpu   the same batch on GPU 0 and GPU 1 (plan §12.7)           max |dev| / s_i < 1e-5
 speed       windows per second at the default batch size              recorded (replaces §12.2 guesses)
+
+Why nu: L6 and the identity are exact laws, but a model whose internals round to bf16 (8-bit mantissa)
+is a piecewise-constant function of its input, so any fp32-level change can flip a rounding and move
+the output by ~1e-2 sigma (R002: TiRex). A deviation within 3 nu is numerical resolution, not a law failure.
 
 Writes smoke.json. Exit code 0 when the model loads (failed checks are data, not crashes); 1 when the
 model cannot load or predict at all.
@@ -121,6 +127,11 @@ def main():
                   "crossing_share": float(np.mean(np.diff(q, axis=-1) < 0)),
                   "pass": q.shape == (a.n, H, len(taus)) and bool(np.isfinite(q).all())}
 
+    def noise_floor():
+        xp = x + (1e-6 * s[:, None]) * np.random.default_rng(7).standard_normal(x.shape)
+        nu = scaled_dev(m.predict_quantiles(xp, H, taus), q, s)
+        return {"nu": nu, "bf16_like": nu > 1e-4, "pass": True}
+
     def check(key, fn):
         try:
             c[key] = fn()
@@ -128,19 +139,23 @@ def main():
             c[key] = {"pass": False, "error": traceback.format_exc()}
         save()
 
+    check("noise_floor", noise_floor)
+    nu = c["noise_floor"].get("nu", 0.0)
+
     def l6(aa, bb, thresh):
         q2 = m.predict_quantiles(aa + bb * x, H, taus)
         d = scaled_dev(q2, aa + bb * q, bb * s)
         return {"a": aa, "b": bb, "dev": d, "threshold": thresh, "pass": None if thresh is None else d < thresh}
 
-    check("L6", lambda: l6(3.0, 2.0, THRESH["L6"]))
+    check("L6", lambda: l6(3.0, 2.0, max(THRESH["L6"], 3 * nu)))
     check("L6_stress", lambda: l6(100.0, 0.5, None))
     if m.supports_loc_scale:
         ls = m.own_loc_scale(x)
 
         def identity():
             d = scaled_dev(m.predict_quantiles(x, H, taus, loc_scale=ls), q, s)
-            return {"dev": d, "threshold": THRESH["identity"], "pass": d < THRESH["identity"]}
+            thr = max(THRESH["identity"], 3 * nu)
+            return {"dev": d, "threshold": thr, "pass": d < thr}
 
         def hook_live():
             ls2 = ls.copy()

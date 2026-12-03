@@ -502,7 +502,7 @@ decides which T2 terms apply to which model, and where the H4 oracle interventio
 | Model | Missing input path | Location / scale computed from | Scale estimator | Network sees a mask? | Oracle-scale hook (H4) | T2 class |
 |---|---|---|---|---|---|---|
 | Chronos-2 (and Chronos-Bolt) | NaN kept. After scaling and patching, missing points set to 0; patch attention mask is true if ≥ 1 point in the patch is recorded (`chronos2/model.py` ≈ l.395–442) | recorded points only (`nanmean`) | `loc = nanmean(x)`, `scale = √nanmean((x−loc)²)` (population, ddof = 0); scale 0 → eps 1e-5; optional arcsinh (config default off, shipped value **[to verify]**) (`chronos_bolt.py:95`) | yes (mask meta-feature) | ✓ `loc_scale` argument of `InstanceNorm` | observed-moment |
-| TiRex | NaN → 0 (`nan_mask_value = 0`); a per-point mask is concatenated to each token (`tirex.py:185, 243`) | recorded points only | same as Chronos (`patcher.py:22`); scale 0 → \|loc\| + eps | yes (per-point) | ✓ patch `PatchedTokenizer.scaler.get_loc_scale` | observed-moment |
+| TiRex | NaN → 0 (`nan_mask_value = 0`); a per-point mask is concatenated to each token (`tirex.py:185, 243`) | recorded points only | same as Chronos (`patcher.py:22`); scale 0 → \|loc\| + eps | yes (per-point) | ✓ patch `PatchedTokenizer.scaler.get_loc_scale` | observed-moment; **sLSTM recurrence in bf16** (`slstm/cell.py:55`, torch backend), so numerical resolution ν ≈ 1e-2 σ (R002) |
 | Moirai 2.0 | NaN filled **before** the model by `CausalMeanImputation` (leading NaN → next value; others → running mean of the past) (`moirai2/forecast.py:470`); `observed_mask = ~isnan` is computed before filling and passed in | recorded points only (`observed_mask * ~prediction_mask`, `module.py:142`) | `PackedStdScaler(correction=1, minimum_scale=1e-5)`: mean over recorded points, Bessel-corrected std | yes (mask concatenated, `module.py:150`) | ✓ replace `module.scaler` | observed-moment |
 | TimesFM 2.5 | leading NaN stripped, then **linear interpolation** (`np.interp`) before the model (`timesfm_2p5_base.py`) | the interpolated series | per-patch **running** mean/std (`update_running_stats`: pooled-variance update, population std), causal across patches | **no** (mask-blind after interpolation) | ✗ (needs a code patch; H4 not applied) | interpolated-moment, causal |
 | Sundial | no NaN support in the generation code; we feed a linearly interpolated context (same as TimesFM) | the interpolated series | RevIN mean/std over the whole context (HF remote code **[to verify in S0]**) | no | ✗ | interpolated-moment |
@@ -1111,13 +1111,30 @@ session runs the same code with one worker.
   versions, the package commit and each model's `missing_path` (§5.5).
 - **Determinism across GPUs.** A unit's result must not depend on which GPU ran it:
   - the seed is a hash of `(run_id, config_id, shard_id)`;
-  - fp32 only (fp16 on T4 also breaks L6);
+  - fp32 only (fp16 on T4 also breaks L6). **Exception [verified R002]:** TiRex runs its sLSTM recurrence in bf16 by design, so its outputs move by ~1e-2 σ under fp32-sized input changes. `smoke_model.py` measures each model's noise floor ν and tests L6 / identity against max(threshold, 3ν). Units stay deterministic (repeat and cross-GPU dev = 0);
   - `torch.backends.cudnn.deterministic = True`.
   - **S0 check:** run one unit on GPU 0 and on GPU 1 and require max abs diff < 1e-5 in the quantiles.
 - **Batch size.** Start from the model's default; on CUDA OOM, halve and retry the unit. The final
   batch size is logged.
 - **CPU work stays off the GPU workers.** TILT step 1 and the B1 tilt run on GitHub Actions or in the
   parent process from saved quantile grids.
+
+
+### 12.8 Agent orchestration (how the work is split between models)
+
+Rules for agents are in `AGENTS.md` ("Working as a team of agents"); this is the summary.
+
+| Role | Model | Effort | Typical work in this project |
+|---|---|---|---|
+| Orchestrator, lead researcher | Opus | high | `plan.md`, design, diagnosis by law (e.g. TiRex bf16, R002), integration, commits, Kaggle launches, G2 |
+| Implementer | Sonnet | high | model wrappers from upstream code (TimesFM 2.5, Moirai 2.0, Sundial, t0), data builders, tests |
+| Analyst | Sonnet | medium | code-reading questions (missing paths, scalers), dataset coding, literature and venue checks |
+| Clerk | Haiku | low | HTTP / licence / repo-exists lookups, file inventories, log summaries |
+
+- Delegate only bounded work with disjoint files; the orchestrator integrates shared files
+  (`models/__init__.py`, `pyproject.toml`, `plan.md`) and verifies every claim before it is logged.
+- Subagents never commit, push, launch Kaggle jobs or touch credentials.
+- Every brief names the exact `plan.md` sections to read, the files owned, and a tagged output format.
 
 ---
 
@@ -1372,6 +1389,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 
 | 2026-12-03 | S0 code: package `mnarfm` with laws L1–L19 as tests (44 passing), mechanisms M0–M5, metrics, statistics, 2×T4 runner, Chronos-2/Bolt/TiRex wrappers with oracle-scale hooks, a CPU reference model `naive-gaussian`, D0/D8 builders, prepare/launch/ci workflows. Launchers are Kaggle *script* kernels generated from one template, not notebooks | Script kernels diff cleanly and are generated per account; the CPU reference model lets CI test the whole pipeline without a GPU | Claude |
 | 2026-12-03 | One Kaggle client for all six accounts: `kagglesdk >= 0.1.28` with `machine_shape = NvidiaTeslaT4` (`scripts/kaggle_ops.py`, replaces `kaggle_push.py` and the CLI). Every launcher runs `scripts/smoke_model.py` (L6, oracle-hook identity and liveness, repeat, cross-GPU, speed) before its units | kagglesdk 0.1.28 added the machine-shape field, so pushes can request T4×2. One auth path for JSON keys and KGAT tokens. The smoke check gives each account's environment its own S0 record | Claude |
+| 2026-12-03 | L6 / identity smoke thresholds become max(fp32 threshold, 3ν), with ν the model's measured numerical noise floor | TiRex failed the fp32 thresholds (L6 9.6e-3, identity 7.9e-3) because its sLSTM runs in bf16 by design; the law holds, the resolution is coarser. A model-agnostic floor beats a TiRex special case | Claude |
+| 2026-12-03 | Agent orchestration: Opus orchestrates and does diagnosis/design; Sonnet implements wrappers and builders; Haiku does lookups (§12.8, `AGENTS.md`) | Pushkar: "use opus for orchestration ... use sonnet and haiku ... alter their reasoning according to the work" | Pushkar |
 ---
 
 ## 20. Run log
