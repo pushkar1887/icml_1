@@ -54,6 +54,10 @@ class Moirai2(Forecaster):
                     "observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))")
     native_levels = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale = True
+    # PackedStdScaler defaults as shipped (packed_scaler.py; module.py:78). __init__ re-reads them from the loaded
+    # scaler; the class values let own_loc_scale run without weights (aggregate.py's OS-out arm, on the CPU)
+    _correction = 1
+    _min_scale = 1e-5
 
     def __init__(self, device: str = "cuda", model_id: str | None = None, batch_size: int = 256,
                  entry: str = "transform", oracle_scope: str = "first", module=None):
