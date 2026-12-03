@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S0 Setup, closing**: all S0 desk checks resolved (§11); smoke on the last four model environments running (R004, A3–A6). S2 probe runs on the gate models under way (R001 D8, R002 D11 + D9; §20) |
+| Current stage | **S2 probe: gate data complete, kill rule does not fire (R006)**. S0 closed 2026-12-04 (R004). S1 not started. Informative models running (R005). **Next stop: review gate G2 (§11.1)** |
 | Execution horizon | **S0 → S1 → S2, then the review gate G2 (§11.1).** What comes after S2 (keep TILT training-free, or upgrade to a trained fix) is decided at G2 from the S2 findings, not now |
-| Last updated | 2026-12-03 (fourth revision: all six wrappers, D10/D12 built, S0 desk checks resolved, TiRex R002 numbers) |
-| Next action | Agent: collect R004 smoke (A3–A6) and log the S0 gate; collect R001 TiRex (A2) and R002 Chronos-2 (A1), both queued for T4×2; then aggregate R002 with both gate models and take the S2 gate. Pushkar (optional): Kaggle secrets (§12.5) for `launch.yml`; local pushes already work |
+| Last updated | 2026-12-04 (fifth revision: S0 closed, S2 gate data for both gate models, R006) |
+| Next action | Agent: collect R005 (A3, A5, A6); run S1 on Actions (T1-predicted bias per config, needed for G2's H2 slope test). Then **stop at G2**: H1 is not shown at S2 power while the T-now bias holds everywhere, so G2 must decide whether the paper continues as imputation + correction with T-fc secondary (§2). Pushkar: read R006 before G2 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -1425,11 +1425,12 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | Run | Date | Stage | What | Where | Outcome |
 |---|---|---|---|---|---|
 | R000 | 2026-12-03 | S0 | Pipeline dry run, D0 synthetic, `naive-gaussian` reference model, CPU | laptop | pipeline works end to end; laws hold; found and fixed a path bug |
-| R001 | 2026-12-03 | S0 smoke + S2 probe | D8, gate models, M0 / M2a-up / M2b, m = 30%, 3 seeds | Kaggle A1 (Chronos-2), A2 (TiRex), T4×2 | Chronos-2: all smoke checks pass; T-now bias has the T1 sign; H1 significant for M2b only. TiRex: queued |
-| R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: queued |
+| R001 | 2026-12-03 | S0 smoke + S2 probe | D8, gate models, M0 / M2a-up / M2b, m = 30%, 3 seeds | Kaggle A1 (Chronos-2), A2 (TiRex), T4×2 | Chronos-2: all smoke checks pass; T-now bias has the T1 sign; H1 significant for M2b only. TiRex: T-now Δ −0.18σ (M2a-up); H1 underpowered |
+| R002 | 2026-12-03 | S2 probe | D11 (1,000 windows) + D9, gate models | Kaggle A1 (Chronos-2), A4 (TiRex), T4×2 | TiRex: T-now bias has the T1 sign on both sets; H1 n.s. on D9 and reversed on D11 (−5.5%); OS-in/out do not close the gap. Chronos-2: T-now Δ < 0 on both; H1 underpowered (M2a-up), +8.7% on D11 M2b |
 | R003 | 2026-12-03 | S0 | D10 + D12 data, D8 rebuild with hash check | Actions `prepare.yml` | D10 14 series, D12 136 series; D8 rebuilt bit-identical |
 | R004 | 2026-12-03 | S0 smoke | TimesFM 2.5, Moirai 2.0, Sundial, t0 environments on the R002 D11 smoke window | Kaggle A3–A6, T4×2 | all load; L6 passes for TimesFM, Moirai, Sundial; t0 fails L6 by design (0.13 s, predicted); cross-GPU 0 for all |
 | R005 | 2026-12-04 | S2 informative | D8 + D9 + D11 (R001 + R002 units), TimesFM 2.5, Moirai 2.0, Sundial, t0 | Kaggle A3–A6, T4×2 | running |
+| R006 | 2026-12-04 | S2 gate | Gate table: Chronos-2 + TiRex × D8, D9, D11 (analysis of R001 + R002) | laptop | H1 not shown (0/6; 5 underpowered, 1 negative); T1 sign 6/6; kill rule does not fire → G2 |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -1465,7 +1466,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   - Impute-then-forecast: linear interpolation beats Chronos-2's native NaN path under M0 and M2a-up (LI share 1.8) but is much worse under M2b (WQL 0.236 vs 0.178; LI share −5.6), because M2b gaps are long blocks.
 - What it means: the pipeline, the T4×2 runner and the oracle hook are verified on a real TSFM. On D8 the T-now evidence matches T1, and the T-fc evidence is weak for self-masking and significant for outages. **No gate decision yet**: D8 has 14 single-source series (low power by design); S2's power comes from D11 (R002) and the second gate model.
 - Problems / surprises: (1) the launcher cloned the repo into `/kaggle/working`, so the clone was saved as kernel output → now `/tmp`; (2) `pull` wrote the kernel log in cp1252 → UTF-8; (3) `aggregate.py` reported T-now error in raw units mixing channels, and only per-seed CIs → σ units and seed-pooled gate tables; (4) A2's kernel stayed QUEUED for > 25 min while A1 started at once.
-- Next: collect TiRex; R002 (D11, D9).
+- Result (TiRex, A2, collected 2026-12-04; kernel pushed at 2cd4442, before the ν thresholds, so its smoke L6 / identity "fail" is the bf16 resolution diagnosed in R002): T-now Δ vs M0: **M2a-up −0.182 [−0.218, −0.148]**, **M2b −0.053 [−0.079, −0.028]**; M0 raw bias +0.015 [0.002, 0.030]. H1: M2a-up +1.5% [−5.6, 7.1], M2b +0.8% [−2.1, 6.5], both underpowered (MDE₈₀ 9.0% / 6.2%). B1 removes 54–64% of the M2a-up bias. OS-in +43% / +64% vs B0, OS-out +3% / +2%. B4 vs M0 −15% / −13%
+- Next: R002 (D11, D9); S2 gate in R006.
 
 ### R002 — S2 probe on D11 PEMS-BAY + D9 Weather (Kaggle A1 Chronos-2, A4 TiRex)
 - Date / stage / who: 2026-12-03 / S2 probe / Claude
@@ -1489,7 +1491,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   3. **H1 does not show for TiRex:** n.s. on D9, reversed on D11 M2a-up. Mechanism (hypothesis): M2a-up hides free-flow highs, which are near-constant (~65 mph) and cheap to lose, while matched M0 also hides congestion onsets. MNAR shows in what is imputed (T-now), not in forecast damage. **Kill-gate status:** H1 needs CI > 0 for both gate models on ≥ 2 of 3 datasets; TiRex has 0 of 2 so far. No decision until TiRex D8 (A2) and Chronos-2 D9/D11 (A1) are in.
   4. Injecting the full-data (loc, scale) into TiRex (OS-in) makes it 1.5–3.8× worse: out-of-distribution tokens, not a normalisation fix. The analytic OS-out is 10–14% worse than B0. With Chronos-2 on D8, **H4 is not supported so far**: the damage is in the network's conditional g (term C of L7), not in the scale statistics. This is G2 input (TILT acts on the output, so it is not affected).
 - Problems / surprises: TiRex failed the fp32 smoke thresholds because its sLSTM runs in bf16 → ν-based thresholds (§19); oracle shares were ill-conditioned → OS-out arm + share guard (§19); `add_os_out` used float slice indices → int cast
-- Next: Chronos-2 R002 (A1) and TiRex D8 (A2), both queued
+- Result (Chronos-2, A1, collected 2026-12-04; smoke all pass): T-now Δ vs M0: D9 **M2a-up −0.130 [−0.233, −0.034]**, **M2b −0.101 [−0.249, −0.003]**; D11 **M2a-up −0.066 [−0.086, −0.048]**, M2b −0.009 [−0.029, 0.010]. H1: D9 M2a-up −2.3% [−8.0, 1.0], M2b +4.7% [−2.9, 11.8]; D11 M2a-up −3.0% [−7.2, 1.1], **M2b +8.7% [2.3, 15.1]**. B1 removes 30–54% (D9) and 39–52% (D11) of the M2a-up bias. OS-in within 1% of B0 everywhere; OS-out +14% to +25%. B4 vs M0 +0.3% (D9), −7.4% (D11)
+- Next: S2 gate in R006
 
 ### R003 — D10 Finance + D12 SKAB data; D8 rebuild under the licence policy (GitHub Actions)
 - Date / stage / who: 2026-12-03 / S0 / Claude (builders D10, D12 by a Sonnet agent, reviewed)
@@ -1519,6 +1522,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - What it means: every prediction held except TimesFM's ν (predicted ≈ 1e-6, measured 6.5e-5). ν is the output change for a random 1e-6 s input change, so it measures the model's sensitivity to its input as well as rounding: it is an upper bound on the numerical resolution, not the resolution itself. It only loosens a threshold when 3ν > 1e-4 (TimesFM 1.96e-4); TimesFM's L6 dev passes the fp32 threshold anyway. t0 breaks affine equivariance by 0.13 s at 20% missing (1.3 s at level 100): a design property, recorded under E2, and the reason t0 is excluded from H4. **All six model environments are proven on Kaggle**; Sundial throughput (26 windows/s) makes it the slowest model by 8×, which matters for the S3 allocation
 - Problems / surprises: Sundial v1 failed at load: a subagent's claim ("transformers skips tokenizers when absent") was true for the version check only, so the package was still needed. Fixed in 96f6e06 (§19 launcher row); hence the trust-then-verify rule (§12.8)
 - Next: S2 informative runs on A3–A6 (R005)
+- **S0 gate (2026-12-04): passed.** Exit criteria (§11 S0 row): CI green on every commit ✓; one Kaggle run per account ✓ (A1 R001/R002, A2 R001, A4 R002 end to end; A3, A5, A6 smoke, with their end-to-end runs in R005); every model environment loads ✓ and passes L6 or fails it by a verified mechanism ✓ (t0, raw-0 fill); ≥ 6 datasets processed ✓ (D0, D8–D12); all S0 desk checks resolved ✓. **S0 is closed; the project is in S2 (S1 not started).**
 
 ### R005 — S2 informative runs: TimesFM 2.5, Moirai 2.0, Sundial, t0 on D8 + D9 + D11 (Kaggle A3–A6)
 - Date / stage / who: 2026-12-04 / S2 (informative, not gate) / Claude
@@ -1532,4 +1536,36 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   4. H4: Moirai OS-in worse than B0 (out-of-distribution tokens, as TiRex); Sundial OS-in closer to B0 (its RevIN is outside the network, so oracle stats only rescale).
   5. Throughput: Sundial ≈ 26 windows/s per T4 makes it the longest session (≈ 1 h); the others < 15 min.
 - Runtime / cost / Result / What it means: pending
+
+### R006 — S2 kill gate: Chronos-2 + TiRex on D8, D9, D11 (analysis of R001 + R002, laptop)
+- Date / stage / who: 2026-12-04 / S2 gate / Claude
+- How: `aggregate.py --units` per run (commit adeae8f: Δ vs M0, MDE₈₀) → `scripts/gate_table.py` → `results/tables/S2_gate.csv`; per-run tables in `results/tables/R001/`, `R002/`
+- Result (M2a-up, m = 30%, 3 seeds pooled; H1 = relative WQL gap vs matched M0; Δ = T-now signed error vs matched M0 in entity-σ; kill threshold = 5% of IQR = 0.068 / 0.066 / 0.034 σ on D8 / D9 / D11):
+
+  | Model | Dataset | H1 [95% CI] | MDE₈₀ | H1 verdict | T-now Δ [95% CI] | Δ / kill threshold | B1 removes |
+  |---|---|---|---|---|---|---|---|
+  | Chronos-2 | D8 | +2.8% [−1.2, 7.0] | 5.9% | underpowered | −0.127 [−0.160, −0.096] | 1.9× | 50% |
+  | Chronos-2 | D9 | −2.3% [−8.0, 1.0] | 6.4% | underpowered | −0.130 [−0.233, −0.034] | 2.0× | 40% |
+  | Chronos-2 | D11 | −3.0% [−7.1, 1.1] | 5.9% | underpowered | −0.066 [−0.086, −0.048] | 2.0× | 45% |
+  | TiRex | D8 | +1.5% [−5.6, 7.1] | 9.0% | underpowered | −0.182 [−0.218, −0.148] | 2.7× | 60% |
+  | TiRex | D9 | +0.2% [−5.1, 6.0] | 7.9% | underpowered | −0.132 [−0.205, −0.062] | 2.0× | 45% |
+  | TiRex | D11 | **−5.5% [−8.2, −2.6]** | 4.0% | gap < 0 | −0.091 [−0.116, −0.066] | 2.7× | 69% |
+
+- Gate criteria (§11 S2 row):
+  1. **H1 CI > 0 for both gate models on ≥ 2 of 3 datasets: not met** (0 of 6). Five cells are underpowered: MDE₈₀ = 5.9–9.0% against the 3% the power analysis (§7.3) targeted, so the measured σ_d and ICC are larger than assumed (σ_d = 15%, ICC = 0.3). One cell is resolved with the **wrong sign** (TiRex D11).
+  2. **T-now bias with the sign T1 predicts: met**, 6 of 6 under M2a-up (all CIs exclude 0), and 5 of 6 under M2b (Chronos-2 D11 n.s.).
+  3. **Kill rule (§2): does not fire.** It needs H1 to fail *and* the T-now bias to be negligible (< 5% of IQR). The bias is 1.9–2.7× that threshold in every M2a-up cell, and H1's failure is not a powered null.
+- Other law readings (G2 step 1 inputs):
+  - L7 / H4: OS-out is worse than B0 in all 12 cells (+2% to +25%); OS-in is within 1.2% of B0 for Chronos-2 and 43–283% worse for TiRex. No oracle-scale share reaches 30%, so the normalisation-repair row of G2 cannot fire.
+  - L5: signed PIT KS −0.08 to −0.15 under M2a-up (truth sits above the predicted quantiles); under M0 PIT KS 0.03–0.08, cov80 0.76–0.88.
+  - B1 oracle-π tilt removes 40–69% of the M2a-up T-now bias, **mean 51%** (G2's TILT row needs ≥ 50% plus H2's slope in [0.7, 1.3], which needs S1's T1 predictions).
+  - B4 (full context) vs M0: −7% to −17% on D8 and D11, ≈ 0 on D9: random 30% missingness itself costs these models up to 17%.
+  - M2b (outage blocks): H1 > 0 resolved for Chronos-2 on D8 (+6.2%) and D11 (+8.7%); 5 of 6 M2b point estimates are positive. Forecast damage shows for outages, not for hiding high values.
+- What it means:
+  1. MNAR damage is reliable in **what the model fills in** (T-now: 11 of 12 CIs, all point estimates with T1's sign) and **not shown in what it forecasts** under self-masking (H1). H1 is neither supported nor refuted at S2 power, except TiRex D11, where hiding high values helps the forecast.
+  2. The oracle tilt removes about half of the bias: selection (L3) explains about half; the rest (prior misfit q ≠ p, or the selected-history effect, §5.3) is the G2 question.
+  3. Normalisation (H4) is not the mechanism for these two models.
+  4. **[FLAG] for G2:** under §2 the paper continues as "imputation + correction" with T-fc secondary, unless G2 decides to buy power for H1 (MDE 3% needs ~4–9× more windows; Chronos-2 runs 301 windows/s, so this is cheap on GPU) or to move H1's weight to M2b. This is a design decision and is **not** taken here.
+- Problems / surprises: the §7.3 power assumptions were optimistic by a factor of 2–3 in MDE
+- Next: R005 (informative models); S1 on Actions; then G2 (§11.1) with Pushkar
 
