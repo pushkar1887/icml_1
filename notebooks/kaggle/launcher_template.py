@@ -13,6 +13,11 @@ EXTRA = "{extra}"
 SMOKE = "{smoke}"  # first | only | skip
 DST = "/tmp/icml_1"  # outside /kaggle/working, so the clone is not saved as kernel output
 OUT = "/kaggle/working/out"
+SPECIAL = {
+    "moirai": [["pip", "install", "-q", "--no-deps", "uni2ts==2.0.0"]],
+    "sundial": [["pip", "install", "-q", "--no-deps", "transformers==4.40.1"],
+                ["pip", "uninstall", "-y", "tokenizers"]],
+}
 
 
 def sh(*cmd):
@@ -23,7 +28,14 @@ def sh(*cmd):
 sh("git", "clone", "--filter=blob:none", "--no-checkout", REPO, DST)
 sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "!/research/")
 sh("git", "-C", DST, "checkout", COMMIT)
-sh(sys.executable, "-m", "pip", "install", "-q", "-e", f"{DST}[{EXTRA}]")
+# keep Kaggle's CUDA torch: no extra may replace it (a CPU or older wheel would silently break the T4 run)
+freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout
+with open("/tmp/keep.txt", "w") as f:
+    f.writelines(l + "\n" for l in freeze.splitlines() if l.lower().startswith("torch=="))
+sh(sys.executable, "-m", "pip", "install", "-q", "-c", "/tmp/keep.txt", "-e", f"{DST}[{EXTRA}]")
+# model families whose upstream pins clash with Kaggle's Python 3.13 / torch stack (plan.md §12.7)
+for cmd in SPECIAL.get(EXTRA, []):
+    sh(sys.executable, "-m", *cmd)
 sh("nvidia-smi")
 os.makedirs(OUT, exist_ok=True)
 if SMOKE in ("first", "only"):

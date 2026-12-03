@@ -10,6 +10,9 @@ REGISTRY = {
     "chronos-bolt": ("mnarfm.models.chronos2", "ChronosBolt"),
     "tirex": ("mnarfm.models.tirex", "TiRex"),
     "timesfm2.5": ("mnarfm.models.timesfm", "TimesFM25"),
+    "t0": ("mnarfm.models.t0", "T0"),
+    "moirai2": ("mnarfm.models.moirai", "Moirai2"),
+    "sundial": ("mnarfm.models.sundial", "Sundial"),
     "naive-gaussian": ("mnarfm.models.naive", "NaiveGaussian"),
 }
 
