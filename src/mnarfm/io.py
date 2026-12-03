@@ -28,7 +28,7 @@ def save_series(ys: list[np.ndarray], path: str | Path, meta: dict) -> None:
 
 def load_series(path: str | Path) -> list[np.ndarray]:
     df = pd.read_parquet(path)
-    return [g.sort_values("t")["value"].to_numpy(np.float64) for _, g in df.groupby("entity", sort=True)]
+    return [g.sort_values("t")["value"].to_numpy(np.float64, copy=True) for _, g in df.groupby("entity", sort=True)]
 
 
 def _runs(missing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

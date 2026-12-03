@@ -39,7 +39,7 @@ def build(raw_dir):
     cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
     if len(cols) != 21:
         raise ValueError(f"expected 21 variables, found {len(cols)}: {cols}")
-    vals = df[cols].to_numpy(np.float64)
+    vals = df[cols].to_numpy(np.float64, copy=True)  # writable under pandas copy-on-write
     sentinel = vals <= -9990
     vals[sentinel] = np.nan
     n = len(df)

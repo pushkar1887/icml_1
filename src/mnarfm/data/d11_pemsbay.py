@@ -50,7 +50,7 @@ def build(raw_dir):
         raise ValueError(f"PEMS-BAY shape {df.shape}, expected {SHAPE}: wrong file")
     pick = np.sort(np.random.default_rng(2017).choice(df.shape[1], N_SENSORS, replace=False))
     sub = df.iloc[:, pick]
-    vals = sub.to_numpy(np.float64)
+    vals = sub.to_numpy(np.float64, copy=True)  # pandas >= 3 (copy-on-write) returns read-only views
     zero = vals == 0
     vals[zero] = np.nan
     n = len(sub)
