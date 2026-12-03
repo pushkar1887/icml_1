@@ -42,3 +42,7 @@ venv/
 .pytest_cache/
 .DS_Store
 Thumbs.db
+
+# Local-only files (account mapping etc.)
+*.local.yaml
+*.local.*
