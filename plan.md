@@ -1676,6 +1676,8 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R008 | 2026-12-05 | S2 (G2 step 1) | M0 calibration read-out (ladder step 4, L5) for all six models from the R001/R002/R005 tables | laptop | Chronos-2, TimesFM pass; TiRex, Moirai over-dispersed; t0 under-dispersed on D9/D11; **Sundial T-now grossly under-dispersed** (cov80 0.24–0.30) → Q14 |
 | R009 | 2026-12-05 | G2a | H1 power read-out from S2 per-window outputs; Sundial coverage by lead | laptop | entity ICC ≈ 0 on D11 → 5,000 windows reach MDE₈₀ ≤ 3%; D8/D9 capped at ~2–6% by shared time; Sundial too narrow on T-fc too (not a T-now bug) |
 | R010 | 2026-12-05 | S3 batch 1 | D8–D12 × 6 models × M0 / M0b / M2a-up / M2b, m = 30%, 5 seeds | Kaggle A1–A6, T4×2 | running |
+| R011 | 2026-12-05 | S0 (extra model) | Chronos-3 base: S0 smoke on D11 (L 512, H 12) | Kaggle A1, T4×2 | running |
+| R012 | 2026-12-05 | data (Tier R) | D1 CAMELSH + USGS API build, 200 basins + Rainf shadow | Actions `prepare.yml` run 47507541256 | running |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -1899,4 +1901,16 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   5. **T-now (H2):** Δ vs M0 under M2a-up < 0 with CI excluding 0 for all six models on D8, D9, D11 (S2 replication), and for ≥ 5 of 6 on D10 and D12. Under M2b, Δ vs M0b < 0 for ≥ 5 of 6 on D8, D9, D11.
   6. **Sundial (Q14):** our wrapper equals upstream `generate` (max |dev| / s < 1e-3, same cov80), so the narrow intervals are Sundial's own.
   7. **Cost:** ≈ 0.6–1 h per model except Sundial (≈ 1.5–2 h per part); about 8 session-h in all.
+- Result: (pending)
+
+### R011 — S0 smoke for Chronos-3 (extra audited row; Kaggle A1)
+- Date / stage / who: 2026-12-05 / S0 for a model added by the roster re-analysis (§19) / Claude
+- Where / how: Kaggle A1, T4×2; `kaggle_ops.py push --extra chronos3 --smoke only` at commit f38b720; units `units/S0_chronos3_smoke.json` (first R010 Chronos-2 unit with model = chronos3: D11, L 512, H 12)
+- Predictions (written before the run): (1) the `.[chronos3]` extra installs on Kaggle's torch (needs torch ≥ 2.7, transformers 5); if Kaggle's torch is older the install fails and the model waits for an image update. (2) shape, L6 (< 1e-4; no integer snapping), identity (< 1e-5; the sign-aware hook), hook_live, repeat and cross_gpu pass; ν ~1e-6 (fp32). (3) `pipeline_parity` < 1e-5: the wrapper's own symmetric averaging equals the pipeline's. (4) Speed: well below Chronos-2 (473M parameters, ×4 upsampled 2,048-step context, 2 passes): 30–150 windows/s per T4. Below ~30 windows/s, S3 uses `chronos-3-small` (156M) for the row and base only on D11.
+- Result: (pending)
+
+### R012 — D1 build: CAMELSH Hourly2 + USGS Water Data API, 200 basins (Actions)
+- Date / stage / who: 2026-12-05 / Tier R data / Claude (builder by a Sonnet agent, reviewed by Claude)
+- Where / how: `prepare.yml` run 47507541256, data only (no config), commit f38b720; processed files ≥ 50 MB go to release `data-v1`
+- Predictions (written before the run): (1) pool ≈ 944 candidates (the agent's coverage scan), 200 basins selected, 03465500 in; (2) raw NaN share 1990–2024 ≤ 10% on average (the 80% coverage floor), post-release share higher for the forced and priority gauges; (3) processed ~0.28 GB, shadow ~0.1 GB, both published as assets; (4) runtime 1.5–3 h, under the 330 min limit. A failure most likely comes from the 57 GB of forcing archives streamed for the shadow (time) or the anonymous API (429s).
 - Result: (pending)
