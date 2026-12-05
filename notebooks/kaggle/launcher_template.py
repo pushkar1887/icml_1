@@ -25,6 +25,7 @@ RELAX_TOKENIZERS = (
 SPECIAL = {  # argv after the python executable, run after the extra is installed
     "moirai": [["-m", "pip", "install", "-q", "--no-deps", "uni2ts==2.0.0"]],
     "sundial": [["-m", "pip", "install", "-q", "--no-deps", "transformers==4.40.1"], ["-c", RELAX_TOKENIZERS]],
+    "tsicl": [["-m", "pip", "install", "-q", "--no-deps", "tsicl==0.2.1"]],
 }
 
 

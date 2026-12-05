@@ -14,6 +14,8 @@ REGISTRY = {
     "t0": ("mnarfm.models.t0", "T0"),
     "moirai2": ("mnarfm.models.moirai", "Moirai2"),
     "sundial": ("mnarfm.models.sundial", "Sundial"),
+    "ts-icl": ("mnarfm.models.tsicl", "TsIcl"),  # imputation FM (NeurIPS 2026), T-now baseline
+    "motm": ("mnarfm.models.motm", "MoTM"),  # imputation FM (TMLR 2026): needs the authors' INR checkpoints
     "naive-gaussian": ("mnarfm.models.naive", "NaiveGaussian"),
 }
 

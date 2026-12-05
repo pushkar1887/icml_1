@@ -17,6 +17,9 @@ L6_stress   f(100 + 0.5x) = 100 + 0.5 f(x), level >> scale           information
 identity    loc_scale = own_loc_scale(x) reproduces f(x) exactly     max |dev| / s_i < max(1e-5, 3 nu)
 hook_live   loc_scale with 2x the scale changes f(x)                 max |dev| / s_i > 1e-3 (hook acts)
 repeat      the same batch twice on GPU 0                            max |dev| / s_i < 1e-6
+batch_order the same windows in reversed order: a window's forecast    max |dev| / s_i < max(1e-5, 3 nu); a model
+            must not depend on its batch-mates (Chronos-3's cross-  that attends across the batch moves by ~1e-2
+            learning default; TS-ICL's padding by duplication)
 cross_gpu   the same batch on GPU 0 and GPU 1 (plan §12.7)           max |dev| / s_i < 1e-5
 speed       windows per second at the default batch size              recorded (replaces §12.2 guesses)
 
@@ -231,6 +234,13 @@ def main():
         return {"dev": d, "threshold": THRESH["repeat"], "pass": d < THRESH["repeat"]}
 
     check("repeat", repeat)
+
+    def batch_order():
+        d = scaled_dev(m.predict_quantiles(x[::-1].copy(), H, taus)[::-1], q, s)
+        thr = max(1e-5, 3 * nu)
+        return {"dev": d, "threshold": thr, "pass": d < thr}
+
+    check("batch_order", batch_order)
     if n_gpu >= 2:
         def cross_gpu():
             m1 = get_model(name, device="cuda:1")
