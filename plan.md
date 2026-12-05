@@ -1677,7 +1677,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R008 | 2026-12-05 | S2 (G2 step 1) | M0 calibration read-out (ladder step 4, L5) for all six models from the R001/R002/R005 tables | laptop | Chronos-2, TimesFM pass; TiRex, Moirai over-dispersed; t0 under-dispersed on D9/D11; **Sundial T-now grossly under-dispersed** (cov80 0.24–0.30) → Q14 |
 | R009 | 2026-12-05 | G2a | H1 power read-out from S2 per-window outputs; Sundial coverage by lead | laptop | entity ICC ≈ 0 on D11 → 5,000 windows reach MDE₈₀ ≤ 3%; D8/D9 capped at ~2–6% by shared time; Sundial too narrow on T-fc too (not a T-now bug) |
 | R010 | 2026-12-05 | S3 batch 1 | D8–D12 × 6 models × M0 / M0b / M2a-up / M2b, m = 30%, 5 seeds | Kaggle A1–A6, T4×2 | running |
-| R011 | 2026-12-05 | S0 (extra model) | Chronos-3 base: S0 smoke on D11 (L 512, H 12) | Kaggle A1, T4×2 | running |
+| R011 | 2026-12-05 | S0 (extra model) | Chronos-3 base: S0 smoke on D11 (L 512, H 12) | Kaggle A1, T4×2 | identity, parity, repeat, cross-GPU pass; **L6 fails (0.21)**; 17 windows/s → ablation R011b |
 | R013 | 2026-12-05 | S0 (baseline) | TS-ICL: S0 smoke on D11 (L 512, H 12) | Kaggle A2, T4×2 | running |
 | R012 | 2026-12-05 | data (Tier R) | D1 CAMELSH + USGS API build, 200 basins + Rainf shadow | Actions `prepare.yml` run 47507541256 | running |
 
@@ -1909,6 +1909,11 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - Date / stage / who: 2026-12-05 / S0 for a model added by the roster re-analysis (§19) / Claude
 - Where / how: Kaggle A1, T4×2; `kaggle_ops.py push --extra chronos3 --smoke only` at commit f38b720; units `units/S0_chronos3_smoke.json` (first R010 Chronos-2 unit with model = chronos3: D11, L 512, H 12)
 - Predictions (written before the run): (1) the `.[chronos3]` extra installs on Kaggle's torch (needs torch ≥ 2.7, transformers 5); if Kaggle's torch is older the install fails and the model waits for an image update. (2) shape, L6 (< 1e-4; no integer snapping), identity (< 1e-5; the sign-aware hook), hook_live, repeat and cross_gpu pass; ν ~1e-6 (fp32). (3) `pipeline_parity` < 1e-5: the wrapper's own symmetric averaging equals the pipeline's. (4) Speed: well below Chronos-2 (473M parameters, ×4 upsampled 2,048-step context, 2 passes): 30–150 windows/s per T4. Below ~30 windows/s, S3 uses `chronos-3-small` (156M) for the row and base only on D11.
+- Result (Kaggle torch 2.11, Python 3.13, load 27 s): (1) **holds**, installs and loads. (2) shape, identity (2.0e-5 < 3ν = 3.4e-5), hook_live (1.10), repeat (0), cross_gpu (0) **hold**; ν = 1.1e-5 (fp32, a little above 1e-6). **L6 fails: 0.207** (threshold 1e-4); L6_stress 1.25. (3) **holds**, `pipeline_parity` 0.0. (4) **17 windows/s**, below the range. No smoke context has a minimum of exactly 0 (checked on the 64 contexts), so the "floored at zero" exception of symmetric averaging is not the cause, and the network only sees instance-normed values (read in code). Diagnosis by law (ladder step 3): the break is in some pipeline step not yet identified → **R011b**, an ablation inside the smoke (symmetric averaging × context upsampling, per-window L6, speed, and chronos-3-small). Until L6 is understood, Chronos-3 gets no OS arm and is not in any S3 batch.
+
+### R011b — Chronos-3 L6 ablation (Kaggle A1)
+- Where / how: smoke-only kernel re-pushed with check `l6_ablation` (scripts/smoke_model.py)
+- Predictions (written before the run): if one pipeline step breaks L6, the variant without it has max dev ≤ 3ν and the others ≈ 0.2; my prior is context upsampling (it changes the effective context and output resolution) over symmetric averaging. If all four variants fail, the network itself is not affine-equivariant (a value-dependent input I missed) and Chronos-3 is reported as a model without L6, which also voids TILT's scale step for it. Speed without upsampling ≈ 3–4× faster; chronos-3-small ≈ 2–3× faster than base.
 - Result: (pending)
 
 ### R012 — D1 build: CAMELSH Hourly2 + USGS Water Data API, 200 basins (Actions)

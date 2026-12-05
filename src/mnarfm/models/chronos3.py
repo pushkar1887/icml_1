@@ -38,7 +38,7 @@ class Chronos3(Forecaster):
     supports_loc_scale = True
 
     def __init__(self, device: str = "cuda", model_id: str | None = None, batch_size: int = 128,
-                 symmetric_averaging: bool = True):
+                 symmetric_averaging: bool = True, context_upsampling: bool = True):
         import torch
         from chronos import Chronos3Pipeline
         from chronos.chronos3.layers import LocScale
@@ -47,6 +47,7 @@ class Chronos3(Forecaster):
         set_deterministic(torch)
         self.batch_size = batch_size
         self.symmetric = symmetric_averaging
+        self.options = {**OPTIONS, "context_upsampling": context_upsampling}
         self.model_id = model_id or self.model_id
         # fp32 (plan.md §12.7): the checkpoint is 16-bit (947 MB for 473M parameters) and loads as such on CUDA
         # unless a dtype is given; transformers 5 names the argument ``dtype``
@@ -54,7 +55,7 @@ class Chronos3(Forecaster):
         self.native_levels = tuple(float(q) for q in self.pipe.quantiles)
 
     def describe(self) -> dict:
-        return {**super().describe(), "model_id": self.model_id, "pipeline_options": OPTIONS,
+        return {**super().describe(), "model_id": self.model_id, "pipeline_options": self.options,
                 "symmetric_averaging": self.symmetric}
 
     @contextmanager
@@ -91,7 +92,7 @@ class Chronos3(Forecaster):
             ls = None if loc_scale is None else np.asarray(loc_scale)[i : i + bs]
             with self._oracle(ls):
                 preds = self.pipe.predict(chunk, prediction_length=H, batch_size=len(chunk),
-                                          symmetric_averaging=False, **OPTIONS)
+                                          symmetric_averaging=False, **self.options)
             out.extend(p[0].float().cpu().numpy().T for p in preds)  # each (1, Q, H) -> (H, Q)
         return np.stack(out)
 

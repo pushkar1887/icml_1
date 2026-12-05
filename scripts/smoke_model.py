@@ -124,13 +124,46 @@ def chronos3_parity(m, x: np.ndarray, H: int, taus, q: np.ndarray, s: np.ndarray
     """The wrapper does Chronos-3's symmetric averaging itself (so the oracle hook sees (-loc, s) on the negated
     pass). Against the pipeline's own averaging, same options: predicted max |dev| / s < 1e-5 (fp32 order)."""
     from mnarfm.models.base import select_levels
-    from mnarfm.models.chronos3 import OPTIONS
 
     preds = m.pipe.predict(x.astype(np.float32)[:, None, :], prediction_length=H, batch_size=len(x),
-                           symmetric_averaging=True, **OPTIONS)
+                           symmetric_averaging=True, **m.options)
     up = select_levels(np.stack([p[0].float().cpu().numpy().T for p in preds]), m.native_levels, taus)
     dev = scaled_dev(q, up, s)
     return {"dev": dev, "threshold": 1e-5, "pass": dev < 1e-5}
+
+
+def chronos3_l6_ablation(m, x: np.ndarray, H: int, taus, s: np.ndarray, nu: float, n_speed: int = 256) -> dict:
+    """R011: L6 failed (dev 0.21) although the network only sees instance-normed values. Which pipeline step breaks
+    affine equivariance? Per variant (symmetric averaging, context upsampling on/off): the L6 dev per window
+    (max, median, share > 1e-3) and windows/s. Then chronos-3-small with the defaults. Informational."""
+    import time as _t
+
+    from mnarfm.models import get_model
+
+    def l6_rows(mm):
+        q = mm.predict_quantiles(x, H, taus)
+        q2 = mm.predict_quantiles(3.0 + 2.0 * x, H, taus)
+        d = np.max(np.abs(q2 - (3.0 + 2.0 * q)) / (2.0 * s[:, None, None]), axis=(1, 2))
+        xs = np.concatenate([x] * max(1, n_speed // len(x)))[:n_speed]
+        t = _t.perf_counter()
+        mm.predict_quantiles(xs, H, taus)
+        return {"max": float(d.max()), "median": float(np.median(d)), "share_gt_1e-3": float(np.mean(d > 1e-3)),
+                "worst_rows": [int(i) for i in np.argsort(d)[-3:]], "windows_per_s": round(len(xs) / (_t.perf_counter() - t), 1)}
+
+    out = {"nu": nu}
+    sym0, up0 = m.symmetric, m.options["context_upsampling"]
+    try:
+        for sym in (True, False):
+            for up in (True, False):
+                m.symmetric, m.options["context_upsampling"] = sym, up
+                out[f"sym{int(sym)}_up{int(up)}"] = l6_rows(m)
+    finally:
+        m.symmetric, m.options["context_upsampling"] = sym0, up0
+    small = get_model("chronos3", device=m.pipe.model.device.type + (":0" if m.pipe.model.device.type == "cuda" else ""),
+                      model_id="amazon/chronos-3-small")
+    out["small_sym1_up1"] = l6_rows(small)
+    del small
+    return {**out, "pass": None}
 
 
 def gpu_names() -> list[str]:
@@ -264,6 +297,7 @@ def main():
         check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus))
     if name == "chronos3":
         check("pipeline_parity", lambda: chronos3_parity(m, x, H, taus, q, s))
+        check("l6_ablation", lambda: chronos3_l6_ablation(m, x, H, taus, s, nu))
     rep["all_pass"] = all(v.get("pass") is not False for v in c.values())
     save()
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "error"} for k, v in c.items()}, indent=1), flush=True)
