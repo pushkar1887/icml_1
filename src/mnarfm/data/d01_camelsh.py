@@ -301,8 +301,9 @@ def hourly_from_rows(features: list[dict], start, n: int) -> tuple[np.ndarray, n
         codes[:] = "NOROW"
         return vals, codes, info
     pr = [f["properties"] for f in features]
-    t = pd.DatetimeIndex(pd.to_datetime([p["time"] for p in pr], utc=True)).tz_convert(None)
-    top = (t.minute == 0) & (t.second == 0)
+    # ISO8601: the API mixes whole-second and fractional stamps ("2025-11-03T15:45:00.203000+00:00", R012)
+    t = pd.DatetimeIndex(pd.to_datetime([p["time"] for p in pr], utc=True, format="ISO8601")).tz_convert(None)
+    top = (t.minute == 0) & (t.second == 0)  # sub-second jitter on a HH:00:00 reading still counts as HH:00
     tsid = np.array([p.get("time_series_id") or "" for p in pr])
     info["time_series_ids"] = sorted(set(tsid.tolist()))
     info["statistic_ids"] = sorted({p.get("statistic_id") or "" for p in pr})

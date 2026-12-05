@@ -159,11 +159,55 @@ def chronos3_l6_ablation(m, x: np.ndarray, H: int, taus, s: np.ndarray, nu: floa
                 out[f"sym{int(sym)}_up{int(up)}"] = l6_rows(m)
     finally:
         m.symmetric, m.options["context_upsampling"] = sym0, up0
-    small = get_model("chronos3", device=m.pipe.model.device.type + (":0" if m.pipe.model.device.type == "cuda" else ""),
-                      model_id="amazon/chronos-3-small")
-    out["small_sym1_up1"] = l6_rows(small)
-    del small
+    out["model_level"] = chronos3_model_level_l6(m, x)
+    dev = m.pipe.model.device.type + (":0" if m.pipe.model.device.type == "cuda" else "")
+    for size in ("tiny", "mini", "small", "large"):  # R011c: every released size, upstream defaults otherwise
+        try:
+            mm = get_model("chronos3", device=dev, model_id=f"amazon/chronos-3-{size}")
+            out[f"{size}_sym1_up1"] = {**l6_rows(mm), "model_level": chronos3_model_level_l6(mm, x)}
+            del mm
+        except Exception as e:  # noqa: BLE001 - one size failing must not hide the others
+            out[f"{size}_sym1_up1"] = {"error": repr(e)[:500]}
+        try:
+            import torch
+
+            torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
     return {**out, "pass": None}
+
+
+def chronos3_model_level_l6(m, x: np.ndarray) -> dict:
+    """L6 on the bare network (no pipeline): model(context) for x and 3 + 2x, one forward pass, no averaging or
+    upsampling. Records the instance-normed context both times: if the normed inputs agree to fp32 but the
+    outputs do not, something other than the normed context carries the values into the network."""
+    import torch
+
+    norm = m.pipe.model.instance_norm
+    seen = []
+    original = norm.forward
+
+    def spy(xx, loc_scale=None, adjust_loc_scale=None, skip=None):
+        out = original(xx, loc_scale, adjust_loc_scale, skip)
+        if loc_scale is None:
+            seen.append(out[0].detach().float().cpu().numpy())
+        return out
+
+    norm.forward = spy
+    try:
+        with torch.no_grad():
+            c = torch.as_tensor(x, dtype=torch.float32, device=m.pipe.model.device)
+            q1 = m.pipe.model(context=c, num_output_patches=1).quantile_preds.float().cpu().numpy()
+            q2 = m.pipe.model(context=3.0 + 2.0 * c, num_output_patches=1).quantile_preds.float().cpu().numpy()
+    finally:
+        del norm.forward
+    s = m.own_loc_scale(x)[:, 1]
+    d_out = np.max(np.abs(q2 - (3.0 + 2.0 * q1)) / (2.0 * s[:, None, None]), axis=(1, 2))
+    a, b = seen[0], seen[1]
+    fin = np.isfinite(a) & np.isfinite(b)
+    return {"out_dev_max": float(d_out.max()), "out_dev_median": float(np.median(d_out)),
+            "normed_input_dev_max": float(np.max(np.abs(a[fin] - b[fin]))) if fin.any() else None,
+            "normed_nan_pattern_equal": bool((np.isnan(a) == np.isnan(b)).all())}
 
 
 def gpu_names() -> list[str]:

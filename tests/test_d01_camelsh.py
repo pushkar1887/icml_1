@@ -364,3 +364,12 @@ def test_read_nc_hdf5_and_netcdf3_agree(tmp_path):
     t2, v2 = d01._read_nc(_nc3(tmp_path / "g.nc", "time", np.arange(4, dtype="f8"), {"streamflow": ("f", y, "m3 s-1")}, "d"), ("streamflow",))
     assert t1.equals(t2) and t1[0] == pd.Timestamp("1980-01-01")
     assert np.array_equal(v1["streamflow"], v2["streamflow"], equal_nan=True) and np.isnan(v1["streamflow"][[1, 3]]).all()
+
+
+def test_mixed_iso_timestamps_parse():
+    """R012: the live API mixes whole-second and fractional-second stamps."""
+    from mnarfm.data.d01_camelsh import hourly_from_rows
+    feats = [{"properties": {"time": tm, "value": "10", "time_series_id": "a"}} for tm in
+             ("2025-11-03T15:00:00+00:00", "2025-11-03T15:45:00.203000+00:00", "2025-11-03T16:00:00.500000+00:00")]
+    v, c, info = hourly_from_rows(feats, "2025-11-03 15:00", 3)
+    assert np.isfinite(v[:2]).all() and np.isnan(v[2]) and c[2] == "NOROW"
