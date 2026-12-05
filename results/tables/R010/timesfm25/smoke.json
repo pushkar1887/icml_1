@@ -1,0 +1,100 @@
+{
+ "model": "timesfm2.5",
+ "dataset": "data/processed/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 6.536027204607746e-05,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 9.796941884478505e-06,
+   "threshold": 0.0001960808161382324,
+   "pass": true
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 5.505208958171798e-05,
+   "threshold": null,
+   "pass": null
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 2.66,
+   "windows_per_s": 192.5,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 11.1,
+ "describe": {
+  "model": "timesfm2.5",
+  "missing_path": "leading NaN stripped (left-padded + masked), rest linearly interpolated (np.interp), mask-blind; causal per-patch running-moment RevIN (timesfm_2p5_base.py:33-83,180-186; timesfm_2p5_torch.py:130-142)",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "model_id": "google/timesfm-2.5-200m-pytorch",
+  "revision": null,
+  "max_context": 512,
+  "max_horizon": 128,
+  "output_layout": "(N,H,10): index 0 = mean head, 1..9 = quantiles 0.1..0.9",
+  "normalize_inputs": true,
+  "use_continuous_quantile_head": true,
+  "force_flip_invariance": true,
+  "fix_quantile_crossing": true,
+  "infer_is_positive": true
+ },
+ "all_pass": true
+}

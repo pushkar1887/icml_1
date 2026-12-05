@@ -1,0 +1,105 @@
+{
+ "model": "moirai2",
+ "dataset": "data/processed/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 5.6919620424396245e-06,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 9.784935526066037e-06,
+   "threshold": 0.0001,
+   "pass": true
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 3.913974210426415e-05,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.0,
+   "threshold": 1.7075886127318873e-05,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 1.9531935384580688,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 0.278,
+   "windows_per_s": 1844.9,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 27.2,
+ "describe": {
+  "model": "moirai2",
+  "missing_path": "NaN -> causal-mean fill (gluonts CausalMeanValueImputation) + per-point observed mask; observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "entry": "transform",
+  "oracle_scope": "first",
+  "patch_size": 16,
+  "num_predict_token": 4,
+  "model_id": "Salesforce/moirai-2.0-R-small"
+ },
+ "all_pass": true
+}

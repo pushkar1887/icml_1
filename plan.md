@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S3 batch 1 running (R010), after the short G2 (G2a, 2026-12-05).** S0 **passed** (R004). S1 **passed** for T1–T5 and the history checks (R007); T6/T7 not checked. S2 **done**: gate half met, kill rule does **not** fire (R006, R005). G2 was split by Pushkar (§19 2026-12-05): **G2a done** (windows sized from S2 noise, M0b as M2b's comparator, Sundial diagnosed, R009); **G2b** (framing Q11, smoother Q13, paper re-read) comes after S3 and before any S4 result. Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
+| Current stage | **S3 batch 1 collected (R010), Sundial part 1 still queued on A5.** S0 **passed** (R004). S1 **passed** for T1–T5 and the history checks (R007). S2 **done** (R006, R005). G2a **done** (R009). R010: T-now bias in 30/30 cells; H1 resolved > 0 on D12 only; Q14 closed; Q15 opened. Extra rows: Chronos-3 (small) and TS-ICL pass S0 (R011c, R013). Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
 | Execution horizon | **S0 → S1 → S2 → G2a → S3 (Tier B now; Tier R as each builder lands, D1 first) → G2b → S4.** H1–H7 pass marks are frozen; G2b chooses the framing and the fix before any S4 data are seen |
-| Last updated | 2026-12-05 (seventh revision: G2 split into G2a/G2b; G2a read-out R009; S3 batch 1 designed and launched, R010; D12 time-axis fix) |
-| Next action | Collect R010 (S3 batch 1: D8–D12 × 6 models × M0 / M0b / M2a-up / M2b, m = 30%, 5 seeds; D11 at 5,000 windows), aggregate, check the predictions; read Sundial's wrapper-vs-`generate` check (Q14). In parallel: build D1 on Actions (builder done); Chronos-3 S0 smoke on Kaggle; TS-ICL and MoTM wrappers (roster re-analysis, §19 2026-12-05). Then S3 batch 2 (other mechanisms, m = 10%, sweeps; Chronos-3 as an extra row) and Tier R, then G2b |
+| Last updated | 2026-12-05 (eighth revision: R010 collected for five models + Sundial part 2, aggregated on Kaggle CPU kernels; R011c Chronos-3 cause found, small chosen; R013 TS-ICL passes; Q14 closed, Q15 opened) |
+| Next action | (1) Sundial part 1 (A5): its aggregation kernel launches when the run completes; then pool Sundial from both slim files (`aggregate.py --from-slim`) and close R010. (2) D1 build R012b on Actions. (3) S3 batch 2: other mechanisms, m = 10%, sweeps; add Chronos-3 small (base on D11) and TS-ICL; fix the window-level m match for M0b (R010 D9 caveat). (4) Tier R, then G2b with Q11 (H1 framing, now with R010's evidence), Q13 and Q15 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -26,7 +26,7 @@
 Updated 2026-12-05. Sections that a stage has touched carry a **Status (date)** line or column; the
 numbers behind every line are in the run log (§20).
 
-**Where we are:** S0 passed → S1 passed → S2 done → G2a done → **S3 batch 1 running (R010)** → G2b after S3 → S4–S7 not started.
+**Where we are:** S0 passed → S1 passed → S2 done → G2a done → **S3 batch 1 collected (R010; Sundial part 1 queued)** → batch 2 → G2b after S3 → S4–S7 not started.
 
 | Stage | State | What the gate needed | What we got | Gate verdict | Runs |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ numbers behind every line are in the run log (§20).
 | S1 Theory checks | done 2026-12-04 | formulas within Monte Carlo error | 5 of 5 MUST checks pass (T1 bias, T1 PIT, history decomposition, history iteration, T2 scale). SHOULD: T4 passes; T2's formula fails for the std scale (statement corrected); T5 criterion 17/18; T3's AR-Pareto Hill check was mis-designed. T6, T7 not checked (statements still at "idea") | **passed** for what was tested | R007 |
 | S2 Probe (kill gate) | done 2026-12-04 | (a) H1 CI > 0 for both gate models on ≥ 2 of 3 datasets; (b) T-now bias with the sign T1 predicts | (a) **0 of 6** gate cells (5 underpowered, 1 with the wrong sign); (b) **6 of 6** gate cells, 18 of 18 across all six models | **half met → G2.** The kill rule does **not** fire: the bias is 1.9–2.7× the kill threshold and H1's failure is not a powered null | R001, R002, R005, R006, R008 |
 | G2a (short G2) | done 2026-12-05 | settle what changes how S3 runs (Pushkar, §19) | windows from S2 noise (D11 5,000; single-source sets all windows; 5 seeds); M0b = M2b's comparator; Sundial under-dispersion is not T-now-specific (also T-fc, full context) | **done** | R009 |
-| S3 Full audit | **batch 1 running** | §11 S3 row | batch 1 = primary configs on D8–D12 (R010) | — | R010 |
+| S3 Full audit | **batch 1 collected** (Sundial part 1 queued) | §11 S3 row | R010: T-now bias 30/30 cells; H1 > 0 on D12 only (6/6), < 0 on D11; outages ≤ shape-matched blocks | — | R010 |
 | G2b | after S3 | framing (Q11), smoother (Q13), paper re-read | — | — | — |
 | S4–S7 | not started | — | — | — | — |
 
@@ -55,7 +55,8 @@ numbers behind every line are in the run log (§20).
 1. **Q11, H1 framing → G2b (after S3).** S3 re-tests H1 at power (D11 MDE₈₀ ≤ 3% by design; Tier R later).
 2. **Q12 → decided (G2a):** M2b is compared with M0b (pattern-matched); M2b vs M0 is kept as a secondary row.
 3. **Q13, TILT step 3 → G2b (before S4).**
-4. **Q14, Sundial → partly diagnosed (R009):** its 80% intervals are too narrow on every task and lead, not only T-now (full-context T-fc cov80 0.36–0.49, lead 1 0.28–0.38). R010's smoke compares our wrapper with upstream `generate`; until then Sundial's interval metrics (cov80, PIT, B1) are provisional, its median-based bias (Δ) is not.
+5. **Q15 → G2b:** on D11, outages hurt forecasts less than shape-matched random blocks, for every model (R010).
+4. **Q14, Sundial → closed (R010):** wrapper = upstream `generate`; the narrow intervals are Sundial's own. Earlier note (R009): its 80% intervals are too narrow on every task and lead, not only T-now (full-context T-fc cov80 0.36–0.49, lead 1 0.28–0.38). R010's smoke compares our wrapper with upstream `generate`; until then Sundial's interval metrics (cov80, PIT, B1) are provisional, its median-based bias (Δ) is not.
 
 ---
 
@@ -199,8 +200,8 @@ plan, which were never tested (§19, 2026-12-03).
 
 | ID | Hypothesis | Confirmed if | Tested in | Status (2026-12-05, after S2 on D8, D9, D11) |
 |---|---|---|---|---|
-| H1 | MNAR context hurts forecasts beyond the missing rate | For ≥ 4 of the 6 core TSFMs (§8.1) on ≥ 8 of 12 real datasets, WQL on the same forecast targets is higher under M2a-up than under M0 at m = 30% (matched per window); paired entity-cluster bootstrap 95% CI excludes 0 | S2, S3 | **Not shown.** Gate models 0 of 6 cells > 0 (5 underpowered, TiRex D11 −5.5% resolved < 0). All six models: 1 of 18 > 0 (t0 D8 +5.0%), 4 < 0, 2 powered nulls, 11 underpowered (R005, R006). Under M2b (outages) 5 of 6 gate point estimates are > 0, 2 resolved |
-| H2 | TSFM imputations of MNAR gaps are biased in the direction theory predicts | Under M2a-up, mean signed error on masked points is < 0 for ≥ 5 of 6 TSFMs on ≥ 8 of 12 datasets (CI excludes 0). Across all configs, the measured bias regressed on the T1-predicted bias has slope in [0.7, 1.3] and R² ≥ 0.5 | S1, S3 | **Direction holds:** 6 of 6 TSFMs on 3 of 3 datasets so far (18/18, Δ −0.07 to −0.18σ). **Slope borderline:** operational slope 1.30 [0.82, 1.46], R² 0.84; the level is 2.25× T1's (selected history, §5.3, R007). D0 half (S1): T1 exact. The 8-of-12-datasets count needs S3 |
+| H1 | MNAR context hurts forecasts beyond the missing rate | For ≥ 4 of the 6 core TSFMs (§8.1) on ≥ 8 of 12 real datasets, WQL on the same forecast targets is higher under M2a-up than under M0 at m = 30% (matched per window); paired entity-cluster bootstrap 95% CI excludes 0 | S2, S3 | **S3 batch 1 (R010, Tier B):** resolved > 0 in 11 of 30 cells, < 0 in 6; the ≥ 4-of-6 rule holds on D12 only (6/6), D11 is negative for 5/6 at MDE₈₀ ≤ 3%. The mark (8 of 12 sets) now needs all 7 Tier R sets → Q11 at G2b. S2: 1 of 18 > 0 (R005, R006) |
+| H2 | TSFM imputations of MNAR gaps are biased in the direction theory predicts | Under M2a-up, mean signed error on masked points is < 0 for ≥ 5 of 6 TSFMs on ≥ 8 of 12 datasets (CI excludes 0). Across all configs, the measured bias regressed on the T1-predicted bias has slope in [0.7, 1.3] and R² ≥ 0.5 | S1, S3 | **Direction holds at S3 power:** 6 of 6 TSFMs on 5 of 5 Tier B sets, 30/30 cells (R010: Δ −0.006 to −0.74σ); 3 Tier R sets more for 8 of 12. **Slope borderline** (S2): operational slope 1.30 [0.82, 1.46], R² 0.84; the level is 2.25× T1's (selected history, §5.3, R007). Slope over S3 configs not yet fitted |
 | H3 | Average metrics hide the damage in the tail | On D1–D5, the relative increase in MAE (all points) is < half the relative increase in 0.9 pinball loss on extreme windows | S3 | not tested (needs Tier R data) |
 | H4 | Normalisation contamination is a real TSFM-specific cause | For the scale-normalising TSFMs with an exposed scaler (Chronos-2, TiRex, Moirai 2.0; §5.5), replacing the context scale by the full-data scale (oracle intervention) removes ≥ 30% of the M2a-up − M0 WQL gap on ≥ 6 of 12 datasets | S3 | **Not supported so far:** no share ≥ 30%; OS-out worse than B0 in all 12 gate cells; OS-in ≈ B0 (Chronos-2, Sundial) or far worse (TiRex). Shares are mostly undefined because the H1 gap is not resolved (§19 L7 row) |
 | H5 | Identification theory predicts which correction works | TILT with the TSFM prior (B2) removes ≥ 50% of the gap under M1, M2a, M2b but < 25% under M3 (latent). The lag-shadow route (B2-lag) removes ≥ 50% under M2a but < 25% under M2c | S4 | not tested (B2 not built) |
@@ -853,7 +854,7 @@ rests only on preprint models.
 
 **Status (2026-12-05).** All six core environments load and pass the S0 smoke on Kaggle T4×2 (R001,
 R002, R004), and all six ran S2 on D8, D9, D11 (R001, R002, R005). Measured throughput per T4 is in
-§12.2. **[FLAG] Sundial (Q14):** its T-now predictive is far too narrow under M0 (cov80 0.24–0.30,
+§12.2. **[Resolved R010: the wrapper equals upstream `generate`; the narrowness is Sundial's own.] [FLAG] Sundial (Q14):** its T-now predictive is far too narrow under M0 (cov80 0.24–0.30,
 nominal 0.80), while its T-fc WQL is in line with the other models (R008). Either the wrapper mishandles
 short horizons (T-now horizon = gap length, often 1 step) or Sundial's first-step samples are
 under-dispersed. Until this is diagnosed, Sundial's T-now numbers are provisional. Toto 2.0,
@@ -1500,7 +1501,8 @@ Not investigated:
 | Q11 | **G2b:** H1 not shown at S2 power, T-now bias holds everywhere. Continue as imputation + correction with T-fc secondary (§2), or centre H1 elsewhere | **Deferred to G2b (after S3)** by Pushkar 2026-12-05; S3 buys the power first (R009 sizing) |
 | Q12 | **G2:** comparator for M2b. M0 (scattered points) mixes selection with a pattern effect; M0b (MCAR blocks with M2b's durations) is pattern-matched (R006 point 4) | **Decided 2026-12-05 (G2a, Pushkar): M0b.** M2b vs M0 stays as a secondary row; M0b's own row vs matched M0 measures the hole-shape effect |
 | Q13 | **G2b:** TILT step 3. Replace causal history iteration by a smoother weight (1 − π)(1 − ρ_next) (S1: residual 0.114σ → 0.038σ, R007) | **Deferred to G2b** (matters only for S4) |
-| Q14 | **G2a:** diagnose Sundial's T-now calibration (cov80 0.24–0.30 under M0, R008) | **Partly diagnosed (R009):** not T-now-specific; Sundial's intervals are too narrow on T-fc with the full context too (cov80 0.36–0.49; lead 1 0.28–0.38), so it is not the fill-in path. R010's smoke compares the wrapper with upstream `generate`. Sundial stays in S3 (Pushkar: S3 goes ahead); its interval metrics are provisional |
+| Q14 | **G2a:** diagnose Sundial's T-now calibration (cov80 0.24–0.30 under M0, R008) | **Partly diagnosed (R009):** not T-now-specific; Sundial's intervals are too narrow on T-fc with the full context too (cov80 0.36–0.49; lead 1 0.28–0.38), so it is not the fill-in path. R010's smoke compares the wrapper with upstream `generate`. Sundial stays in S3 (Pushkar: S3 goes ahead); its interval metrics are provisional | **Closed (R010):** our wrapper equals upstream `generate` (max dev 1.2e-5·s, identical cov80 0.367); the narrow intervals are Sundial's own
+| Q15 | **G2b:** on D11, self-masked outages (M2b) hurt T-fc *less* than MCAR blocks with the same durations (M0b), for all six models (−4.8% to −14.1%, R010); window-level m and recency are matched to 1 pp and 3 steps. What does M2b hide that a model needs least, or where does M0b put its blocks that hurts more? | Open; candidate checks: WQL by lead and by the phase (time of day) of the hidden span; the same contrast on D12 (−0.5% to −1.2%, small) and Tier R |
 
 ---
 
@@ -1686,7 +1688,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R007 | 2026-12-04 | S1 | Theory checks: T1–T5 + selected-history decomposition + history iteration on AR(1)/Pareto | Actions `theory.yml` (+ laptop) | all MUST checks pass; history term explains the T1 shortfall; causal history iteration leaves a residual, a smoother removes it |
 | R008 | 2026-12-05 | S2 (G2 step 1) | M0 calibration read-out (ladder step 4, L5) for all six models from the R001/R002/R005 tables | laptop | Chronos-2, TimesFM pass; TiRex, Moirai over-dispersed; t0 under-dispersed on D9/D11; **Sundial T-now grossly under-dispersed** (cov80 0.24–0.30) → Q14 |
 | R009 | 2026-12-05 | G2a | H1 power read-out from S2 per-window outputs; Sundial coverage by lead | laptop | entity ICC ≈ 0 on D11 → 5,000 windows reach MDE₈₀ ≤ 3%; D8/D9 capped at ~2–6% by shared time; Sundial too narrow on T-fc too (not a T-now bug) |
-| R010 | 2026-12-05 | S3 batch 1 | D8–D12 × 6 models × M0 / M0b / M2a-up / M2b, m = 30%, 5 seeds | Kaggle A1–A6, T4×2 | running |
+| R010 | 2026-12-05 | S3 batch 1 | D8–D12 × 6 models × M0 / M0b / M2a-up / M2b, m = 30%, 5 seeds | Kaggle A1–A6, T4×2 | partial (Sundial part 1 queued): T-now bias 30/30 cells; H1 > 0 in 11/30 (D12 6/6), < 0 on D11 (5/6); M2b vs M0b < 0 on D11 for all six (Q15); Sundial wrapper = upstream (Q14 closed) |
 | R011 | 2026-12-05 | S0 (extra model) | Chronos-3 base: S0 smoke on D11 (L 512, H 12) | Kaggle A1, T4×2 | identity, parity, repeat, cross-GPU pass; **L6 fails (0.21)**; 17 windows/s → ablation R011b |
 | R012b | 2026-12-05 | data (Tier R) | D1 build relaunched after the timestamp fix | Actions `prepare.yml` | running |
 | R011c | 2026-12-05 | S0 (extra model) | Chronos-3: bare-network L6 and all five sizes | Kaggle A1 | L6 fails at every size (median 0.022–0.032 s) and inside the bare network; cause: `FrameToken` reads absolute loc/scale by design; small (156M, 58 windows/s) chosen for the row |
@@ -1915,7 +1917,22 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   5. **T-now (H2):** Δ vs M0 under M2a-up < 0 with CI excluding 0 for all six models on D8, D9, D11 (S2 replication), and for ≥ 5 of 6 on D10 and D12. Under M2b, Δ vs M0b < 0 for ≥ 5 of 6 on D8, D9, D11.
   6. **Sundial (Q14):** our wrapper equals upstream `generate` (max |dev| / s < 1e-3, same cov80), so the narrow intervals are Sundial's own.
   7. **Cost:** ≈ 0.6–1 h per model except Sundial (≈ 1.5–2 h per part); about 8 session-h in all.
-- Result: (pending)
+- Result (partial, 2026-12-05: Sundial part 1 on A5 still queued; tables from Kaggle CPU aggregation kernels, §19):
+  - Every run kernel finished all its units with no traceback; each smoke repeats S0 (L6 passes for Chronos-2 1.1e-5, TiRex at 3ν, TimesFM 9.8e-6, Moirai 9.8e-6, Sundial 1.0e-5; t0 fails by design, 0.130; cross-GPU 0 for all).
+  - **P1 holds:** realised m 0.2978–0.3016 for all 77 new masks (prep).
+  - **P6 holds (Q14 closed):** Sundial wrapper vs upstream `generate` on 256 windows: max |dev| / s = 1.2e-5, cov80 0.367 for both (0.273 for both at lead 1), median 80% width 0.17 s. The narrow intervals are Sundial's own, not our wrapper's.
+  - **P7 mostly holds:** session hours Chronos-2 0.49, TiRex **1.45** (above the 0.6–1 h band), TimesFM 0.93, Moirai 0.22, t0 0.48, Sundial part 2 1.70; 5.3 h so far.
+  - Tables: `results/tables/R010/<model>/` (Sundial: part 2 only until part 1 lands; on D11 that is 2,500 of 5,000 windows). Script: tables from the Kaggle aggregation kernels (§19), predictions read with one script over all models.
+  - **P2 holds (D11, M2a-up):** Chronos-2 −4.0% [−5.6, −2.6], TiRex −4.3% [−6.0, −2.6], TimesFM −1.9% [−3.0, −1.0], Moirai −2.1% [−4.1, −0.0], t0 −3.7% [−5.3, −2.1], all resolved < 0; Sundial −1.2% [−2.4, 0.0], powered null. MDE₈₀ 1.4–2.9% (≤ 3% as sized in R009).
+  - **H1 over all five sets (M2a-up, 30 cells):** 11 resolved > 0 (D12 **6 of 6**, +1.7 to +6.5%; D8 Chronos-2 +2.1%, TiRex +4.4%, t0 +2.8%; D9 TimesFM +1.8%, TiRex +3.0%), 6 resolved < 0 (D11 five, Moirai D8 −10.8%), 5 powered nulls, 8 underpowered (D10 all six: 432 windows, MDE₈₀ 5.7–17%; Moirai and t0 on D9). The ≥ 4-of-6 rule is met on D12 only.
+  - **P3 partly holds (hole shape, M0b vs M0):** TimesFM and Sundial +27.6% to +49.4% on D8, D9, D11 (≥ +10% as predicted). But > 0 in 13 of 18 cells, not all: **Moirai −18.8% on D8** (resolved: block holes hurt it *less* than scattered points), TiRex and t0 n.s. on D8, Moirai and t0 n.s. on D9. Moirai is not among the largest.
+  - **P4 partly holds:** the interpolators' outage penalty is hole shape. M2b vs M0 → M2b vs M0b: TimesFM +39.2% → −3.2% (D8), +30.4% → +1.7% (D9), +28.7% → −13.7% (D11); Sundial +33.1% → +5.4%, +19.4% → −8.3%, +22.3% → −14.1%. Not "smaller for every model": **on D11, M2b vs M0b is resolved negative for all six** (−4.8% to −14.1%; Chronos-2 −5.8%, just outside the ±5% predicted for the gate models). Two confounds checked from the masks before reading further: hidden share inside the scored windows (D11: M2b 0.29–0.30, M0b 0.30) and recency (median steps since the last hidden point 21–23 vs 19–20). Neither is large enough → open, **Q15**. **Caveat, D9:** inside the scored windows M2b hides 24% and M0b 30% (the pooled m is matched, the window-level m is not), so D9's contrast favours M2b by construction.
+  - **P5 holds:** T-now under M2a-up, Δ vs M0 < 0 with CI excluding 0 in **30 of 30** cells (six models × five sets): D12 −0.67 to −0.74σ, D8/D9 −0.08 to −0.18σ, D11 −0.035 to −0.089σ, D10 −0.006 to −0.056σ. Under M2b, Δ vs M0b < 0 by point estimate in 18 of 18 D8/D9/D11 cells, resolved in 11 (23 of 30 over all five sets).
+  - Sundial's share of missing values above its q0.9 is 0.31–0.64 (nominal 0.10). With P6 this is the model's own under-dispersion: its interval metrics are final, not provisional.
+- What it means (partial; Sundial part 1 pending):
+  1. **T-now bias is universal at S3 power** (H2 direction: 6 of 6 models on 5 of 5 Tier B sets). H2's count needs 3 of the 7 Tier R sets.
+  2. **H1 is dataset-dependent, not a general TSFM effect:** positive for every model on D12, negative for five of six on D11 at MDE₈₀ ≤ 3%, mixed on D8/D9, unresolved on D10. As frozen (≥ 4 of 6 models on ≥ 8 of 12 sets) H1 now needs all 7 Tier R sets, so it will very likely not be met. This is the evidence G2b's Q11 was waiting for; the framing decision is Pushkar's.
+  3. **Outages:** with hole shape matched, self-masked outages are no worse than random blocks, and on D11 they are better for every model (Q15). The large M2b vs M0 penalties of TimesFM and Sundial are a pattern effect, not selection.
 
 ### R011 — S0 smoke for Chronos-3 (extra audited row; Kaggle A1)
 - Date / stage / who: 2026-12-05 / S0 for a model added by the roster re-analysis (§19) / Claude

@@ -1,0 +1,117 @@
+{
+ "model": "sundial",
+ "dataset": "data/processed/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 9.97541134032395e-06,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 9.97541134032395e-06,
+   "threshold": 0.0001,
+   "pass": true
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 3.99016453612958e-05,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.0,
+   "threshold": 2.992623402097185e-05,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 3.07735493950341,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 21.801,
+   "windows_per_s": 23.5,
+   "pass": true
+  },
+  "upstream_generate": {
+   "n": 256,
+   "max_dev_over_s": 1.1957506717639696e-05,
+   "cov80_ours": 0.3668619791666667,
+   "cov80_generate": 0.3668619791666667,
+   "cov80_ours_lead1": 0.2734375,
+   "cov80_generate_lead1": 0.2734375,
+   "median_width80_over_s": 0.16735091992651463,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 13.2,
+ "describe": {
+  "model": "sundial",
+  "missing_path": "NaN -> linear interpolation (tasks.interp_fill, constant edge extension) before the model; mask-blind (patch mask all ones); RevIN mean/std (population, +1e-5) over the whole interpolated context",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "num_samples": 100,
+  "seed": 0,
+  "quantile_method": "np.quantile linear over samples",
+  "repo": "thuml/sundial-base-128m",
+  "revision": "3212e42564493f520593e5414af4367fc4b49226",
+  "transformers": "4.40.1",
+  "note": "needs transformers==4.40.1 (model card); remote ts_generation_mixin overrides _greedy_search, which transformers >= 4.41 no longer calls. This wrapper calls forward() directly."
+ },
+ "all_pass": true
+}

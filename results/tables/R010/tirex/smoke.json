@@ -1,0 +1,100 @@
+{
+ "model": "tirex",
+ "dataset": "data/processed/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 0.02238820365902598,
+   "bf16_like": true,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.009562336887086171,
+   "threshold": 0.06716461097707793,
+   "pass": true
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 0.03865101264048442,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.007927814863590746,
+   "threshold": 0.06716461097707793,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 6.183167316738612,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 3.058,
+   "windows_per_s": 167.4,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 5.4,
+ "describe": {
+  "model": "tirex",
+  "missing_path": "NaN -> 0 + per-point mask; observed-moment StandardScaler",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ]
+ },
+ "all_pass": true
+}
