@@ -13,6 +13,9 @@ on:
       models:
         description: "space-separated model names for unit files"
         default: "chronos2 tirex"
+      parts:
+        description: "optional model:N pairs, split that model's units into N files (slow models over several accounts)"
+        default: ""
 
 permissions:
   contents: write
@@ -39,7 +42,9 @@ jobs:
         run: |
           RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
           for m in ${{ inputs.models }}; do
-            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m}.json"
+            P=1; for kv in ${{ inputs.parts }}; do [ "${kv%%:*}" = "$m" ] && P="${kv##*:}"; done
+            # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
+            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
           done
       - name: Commit small outputs
         run: |

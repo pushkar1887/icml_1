@@ -73,6 +73,50 @@ def scaled_dev(qa: np.ndarray, qb: np.ndarray, s: np.ndarray) -> float:
     return float(np.max(np.abs(qa - qb) / s[:, None, None]))
 
 
+def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, seed: int = 3) -> dict:
+    """Q14 (R008, R009): is Sundial's under-dispersion ours or the model's? Our wrapper calls forward() with our
+    own RevIN; upstream's notebook calls model.generate(..., num_samples). On full contexts (no NaN, so no
+    interpolation) with the same CPU seed, both should give the same samples. Predicted: max |dev| / s < 1e-4
+    and equal 80% coverage, i.e. the wrapper is faithful and the low coverage is Sundial's own."""
+    import torch
+
+    ys = io.load_series(dataset)
+    rng = np.random.default_rng(seed)
+    xs, tg = [], []
+    while len(xs) < n:
+        y = ys[rng.integers(len(ys))]
+        if y.size < L + H + 1:
+            continue
+        o = int(rng.integers(L, y.size - H))
+        x, t = y[o - L : o], y[o : o + H]
+        if np.isfinite(x).all() and np.isfinite(t).all():
+            xs.append(x)
+            tg.append(t)
+    x, t = np.stack(xs), np.stack(tg)
+    ours = m.predict_quantiles(x, H, taus, batch_size=n)  # one batch: the same noise layout as one generate call
+    levels = np.asarray(taus, float)
+    with torch.no_grad(), torch.random.fork_rng(devices=[]):
+        torch.manual_seed(m.seed)
+        g = m.model.generate(torch.from_numpy(x.astype(np.float32)).to(m.device), max_new_tokens=H,
+                             num_samples=m.num_samples)
+    g = g.double().cpu().numpy()
+    if g.shape != (n, m.num_samples, H):
+        g = g.reshape(n, m.num_samples, H)
+    up = np.moveaxis(np.quantile(g, levels, axis=1, method="linear"), 0, -1)  # (n, H, K)
+    s = m.own_loc_scale(x)[:, 1]
+    lo, hi = list(np.round(levels, 6)).index(0.1), list(np.round(levels, 6)).index(0.9)
+
+    def cov(q, lead=None):
+        inn = (t >= q[..., lo]) & (t <= q[..., hi])
+        return float(inn.mean() if lead is None else inn[:, lead].mean())
+
+    dev = float(np.max(np.abs(ours - up) / s[:, None, None]))
+    return {"n": n, "max_dev_over_s": dev, "cov80_ours": cov(ours), "cov80_generate": cov(up),
+            "cov80_ours_lead1": cov(ours, 0), "cov80_generate_lead1": cov(up, 0),
+            "median_width80_over_s": float(np.median((ours[..., hi] - ours[..., lo]) / s[:, None])),
+            "pass": dev < 1e-3}
+
+
 def gpu_names() -> list[str]:
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
@@ -193,6 +237,8 @@ def main():
         return {"windows": a.n_speed, "seconds": round(dt, 3), "windows_per_s": round(a.n_speed / dt, 1), "pass": True}
 
     check("speed", speed)
+    if name == "sundial":
+        check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus))
     rep["all_pass"] = all(v.get("pass") is not False for v in c.values())
     save()
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "error"} for k, v in c.items()}, indent=1), flush=True)

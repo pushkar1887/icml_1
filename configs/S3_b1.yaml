@@ -1,0 +1,38 @@
+# S3 batch 1 (plan.md §11 S3 row; short G2 of 2026-12-05, §19): the primary configs on the five Tier B sets,
+# sized from S2's measured noise (R009 power read-out). M0b is the pattern-matched control for M2b (Q12).
+# The remaining S3 mechanisms, m = 10% and the rate sweep are batch 2, after batch 1 is checked.
+run_id: R010_S3_b1
+data_dir: data/processed
+mask_dir: data/masks
+datasets: [d11_pemsbay, d08_ett, d09_weather, d12_skab, d10_finance]
+mechanisms:
+  - {name: M0}
+  - {name: M0b}                # MCAR blocks, geometric durations with M2b's mean (24): the M2b comparator
+  - {name: M2a, direction: up}
+  - {name: M2b}
+rates: [0.3]
+seeds: [0, 1, 2, 3, 4]         # 5 seeds for the primary configs (plan.md §7.3); seeds 0-2 reuse the S2 masks
+split: {default: [0.8, 1.0], d12_skab: [0.0, 1.0]}   # D12 is split by file: valve1 = test (§9.2)
+entity_prefix: {d12_skab: "valve1/"}
+L: {default: 512, d10_finance: 256, d12_skab: 600}
+H: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60}
+stride: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60}
+# D11: 5,000 windows gives MDE80 <= 3% for all six models (S2 sigma_d, entity ICC ~ 0). The single-source sets
+# use every eligible window; their MDE stays 2-6% (time-shared channels, K18), so headline H1 rests on D11 + Tier R.
+n_windows: {default: all, d11_pemsbay: 5000}
+taus: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+shard_size: 100
+tnow_onsets: 1000
+arms:
+  M2a-up: [B0-mnar, B0-m0, B4-full, B0LI-mnar, B0LI-m0, OS-mnar]   # OS-mnar only runs for hook models
+  M2b: [B0-mnar, B0-m0, B0LI-mnar, B0LI-m0]
+  M0b: [B0-mnar, B0-m0, B0LI-mnar, B0LI-m0]                        # B0-m0 here = scattered, so M0b's H1 row is the hole-shape effect
+b4_seeds: [0]
+arms_drop: {sundial: [B0LI-mnar, B0LI-m0]}   # Sundial's own missing path is the same linear interpolation
+models:                        # account -> model family (plan.md §12.6); Sundial is split in two parts
+  A1: chronos2
+  A2: tirex
+  A3: timesfm25
+  A4: moirai2
+  A5: sundial
+  A6: t0

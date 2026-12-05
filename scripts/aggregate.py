@@ -170,6 +170,41 @@ def tfc_pooled(df, taus, rng):
     return pd.DataFrame(rows)
 
 
+CONTRASTS = {"M2b": "M0b"}  # MNAR mechanism -> pattern-matched ignorable comparator (Q12, plan §19 2026-12-05)
+
+
+def _rate(mech: str) -> str:
+    return mech.split("_", 1)[1] if "_" in mech else ""
+
+
+def tfc_contrast(df, taus, rng):
+    """H1 against the pattern-matched control: B0-mnar of the MNAR mask vs B0-mnar of its comparator mask
+    (e.g. M2b vs M0b), on the same windows, seeds pooled per window (both arms have the same seed count).
+    The two masks hide different points, so the pairing is by window, not by point."""
+    cols = [f"pl_{t:.2f}" for t in taus]
+    df = df[df.arm == "B0-mnar"].assign(dataset=df.config_id.str.split("|").str[1], mech=df["mask"].map(_mech))
+    rows = []
+    for (ds, model), sub in df.groupby(["dataset", "model"]):
+        for mech in sub.mech.unique():
+            ctrl = CONTRASTS.get(mech.split("_")[0])
+            if ctrl is None or f"{ctrl}_{_rate(mech)}" not in set(sub.mech):
+                continue
+            a = sub[sub.mech == mech].assign(arm="A")
+            b = sub[sub.mech == f"{ctrl}_{_rate(mech)}"].assign(arm="B")
+            if a["mask"].nunique() != b["mask"].nunique():
+                continue  # unequal seed counts would weight the arms differently
+            agg = pd.concat([a, b]).groupby(["arm", "entity", "origin"])[cols + ["sum_abs_y"]].sum().reset_index()
+            n_ent = agg.entity.nunique()
+            gap, lo, hi, n = _gap_ci(agg, "A", "B", taus, n_ent, rng)
+            mde = (1.96 + 0.84) * (hi - lo) / 3.92
+            rows.append({"dataset": ds, "mechanism": f"{mech}_vs_{ctrl}", "model": model, "n_seeds": a["mask"].nunique(),
+                         "n_windows": n, "n_entities": n_ent, "ci": "entity-cluster" if n_ent >= 20 else "moving-block",
+                         "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi, "H1_excludes_0": bool(lo > 0 or hi < 0),
+                         "H1_mde80": mde, "H1_verdict": "gap>0" if lo > 0 else "gap<0" if hi < 0 else
+                         "powered null" if mde <= 0.03 else "underpowered"})
+    return pd.DataFrame(rows)
+
+
 def _cluster_mean_ci(v, clusters, rng, B=2000):
     """Mean of v with a bootstrap CI that resamples whole clusters."""
     ids, inv = np.unique(clusters, return_inverse=True)
@@ -254,6 +289,12 @@ def tnow_pooled(pts, rng):
         if not mech.startswith("M0") and len(m0):
             d, dlo, dhi, kind = delta_mean_ci(sub, m0, rng)
             row.update(delta_vs_m0=d, d_lo=dlo, d_hi=dhi, d_excludes_0=bool(dlo > 0 or dhi < 0), d_ci=kind)
+        ctrl = CONTRASTS.get(mech.split("_")[0])
+        if ctrl is not None:  # pattern-matched comparator (M2b vs M0b), same rate
+            cb = pts[(pts.dataset == ds) & (pts.model == model) & (pts.mech == f"{ctrl}_{_rate(mech)}")]
+            if len(cb):
+                d, dlo, dhi, kind = delta_mean_ci(sub, cb, rng)
+                row.update(delta_vs_ctrl=d, dc_lo=dlo, dc_hi=dhi, dc_excludes_0=bool(dlo > 0 or dhi < 0), ctrl=ctrl)
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -279,10 +320,11 @@ def main():
         d_fc = d_fc.assign(dataset_path=g.str[0], L=g.str[1], H=g.str[2])
         d_fc = add_os_out(d_fc, taus)
     tfc, tfc_p = tfc_table(d_fc, taus, rng), tfc_pooled(d_fc, taus, rng)
+    tfc_c = tfc_contrast(d_fc, taus, rng)
     tnow, pts = tnow_table(d_now, taus, rng)
     tnow_p = tnow_pooled(pts, rng) if len(pts) else pd.DataFrame()
     pd.set_option("display.width", 250)
-    for name, tab in [("tfc", tfc), ("tfc_pooled", tfc_p), ("tnow", tnow), ("tnow_pooled", tnow_p)]:
+    for name, tab in [("tfc", tfc), ("tfc_pooled", tfc_p), ("tfc_contrast", tfc_c), ("tnow", tnow), ("tnow_pooled", tnow_p)]:
         tab.to_csv(dest / f"{name}.csv", index=False)
         print(f"== {name}")
         print(tab.round(4).to_string(index=False))
