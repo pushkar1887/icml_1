@@ -18,6 +18,9 @@ on:
       parts:
         description: "optional model:N pairs, split that model's units into N files (slow models over several accounts)"
         default: ""
+      flags:
+        description: "extra flags for prepare_data.py, e.g. --no-shadow (R012b: D1's shadow alone exceeds the job limit)"
+        default: ""
 
 permissions:
   contents: write
@@ -37,7 +40,7 @@ jobs:
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
-          for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d"; done
+          for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" ${{ inputs.flags }}; done
       - name: Make masks (L17 check printed per mask)
         if: inputs.config != ''
         run: python scripts/make_masks.py --config "${{ inputs.config }}" | tee masks_log.txt
