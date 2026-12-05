@@ -32,7 +32,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mnarfm import io, metrics, stats  # noqa: E402
-from mnarfm.runner import merge_parts  # noqa: E402
 from mnarfm.models import REGISTRY  # noqa: E402
 from mnarfm.tilt.posterior import tilt_mean  # noqa: E402
 from mnarfm.windows import apply_mask  # noqa: E402
@@ -75,9 +74,22 @@ def _own_stats(model: str):
     return lambda x: klass.own_loc_scale(object.__new__(klass), x)
 
 
+def load_parts(out_dir, run_id, os_mech="M2a"):
+    """All parts of a run. T-fc quantile grids are kept only where they are used (the B0-mnar arm of the H4
+    mechanism, for OS-out); the rest are dropped on read, because S3 grids do not fit in memory (D9: H = 96)."""
+    frames = []
+    for f in sorted((Path(out_dir) / run_id).glob("*/part-*.parquet")):
+        x = pd.read_parquet(f)
+        if len(x) and str(x.config_id.iloc[0]).startswith("tfc") and "q" in x:
+            keep = (x.arm == "B0-mnar") & x["mask"].str.contains(f"/{os_mech}")
+            x["q"] = x["q"].where(keep, None)
+        frames.append(x)
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
 def add_os_out(df, taus):
     """Append the analytic OS-out arm, computed from the saved B0-mnar quantiles (L7, other ordering)."""
-    b0 = df[df.arm == "B0-mnar"]
+    b0 = df[(df.arm == "B0-mnar") & df["q"].notna()]
     if b0.empty:
         return df
     out = []
@@ -308,7 +320,7 @@ def main():
     ap.add_argument("--taus", default="0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9")
     a = ap.parse_args()
     taus = [float(t) for t in a.taus.split(",")]
-    df = merge_parts(a.out_dir, a.run_id)
+    df = load_parts(a.out_dir, a.run_id)
     rng = np.random.default_rng(0)
     dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
