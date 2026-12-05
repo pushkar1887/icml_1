@@ -19,6 +19,7 @@ resamples whole gaps, or entities when there are >= 20.
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -313,21 +314,37 @@ def tnow_pooled(pts, rng):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--out-dir", default=".", help="runner output folder (holds <run-id>/<config>/part-*.parquet)")
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--dest", required=True)
     ap.add_argument("--units", default=None, help="units file(s), comma-separated; enables the OS-out arm")
     ap.add_argument("--taus", default="0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9")
+    ap.add_argument("--save-slim", default=None, help="also write the loaded rows (grids dropped as in load_parts) here")
+    ap.add_argument("--from-slim", default=None, help="comma-separated slim files to read instead of --out-dir parts "
+                    "(one model run as several kernels, e.g. Sundial's two parts, aggregated together)")
     a = ap.parse_args()
     taus = [float(t) for t in a.taus.split(",")]
-    df = load_parts(a.out_dir, a.run_id)
+    absolute = lambda s: [str(Path(f).resolve()) for f in s.split(",")] if s else []  # noqa: E731
+    units, slims, dest = absolute(a.units), absolute(a.from_slim), Path(a.dest).resolve()
+    out_dir, save_slim = Path(a.out_dir).resolve(), a.save_slim and Path(a.save_slim).resolve()
+    os.chdir(ROOT)  # dataset and mask paths in the parts and units are relative to the repo root
+    if slims:
+        df = pd.concat([pd.read_parquet(f) for f in slims], ignore_index=True)
+    else:
+        df = load_parts(out_dir, a.run_id)
+    if save_slim:  # written before any statistics, so a later failure still leaves the rows
+        df.to_parquet(save_slim, index=False, compression="zstd")
+        print(f"slim rows: {len(df)} -> {save_slim}", flush=True)
     rng = np.random.default_rng(0)
-    dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
     d_fc, d_now = df[df.config_id.str.startswith("tfc")], df[df.config_id.str.startswith("tnow")]
-    if len(d_fc) and a.units:  # window geometry (dataset path, L, H) comes from the units file
+    if len(d_fc) and units:  # window geometry (dataset path, L, H) comes from the units file
         geo = {u["config_id"]: (u["payload"]["dataset"], u["payload"]["L"], u["payload"]["H"])
-               for f in a.units.split(",") for u in json.loads(Path(f).read_text())}
+               for f in units for u in json.loads(Path(f).read_text())}
+        from mnarfm.data import ensure
+
+        for ds in sorted({geo[c][0] for c in d_fc.config_id.unique() if c in geo}):
+            ensure(ds)  # licence-restricted sets (D8, D10) are not in git: rebuilt here, hash-checked
         g = d_fc.config_id.map(geo)
         d_fc = d_fc.assign(dataset_path=g.str[0], L=g.str[1], H=g.str[2])
         d_fc = add_os_out(d_fc, taus)

@@ -4,6 +4,8 @@
     python scripts/kaggle_ops.py status --account A1 --units units/R001_S2_probe_chronos2.json
     python scripts/kaggle_ops.py pull   --account A1 --units units/R001_S2_probe_chronos2.json --dest <dir>
     python scripts/kaggle_ops.py quota  --account A1
+    python scripts/kaggle_ops.py aggregate --account A1 --units units/R010_S3_b1_chronos2.json   (CPU, no GPU quota)
+    python scripts/kaggle_ops.py pull   --account A1 --units units/R010_S3_b1_chronos2.json --agg --dest <dir>
 
 One path for every account: ``kagglesdk >= 0.1.28`` (``KaggleClient``), whose ``ApiSaveKernelRequest``
 has ``machine_shape``. "NvidiaTeslaT4" is Kaggle's "GPU T4 x2" (two GPUs; the runner starts one worker
@@ -24,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -66,14 +69,16 @@ def client(account: str, cred_file: str | None = None):
     return KaggleClient(api_token=token)
 
 
-def slug_for(units: str, smoke_only: bool = False) -> str:
+def slug_for(units: str, smoke_only: bool = False, agg: bool = False) -> str:
     stem = Path(units).stem.lower().replace("_", "-")
-    return (f"mnarfm-{'smoke-' if smoke_only else ''}{stem}")[:50]
+    return (f"mnarfm-{'smoke-' if smoke_only else ''}{'agg-' if agg else ''}{stem}")[:50]
 
 
-def render(units: str, extra: str, commit: str, smoke: str) -> str:
-    tpl = (ROOT / "notebooks" / "kaggle" / "launcher_template.py").read_text()
-    fill = {"{repo}": REPO, "{commit}": commit, "{units}": units, "{extra}": extra, "{smoke}": smoke}
+def render(units: str, extra: str, commit: str, smoke: str, template: str = "launcher_template.py",
+           run_id: str = "") -> str:
+    tpl = (ROOT / "notebooks" / "kaggle" / template).read_text(encoding="utf-8")
+    fill = {"{repo}": REPO, "{commit}": commit, "{units}": units, "{extra}": extra, "{smoke}": smoke,
+            "{run_id}": run_id}
     for k, v in fill.items():
         tpl = tpl.replace(k, v)
     if any(k in tpl for k in fill):
@@ -81,10 +86,13 @@ def render(units: str, extra: str, commit: str, smoke: str) -> str:
     return tpl
 
 
+def _head(commit: str | None) -> str:
+    return commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
+                                    text=True, check=True).stdout.strip()
+
+
 def cmd_push(a) -> None:
-    commit = a.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
-                                        text=True, check=True).stdout.strip()
-    user = username(a.account)
+    commit, user = _head(a.commit), username(a.account)
     slug = slug_for(a.units, a.smoke == "only")
     text = render(a.units, a.extra, commit, a.smoke)
     meta = {"slug": f"{user}/{slug}", "machine_shape": a.machine, "commit": commit, "smoke": a.smoke}
@@ -110,12 +118,42 @@ def cmd_push(a) -> None:
     print(json.dumps({**meta, "url": resp.url, "version": resp.version_number}, indent=1))
 
 
+def cmd_aggregate(a) -> None:
+    """CPU kernel on the same account that attaches the finished run kernel of ``--units`` and aggregates it in
+    place (notebooks/kaggle/aggregate_template.py); its output is tables + slim.parquet only."""
+    commit, user = _head(a.commit), username(a.account)
+    run_id = json.loads((ROOT / a.units).read_text(encoding="utf-8"))[0]["run_id"]
+    slug, source = slug_for(a.units, agg=True), f"{user}/{slug_for(a.units)}"
+    text = render(a.units, "", commit, "", template="aggregate_template.py", run_id=run_id)
+    meta = {"slug": f"{user}/{slug}", "source": source, "commit": commit, "run_id": run_id}
+    if a.dry_run:
+        print(json.dumps(meta, indent=1))
+        print(text)
+        return
+    from kagglesdk.kernels.types.kernels_api_service import ApiSaveKernelRequest
+
+    req = ApiSaveKernelRequest()
+    req.slug = f"{user}/{slug}"
+    req.new_title = slug
+    req.text = text
+    req.language = "python"
+    req.kernel_type = "script"
+    req.is_private = True
+    req.enable_gpu = False
+    req.enable_internet = True  # clone the repo; rebuild D8/D10 (not in git) for the OS-out arm
+    req.kernel_data_sources = [source]
+    resp = client(a.account, a.cred_file).kernels.kernels_api_client.save_kernel(req)
+    if getattr(resp, "error", None):
+        sys.exit(f"push failed: {resp.error}")
+    print(json.dumps({**meta, "url": resp.url, "version": resp.version_number}, indent=1))
+
+
 def cmd_status(a) -> None:
     from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelSessionStatusRequest
 
     req = ApiGetKernelSessionStatusRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only)
+    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg)
     r = client(a.account, a.cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
     print(json.dumps({"kernel": f"{req.user_name}/{req.kernel_slug}", "status": r.status.name,
                       "failure": r.failure_message or ""}))
@@ -130,7 +168,7 @@ def cmd_pull(a) -> None:
     api = client(a.account, a.cred_file).kernels.kernels_api_client
     req = ApiListKernelSessionOutputRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only)
+    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg)
     req.page_size = 200
     files, log = [], None
     while True:
@@ -145,10 +183,18 @@ def cmd_pull(a) -> None:
     def fetch(item):
         name, url = item
         out = dest / name
+        if out.exists() and out.stat().st_size > 0:  # a re-pull resumes (R010: one 502 stopped a 1,000-file pull)
+            return
         out.parent.mkdir(parents=True, exist_ok=True)
-        resp = requests.get(url, timeout=120)
+        for k in range(5):
+            resp = requests.get(url, timeout=120)
+            if resp.status_code < 500 or k == 4:
+                break
+            time.sleep(5 * 2 ** k)
         resp.raise_for_status()
-        out.write_bytes(resp.content)
+        tmp = out.with_name(out.name + ".part")
+        tmp.write_bytes(resp.content)
+        tmp.replace(out)
 
     from concurrent.futures import ThreadPoolExecutor
 
@@ -179,7 +225,7 @@ def cmd_quota(a) -> None:
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("push", "status", "pull", "quota"):
+    for name in ("push", "status", "pull", "quota", "aggregate"):
         p = sub.add_parser(name)
         p.add_argument("--account", required=True, choices=[f"A{i}" for i in range(1, 7)])
         p.add_argument("--cred-file", default=None, help="kaggle.json (A1–A3) or KGAT token file (A4–A6)")
@@ -187,16 +233,19 @@ def main():
             p.add_argument("--units", required=True, help="units file relative to the repo root (committed, pushed)")
         if name in ("status", "pull"):
             p.add_argument("--smoke-only", action="store_true", help="the smoke-only kernel of these units")
+            p.add_argument("--agg", action="store_true", help="the aggregation kernel of these units")
     sub.choices["push"].add_argument("--extra", required=True, help="pip extra of the model family (chronos, tirex)")
     sub.choices["push"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["push"].add_argument("--machine", default="NvidiaTeslaT4", choices=MACHINES)
     sub.choices["push"].add_argument("--smoke", default="first", choices=["first", "only", "skip"],
                                      help="run scripts/smoke_model.py before the units, instead of them, or not")
     sub.choices["push"].add_argument("--dry-run", action="store_true")
+    sub.choices["aggregate"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
+    sub.choices["aggregate"].add_argument("--dry-run", action="store_true")
     sub.choices["pull"].add_argument("--dest", required=True)
     sub.choices["pull"].add_argument("--only", default=None, help="comma-separated substrings of files to keep")
     a = ap.parse_args()
-    {"push": cmd_push, "status": cmd_status, "pull": cmd_pull, "quota": cmd_quota}[a.cmd](a)
+    {"push": cmd_push, "status": cmd_status, "pull": cmd_pull, "quota": cmd_quota, "aggregate": cmd_aggregate}[a.cmd](a)
 
 
 if __name__ == "__main__":
