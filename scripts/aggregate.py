@@ -102,7 +102,11 @@ def add_os_out(df, taus):
         eo = list(zip(sub.entity.astype(int), sub.origin.astype(int)))
         c = np.stack([ys[e][o - L : o] for e, o in eo])
         r = np.stack([rec[e][o - L : o] for e, o in eo]) & np.isfinite(c)
-        s_rec = stats(np.where(r, c, np.nan))
+        try:
+            s_rec = stats(np.where(r, c, np.nan))
+        except AttributeError:  # t0: the statistics need the checkpoint's scaler (no OS-out arm, plan.md R005)
+            print(f"OS-out skipped for {model}: its own (loc, scale) needs the loaded checkpoint", flush=True)
+            continue
         s_full = stats(np.where(np.isfinite(c), c, np.nan))
         ratio = s_full[:, 1] / s_rec[:, 1]
         degenerate = s_rec[:, 1] < 1e-3 * s_full[:, 1]  # recorded context ~constant: shift only
