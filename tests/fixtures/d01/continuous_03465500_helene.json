@@ -1,0 +1,344 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "fixture-0022",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T14:00:00+00:00",
+    "value": "65300",
+    "qualifier": null,
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0023",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T15:00:00+00:00",
+    "value": "84000",
+    "qualifier": null,
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0024",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T15:15:00+00:00",
+    "value": "88200",
+    "qualifier": null,
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0025",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T15:30:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0026",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T15:45:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0027",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T16:00:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0028",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T16:15:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0029",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T16:30:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0030",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T16:45:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0031",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T17:00:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0032",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T17:15:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0033",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T17:30:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0034",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T17:45:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0035",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T18:00:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0036",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T18:15:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0037",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T18:30:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0038",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T18:45:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0039",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T19:00:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0040",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T19:15:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0041",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T19:30:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fixture-0042",
+   "geometry": null,
+   "properties": {
+    "time": "2024-09-27T19:45:00+00:00",
+    "value": null,
+    "qualifier": [
+     "RATINGDEV"
+    ],
+    "approval_status": "Provisional",
+    "time_series_id": "nnnn",
+    "statistic_id": "00011",
+    "monitoring_location_id": "USGS-03465500"
+   }
+  }
+ ],
+ "numberReturned": 21,
+ "links": [
+  {
+   "rel": "self",
+   "type": "application/geo+json",
+   "href": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?f=json"
+  }
+ ],
+ "timeStamp": "2026-12-05T09:34:47.886509Z"
+}

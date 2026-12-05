@@ -1,6 +1,8 @@
 name: prepare
 # Build processed data, masks (generated ONCE) and work units for a stage config, on the runner, then
 # commit the small outputs back (plan.md §0 rule 9: files < 50 MB; raw downloads never leave the runner).
+# Processed files >= 50 MB (D1) become assets of the public release data-v1; their .json (with the values hash)
+# is committed. Leave config empty to build data only.
 on:
   workflow_dispatch:
     inputs:
@@ -8,7 +10,7 @@ on:
         description: "space-separated dataset builders"
         default: "d00_synthetic d08_ett"
       config:
-        description: "stage config"
+        description: "stage config (empty: build data only, no masks or units)"
         default: "configs/S2_probe.yaml"
       models:
         description: "space-separated model names for unit files"
@@ -23,7 +25,7 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 330  # D1: 4.2 GB Hourly2 + ~57 GB of forcing archives streamed (estimate 1.5-3 h)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,19 +34,33 @@ jobs:
           cache: pip
       - run: pip install -e .[data]
       - name: Build datasets
+        env:
+          USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d"; done
       - name: Make masks (L17 check printed per mask)
+        if: inputs.config != ''
         run: python scripts/make_masks.py --config "${{ inputs.config }}" | tee masks_log.txt
       - name: Fail on a rate-calibration violation
+        if: inputs.config != ''
         run: "! grep -q 'L17 FAIL' masks_log.txt"
       - name: Build units
+        if: inputs.config != ''
         run: |
           RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
           for m in ${{ inputs.models }}; do
             P=1; for kv in ${{ inputs.parts }}; do [ "${kv%%:*}" = "$m" ] && P="${kv##*:}"; done
             # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
             python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
+          done
+      - name: Publish large processed files as release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in $(find data/processed -name '*.parquet' -size +50M); do
+            gh release view data-v1 >/dev/null 2>&1 || gh release create data-v1 --title "Processed data (large sets)"               --notes "Processed series too large for git (plan.md rule 9). Check each against values_sha256 in data/processed/<name>.json."
+            gh release upload data-v1 "$f" --clobber
+            echo "published $f ($(du -h "$f" | cut -f1)) as a release asset"; rm "$f"
           done
       - name: Commit small outputs
         run: |
@@ -53,4 +69,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/processed data/masks units
           git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} via ${{ inputs.config }} (run ${{ github.run_id }})"
+          git pull --rebase origin main
           git push

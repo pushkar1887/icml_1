@@ -8,6 +8,7 @@ from .base import Forecaster
 REGISTRY = {
     "chronos2": ("mnarfm.models.chronos2", "Chronos2"),
     "chronos-bolt": ("mnarfm.models.chronos2", "ChronosBolt"),
+    "chronos3": ("mnarfm.models.chronos3", "Chronos3"),
     "tirex": ("mnarfm.models.tirex", "TiRex"),
     "timesfm2.5": ("mnarfm.models.timesfm", "TimesFM25"),
     "t0": ("mnarfm.models.t0", "T0"),

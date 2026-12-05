@@ -117,6 +117,19 @@ def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, see
             "pass": dev < 1e-3}
 
 
+def chronos3_parity(m, x: np.ndarray, H: int, taus, q: np.ndarray, s: np.ndarray) -> dict:
+    """The wrapper does Chronos-3's symmetric averaging itself (so the oracle hook sees (-loc, s) on the negated
+    pass). Against the pipeline's own averaging, same options: predicted max |dev| / s < 1e-5 (fp32 order)."""
+    from mnarfm.models.base import select_levels
+    from mnarfm.models.chronos3 import OPTIONS
+
+    preds = m.pipe.predict(x.astype(np.float32)[:, None, :], prediction_length=H, batch_size=len(x),
+                           symmetric_averaging=True, **OPTIONS)
+    up = select_levels(np.stack([p[0].float().cpu().numpy().T for p in preds]), m.native_levels, taus)
+    dev = scaled_dev(q, up, s)
+    return {"dev": dev, "threshold": 1e-5, "pass": dev < 1e-5}
+
+
 def gpu_names() -> list[str]:
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
@@ -239,6 +252,8 @@ def main():
     check("speed", speed)
     if name == "sundial":
         check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus))
+    if name == "chronos3":
+        check("pipeline_parity", lambda: chronos3_parity(m, x, H, taus, q, s))
     rep["all_pass"] = all(v.get("pass") is not False for v in c.values())
     save()
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "error"} for k, v in c.items()}, indent=1), flush=True)

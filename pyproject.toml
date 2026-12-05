@@ -18,10 +18,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-data = ["h5py>=3.8"]  # D11's HDF5 file (prepare.yml only)
+data = ["h5py>=3.8", "py7zr>=1.1"]  # D11's HDF5 file; D1's NetCDF4 (HDF5) members and 7z forcing (prepare.yml only)
 dev = ["pytest>=8"]
 # One Kaggle environment per model family (plan.md §8 environment rule); install only the one you run.
 chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0"]
+# Chronos-3 needs transformers 5 (chronos-forecasting 3.0.0 pyproject); its own Kaggle environment
+chronos3 = ["torch>=2.7", "chronos-forecasting>=3.0.0,<4", "transformers>=5.0,<6"]
 tirex = ["torch>=2.2", "tirex-ts"]
 # moirai: uni2ts itself is installed with --no-deps by the launcher (its torch<2.5 / numpy~=1.26 pins would
 # replace Kaggle's stack); these are the imports of uni2ts.model.moirai2 (gluonts needs pandas < 3)

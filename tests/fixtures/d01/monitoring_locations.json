@@ -1,0 +1,192 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "USGS-03465500",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -82.45516574430957,
+     36.17824965445569
+    ]
+   },
+   "properties": {
+    "id": "USGS-03465500",
+    "hydrologic_unit_code": "060101080605",
+    "drainage_area": 805.0,
+    "monitoring_location_name": "NOLICHUCKY RIVER AT EMBREEVILLE, TN"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-01011000",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -69.07944444444443,
+     47.069722222222225
+    ]
+   },
+   "properties": {
+    "id": "USGS-01011000",
+    "hydrologic_unit_code": "010100020711",
+    "drainage_area": 1478.0,
+    "monitoring_location_name": "Allagash River near Allagash, Maine"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-01013500",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -68.58,
+     47.23
+    ]
+   },
+   "properties": {
+    "id": "USGS-01013500",
+    "hydrologic_unit_code": "01010002",
+    "drainage_area": 100.0,
+    "monitoring_location_name": "Fish River near Fort Kent, Maine"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-02000001",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -78.0,
+     35.0
+    ]
+   },
+   "properties": {
+    "id": "USGS-02000001",
+    "hydrologic_unit_code": "03020101",
+    "drainage_area": 50.0,
+    "monitoring_location_name": "Fake A"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-02000002",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -78.1,
+     35.1
+    ]
+   },
+   "properties": {
+    "id": "USGS-02000002",
+    "hydrologic_unit_code": "03020101",
+    "drainage_area": 60.0,
+    "monitoring_location_name": "Fake B"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-03000001",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.0,
+     40.0
+    ]
+   },
+   "properties": {
+    "id": "USGS-03000001",
+    "hydrologic_unit_code": "05010001",
+    "drainage_area": 70.0,
+    "monitoring_location_name": "Fake C"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-04000001",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -93.0,
+     45.0
+    ]
+   },
+   "properties": {
+    "id": "USGS-04000001",
+    "hydrologic_unit_code": "07010101",
+    "drainage_area": 80.0,
+    "monitoring_location_name": "Fake D"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-04000002",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -94.0,
+     45.5
+    ]
+   },
+   "properties": {
+    "id": "USGS-04000002",
+    "hydrologic_unit_code": "07020101",
+    "drainage_area": 90.0,
+    "monitoring_location_name": "Fake E"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-05000001",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -100.0,
+     41.0
+    ]
+   },
+   "properties": {
+    "id": "USGS-05000001",
+    "hydrologic_unit_code": "10290101",
+    "drainage_area": 110.0,
+    "monitoring_location_name": "Fake F"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-05000002",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -101.0,
+     41.5
+    ]
+   },
+   "properties": {
+    "id": "USGS-05000002",
+    "hydrologic_unit_code": null,
+    "drainage_area": 120.0,
+    "monitoring_location_name": "Fake no HUC"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "USGS-08171000",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -98.08892505100533,
+     29.994383430987018
+    ]
+   },
+   "properties": {
+    "id": "USGS-08171000",
+    "hydrologic_unit_code": "121002030204",
+    "drainage_area": 355.0,
+    "monitoring_location_name": "Blanco Rv at Wimberley, TX"
+   }
+  }
+ ]
+}
