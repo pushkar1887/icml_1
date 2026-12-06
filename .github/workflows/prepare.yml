@@ -2,7 +2,8 @@ name: prepare
 # Build processed data, masks (generated ONCE) and work units for a stage config, on the runner, then
 # commit the small outputs back (plan.md §0 rule 9: files < 50 MB; raw downloads never leave the runner).
 # Processed files >= 50 MB (D1) become assets of the public release data-v1; their .json (with the values hash)
-# is committed. Leave config empty to build data only.
+# is committed. config "none" (the default) builds data only. Data are published and committed right after the build,
+# so a later failure (masks, units) cannot lose an expensive build (R012c lost a 1 h 20 min D1 build that way).
 on:
   workflow_dispatch:
     inputs:
@@ -10,8 +11,8 @@ on:
         description: "space-separated dataset builders"
         default: "d00_synthetic d08_ett"
       config:
-        description: "stage config (empty: build data only, no masks or units)"
-        default: "configs/S2_probe.yaml"
+        description: "stage config, or none: build data only (gh sends -f config= as the default, so name it)"
+        default: "none"
       models:
         description: "space-separated model names for unit files"
         default: "chronos2 tirex"
@@ -41,21 +42,6 @@ jobs:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" ${{ inputs.flags }}; done
-      - name: Make masks (L17 check printed per mask)
-        if: inputs.config != ''
-        run: python scripts/make_masks.py --config "${{ inputs.config }}" | tee masks_log.txt
-      - name: Fail on a rate-calibration violation
-        if: inputs.config != ''
-        run: "! grep -q 'L17 FAIL' masks_log.txt"
-      - name: Build units
-        if: inputs.config != ''
-        run: |
-          RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
-          for m in ${{ inputs.models }}; do
-            P=1; for kv in ${{ inputs.parts }}; do [ "${kv%%:*}" = "$m" ] && P="${kv##*:}"; done
-            # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
-            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
-          done
       - name: Publish large processed files as release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,12 +51,38 @@ jobs:
             gh release upload data-v1 "$f" --clobber
             echo "published $f ($(du -h "$f" | cut -f1)) as a release asset"; rm "$f"
           done
-      - name: Commit small outputs
+      - name: Commit processed data
         run: |
-          find data/processed data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
+          find data/processed -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/processed data/masks units
-          git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} via ${{ inputs.config }} (run ${{ github.run_id }})"
+          git add data/processed
+          git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} data (run ${{ github.run_id }})"
+          git pull --rebase origin main
+          git push
+      - name: Make masks (L17 check printed per mask)
+        if: inputs.config != 'none' && inputs.config != ''
+        shell: bash  # -eo pipefail: tee must not hide a make_masks crash (R012c)
+        run: python scripts/make_masks.py --config "${{ inputs.config }}" | tee masks_log.txt
+      - name: Fail on a rate-calibration violation
+        if: inputs.config != 'none' && inputs.config != ''
+        run: "! grep -q 'L17 FAIL' masks_log.txt"
+      - name: Build units
+        if: inputs.config != 'none' && inputs.config != ''
+        run: |
+          RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
+          for m in ${{ inputs.models }}; do
+            P=1; for kv in ${{ inputs.parts }}; do [ "${kv%%:*}" = "$m" ] && P="${kv##*:}"; done
+            # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
+            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
+          done
+      - name: Commit masks and units
+        if: inputs.config != 'none' && inputs.config != ''
+        run: |
+          find data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/masks units
+          git diff --cached --quiet || git commit -m "prepare: masks and units via ${{ inputs.config }} (run ${{ github.run_id }})"
           git pull --rebase origin main
           git push
