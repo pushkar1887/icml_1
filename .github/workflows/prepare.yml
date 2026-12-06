@@ -82,18 +82,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          DS=$(python -c "import yaml; print(' '.join(yaml.safe_load(open('${{ inputs.config }}')).get('mask_release') or []))")
+          CFG="${{ inputs.config }}"
+          DS=$(python -c "import yaml; print(' '.join(yaml.safe_load(open('$CFG')).get('mask_release') or []))")
+          RUN=$(python -c "import yaml; print(yaml.safe_load(open('$CFG'))['run_id'])")
+          gh release view masks-v1 >/dev/null 2>&1 || gh release create masks-v1 --title "Masks (S3 batch 2 on)" \
+            --notes "One tar per run and dataset (<run_id>--<dataset>.tar), named in each mask json's release_asset; check each member against file_sha256 in data/masks/<dataset>/<mask_id>.json (plan.md rule 9, §19 2026-12-06)."
           for d in $DS; do
             # only masks made in this job (untracked); masks already in git stay there
             NEW=$(git ls-files --others --exclude-standard -- "data/masks/$d/*.parquet")
             [ -n "$NEW" ] || continue
-            gh release view masks-v1 >/dev/null 2>&1 || gh release create masks-v1 --title "Masks (S3 batch 2 on)" \
-              --notes "Masks named <dataset>--<mask_id>.parquet (plan.md rule 9 and §19 2026-12-06). Check each against file_sha256 in data/masks/<dataset>/<mask_id>.json."
-            stage=$(mktemp -d)
-            for f in $NEW; do cp "$f" "$stage/${d}--$(basename "$f")"; done
-            gh release upload masks-v1 "$stage"/*.parquet --clobber
-            echo "published $(ls "$stage" | wc -l) masks of $d ($(du -sh "$stage" | cut -f1)) to masks-v1"
-            rm -r "$stage"; rm $NEW
+            tarball="$RUNNER_TEMP/${RUN}--${d}.tar"
+            tar -cf "$tarball" -C "data/masks/$d" $(for f in $NEW; do basename "$f"; done)
+            python -c "import json,sys,pathlib
+          for f in sys.argv[2:]:
+              j = pathlib.Path(f).with_suffix('.json'); m = json.loads(j.read_text()); m['release_asset'] = sys.argv[1]
+              j.write_text(json.dumps(m, indent=1))" "$(basename "$tarball")" $NEW
+            for i in 1 2 3 4 5 6; do  # one upload per dataset; retry through GitHub's secondary rate limit
+              gh release upload masks-v1 "$tarball" --clobber && break
+              [ $i = 6 ] && exit 1; echo "upload failed, retry in 90 s"; sleep 90
+            done
+            echo "published $(echo $NEW | wc -w) masks of $d ($(du -h "$tarball" | cut -f1)) as $(basename "$tarball")"
+            rm "$tarball" $NEW
           done
       - name: Commit masks and units
         if: inputs.config != 'none' && inputs.config != ''

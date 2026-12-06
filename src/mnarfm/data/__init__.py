@@ -21,9 +21,9 @@ BUILD_IN_SESSION = {"d08_ett", "d10_finance"}
 # public release; the hash in the committed <name>.json still decides whether a copy is the right one.
 RELEASE = "https://github.com/pushkar1887/icml_1/releases/download/data-v1/{file}"
 
-# Masks of the sets a config lists under ``mask_release`` (Tier R: D1 has 8.8M points in its scored span, so one
-# scattered mask is ~10 MB and a batch is ~1 GB) are assets of this release, named <dataset>--<mask_id>.parquet;
-# the committed <mask_id>.json carries the file's sha256 (plan.md §19 2026-12-06).
+# Masks of the sets a config lists under ``mask_release`` (from S3 batch 2: D1's span masks ~140 MB, Tier B ~75 MB)
+# are in this release, one tar per run and dataset (<run_id>--<dataset>.tar, the json's ``release_asset``); the
+# committed <mask_id>.json carries the mask file's sha256 (plan.md §19 2026-12-06).
 RELEASE_MASKS = "https://github.com/pushkar1887/icml_1/releases/download/masks-v1/{file}"
 
 
@@ -35,8 +35,14 @@ def mask_asset_name(path) -> str:
 
 
 def ensure_mask(path) -> None:
-    """A mask file: the local copy (git, or just made), else the masks release, checked against the json."""
+    """A mask file: the local copy (git, or just made), else the masks release, checked against the json.
+
+    Release masks travel in one tar per (run, dataset), named in the json's ``release_asset``: GitHub's secondary
+    rate limit stopped per-file uploads after 180 of ~490 (R014 prep attempt 4). The archive is fetched once per
+    machine (``_archives/``, git-ignored) and each member is checked against its own ``file_sha256``."""
     import json
+    import os
+    import tarfile
     import urllib.request
     from pathlib import Path
 
@@ -48,15 +54,25 @@ def ensure_mask(path) -> None:
     meta_path = path.with_suffix(".json")
     if not meta_path.exists():
         raise FileNotFoundError(f"{path}: no mask file and no committed json")
-    expected = json.loads(meta_path.read_text()).get("file_sha256")
+    meta = json.loads(meta_path.read_text())
+    expected = meta.get("file_sha256")
     if not expected:
         raise FileNotFoundError(f"{path}: not in git and its json has no file_sha256 (not a release mask)")
-    import os
-
     # one temp file per process: the two GPU workers of a kernel reach a new mask at the same time; each
     # fetches and checks its own copy and the atomic replace leaves one identical file
     tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
-    urllib.request.urlretrieve(RELEASE_MASKS.format(file=mask_asset_name(path)), tmp)
+    archive = meta.get("release_asset")
+    if archive:
+        local = path.parent / "_archives" / archive
+        if not local.exists():
+            local.parent.mkdir(parents=True, exist_ok=True)
+            part = local.with_name(f"{local.name}.{os.getpid()}.part")
+            urllib.request.urlretrieve(RELEASE_MASKS.format(file=archive), part)
+            os.replace(part, local)
+        with tarfile.open(local) as tf:
+            tmp.write_bytes(tf.extractfile(path.name).read())
+    else:
+        urllib.request.urlretrieve(RELEASE_MASKS.format(file=mask_asset_name(path)), tmp)
     if io.file_sha256(tmp) != expected:
         tmp.unlink()
         raise RuntimeError(f"{path.name}: the release copy differs from the committed hash")

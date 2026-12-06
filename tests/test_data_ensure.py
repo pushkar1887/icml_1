@@ -119,3 +119,39 @@ def test_values_hash_ignores_nan_bit_patterns(tmp_path):
     assert json.loads(p.with_suffix(".json").read_text())["values_sha256"] == io.values_sha256(io.load_series(p))
     assert io.values_sha256([np.array([np.nan])]) == io.values_sha256([np.array([neg])])
     assert io.values_sha256([np.array([1.0, np.nan])]) != io.values_sha256([np.array([np.nan, 1.0])])
+
+
+def test_release_masks_from_one_archive(tmp_path, monkeypatch):
+    """Masks travel in one tar per (run, dataset): fetched once, each member checked against its own hash."""
+    import tarfile
+
+    from mnarfm import masks
+
+    ys = [np.sin(np.arange(400.0)), np.cos(np.arange(400.0))]
+    d = tmp_path / "masks" / "d01_camelsh"
+    paths = []
+    for seed in (0, 1):
+        p = d / f"M0_m30_s{seed}.parquet"
+        io.save_mask(masks.make_masks(ys, "M0", 0.3, seed=seed), ys, p, {})
+        paths.append(p)
+    tar = tmp_path / "R0--d01_camelsh.tar"
+    with tarfile.open(tar, "w") as tf:
+        for p in paths:
+            tf.add(p, arcname=p.name)
+    blobs = {p: p.read_bytes() for p in paths}
+    for p in paths:
+        meta = json.loads(p.with_suffix(".json").read_text())
+        p.with_suffix(".json").write_text(json.dumps({**meta, "release_asset": tar.name}))
+        p.unlink()
+    calls = []
+
+    def fetch(url, dest):
+        calls.append(url)
+        assert url.endswith("/masks-v1/R0--d01_camelsh.tar")
+        dest.write_bytes(tar.read_bytes())
+
+    monkeypatch.setattr("urllib.request.urlretrieve", fetch)
+    for p in paths:
+        data.ensure_mask(p)
+        assert p.read_bytes() == blobs[p]
+    assert len(calls) == 1  # one download for the whole dataset
