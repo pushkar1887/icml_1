@@ -12,10 +12,10 @@
 | Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
-| Current stage | **S3 batch 1 done (R010, all six models).** S0 **passed** (R004). S1 **passed** for T1–T5 and the history checks (R007). S2 **done** (R006, R005). G2a **done** (R009). R010: T-now bias in 30/30 cells; H1 resolved > 0 on D12 only (6/6), < 0 on D11 (6/6); Q14 closed; Q15 opened. Extra rows: Chronos-3 (small) and TS-ICL pass S0 (R011c, R013). Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
+| Current stage | **S3 batch 1 done (R010, all six models).** S0 **passed** (R004). S1 **passed** for T1–T5 and the history checks (R007). S2 **done** (R006, R005). G2a **done** (R009). R010: T-now bias in 30/30 cells; H1 resolved > 0 on D12 only (6/6), < 0 on D11 (6/6); Q14 closed; Q15 opened. Extra rows: Chronos-3 (small) and TS-ICL pass S0 (R011c, R013). Tier R: D1 built and published (R012d). Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
 | Execution horizon | **S0 → S1 → S2 → G2a → S3 (Tier B now; Tier R as each builder lands, D1 first) → G2b → S4.** H1–H7 pass marks are frozen; G2b chooses the framing and the fix before any S4 data are seen |
-| Last updated | 2026-12-06 (ninth revision: R010 closed, Sundial pooled across A5 and A4 by `kaggle_ops pool`; D1 R012b/R012c failures logged, R012d running) |
-| Next action | (1) D1 main build R012d on Actions (`--no-shadow`, `config=none`; R012b timed out in the shadow, R012c lost its build to a workflow fault); D1 shadow redesign before S4. (2) S3 batch 2: other mechanisms, m = 10%, sweeps; add Chronos-3 small (base on D11) and TS-ICL; fix the window-level m match for M0b (R010 D9 caveat). (3) Tier R, then G2b with Q11 (H1 framing, now with R010's evidence), Q13 and Q15 |
+| Last updated | 2026-12-06 (tenth revision: D1 main built and published, R012d) |
+| Next action | (1) D1 into S3: decide mask storage at 64.6M points (scored splits only, or release assets), then a D1 config; D1 shadow redesign before S4. (2) S3 batch 2: other mechanisms, m = 10%, sweeps; add Chronos-3 small (base on D11) and TS-ICL; fix the window-level m match for M0b (R010 D9 caveat). (3) Tier R, then G2b with Q11 (H1 framing, now with R010's evidence), Q13 and Q15 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -937,7 +937,8 @@ rule); 200 basins drawn round-robin over HUC-4 from ~944 gauges with ≥ 80% cov
 03465500 forced; 2025-01..2025-10 is an excluded interim (all NaN by construction, not missingness); the
 post-release period has no shadow (CAMELSH forcing ends 2024) and Nolichucky has no post-release truth
 (RATINGDEV since the flood). Processed ~0.28 GB + shadow ~0.1 GB → release `data-v1`, not git. The build
-runs on Actions (prepare.yml, data only). **Open for the Tier R config:** mask files at D1's scale (64.6M
+runs on Actions (prepare.yml, data only). **D1 main built and published 2026-12-06 (R012d):** 262 MB in
+`data-v1`, json in git; shadow not built (redesign before S4). **Open for the Tier R config:** mask files at D1's scale (64.6M
 points) would exceed 50 MB for scattered mechanisms, so D1's masks must be limited to the scored splits or
 stored as release assets too. The others follow. D7's dataset is still open (Q7).
 
@@ -1695,7 +1696,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R011 | 2026-12-05 | S0 (extra model) | Chronos-3 base: S0 smoke on D11 (L 512, H 12) | Kaggle A1, T4×2 | identity, parity, repeat, cross-GPU pass; **L6 fails (0.21)**; 17 windows/s → ablation R011b |
 | R012b | 2026-12-05 | data (Tier R) | D1 build relaunched after the timestamp fix | Actions `prepare.yml` run 47510946271 | **timed out** at 330 min: D1 main built in 1 h 54 min (200 series, 262 MB), the Rainf shadow did not finish in the 3.6 h left; nothing published |
 | R012c | 2026-12-05 | data (Tier R) | D1 main only (`--no-shadow`) | Actions `prepare.yml` run 47541267467 | **failed after the build**: D1 built (1 h 20 min, 262 MB), then the default config ran (`-f config=` is sent as the default) and units failed on D8; nothing published → workflow fixed |
-| R012d | 2026-12-06 | data (Tier R) | D1 main only, `config=none` | Actions `prepare.yml` | running |
+| R012d | 2026-12-06 | data (Tier R) | D1 main only, `config=none` | Actions `prepare.yml` run 47616903472 | **done**: D1 built in 1 h 26 min (200 series, 262 MB), published to `data-v1`, json committed (35ae022) |
 | R011c | 2026-12-05 | S0 (extra model) | Chronos-3: bare-network L6 and all five sizes | Kaggle A1 | L6 fails at every size (median 0.022–0.032 s) and inside the bare network; cause: `FrameToken` reads absolute loc/scale by design; small (156M, 58 windows/s) chosen for the row |
 | R013 | 2026-12-05 | S0 (baseline) | TS-ICL: S0 smoke on D11 (L 512, H 12) | Kaggle A2, T4×2 | all checks pass (L6 9.2e-6, identity 9.8e-6, `batch_order` 4.5e-6); 89 windows/s |
 | R012 | 2026-12-05 | data (Tier R) | D1 CAMELSH + USGS API build, 200 basins + Rainf shadow | Actions `prepare.yml` run 47507541256 | **failed**: fractional-second API timestamp → fixed |
@@ -1981,6 +1982,13 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - Predictions: D1 main as in R012b (~2 h, 262 MB), published to `data-v1`, json committed.
 - Result: **failed after a good build.** D1 built in 1 h 20 min (200 series, 64,574,400 points, 262 MB, same size as R012b). `gh workflow run -f config=` sends an empty string, which GitHub replaces with the input's default (`configs/S2_probe.yaml`), so masks and units ran; `build_units` failed on the absent D8 parquet, before the publish step, and the runner took the build with it. A second fault: `make_masks | tee` hid make_masks' own crash, because the default `run` shell has no `pipefail`.
 - What it means: no science lost, an hour of runner time. Workflow fixed (§19 2026-12-06): config default `none` (data only), large files published and the data json committed **right after the build**, masks and units committed in their own step, `shell: bash` (pipefail) on the masks step. Relaunched as **R012d**.
+
+### R012d — D1 main only, data-only config (Actions)
+- Date / stage / who: 2026-12-06 / S3 Tier R data / Claude
+- Where / how: Actions `prepare.yml` run 47616903472, `datasets=d01_camelsh`, `flags=--no-shadow`, `config=none`
+- Predictions (written before the run): (1) build 1.3–2 h, 200 series, 64,574,400 points, 262 MB, as R012b/R012c. (2) Publish and commit steps run right after the build; masks, L17 and units are skipped. (3) Nothing fails.
+- Result: **every prediction holds.** Build 1 h 26 min: `d01_camelsh: 200 series, 64,574,400 points (262.0 MB)`. `data-v1/d01_camelsh.parquet` uploaded (262,018,278 bytes); `data/processed/d01_camelsh.json` committed by the workflow (35ae022, 587 kB); the four config steps skipped. Grid 1990-01-01 → 2026-10-31 hourly UTC, 322,872 h per gauge; `values_sha256` b505374c…. Raw NaN share 12.6% over the scored periods: calibration 16.5%, val 3.3%, test 3.2%, **post-release 7.0%**. The 2025-01..10 interim is NaN by construction and excluded.
+- What it means: D1 is built and published, so it is the first Tier R set ready for S3. Two points to carry forward. (a) The post-release period has twice the test-period gap rate, and it is the only period with USGS reason codes. That is where D1's natural missingness can be read by cause, which matters for the M2b-type claims (Q15). (b) The API values include provisional readings that USGS revises, so a rebuild will not reproduce this hash. The `data-v1` asset is the canonical copy, and `ensure()` refuses a rebuild that differs, so masks stay aligned. The hash of the release copy is first checked by `ensure()` in the first Kaggle unit that loads D1 [to verify there]. "Deterministic" in R012b's entry means the same size and point count across three builds, not the same hash; earlier builds were never hashed. Still open before D1 enters S3: mask storage at 64.6M points (§9 Tier R note) and the shadow redesign (S4 only).
 
 ### R013 — S0 smoke for TS-ICL (imputation FM baseline; Kaggle A2)
 - Date / stage / who: 2026-12-05 / S0 for a main T-now baseline / Claude (wrapper by a Sonnet agent, reviewed by Claude)
