@@ -51,12 +51,16 @@ def ensure_mask(path) -> None:
     expected = json.loads(meta_path.read_text()).get("file_sha256")
     if not expected:
         raise FileNotFoundError(f"{path}: not in git and its json has no file_sha256 (not a release mask)")
-    tmp = path.with_name(path.name + ".part")
+    import os
+
+    # one temp file per process: the two GPU workers of a kernel reach a new mask at the same time; each
+    # fetches and checks its own copy and the atomic replace leaves one identical file
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
     urllib.request.urlretrieve(RELEASE_MASKS.format(file=mask_asset_name(path)), tmp)
     if io.file_sha256(tmp) != expected:
         tmp.unlink()
         raise RuntimeError(f"{path.name}: the release copy differs from the committed hash")
-    tmp.replace(path)
+    os.replace(tmp, path)
 
 
 def builder(name: str):
