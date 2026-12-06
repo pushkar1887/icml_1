@@ -73,8 +73,8 @@
   },
   "speed": {
    "windows": 512,
-   "seconds": 21.801,
-   "windows_per_s": 23.5,
+   "seconds": 19.602,
+   "windows_per_s": 26.1,
    "pass": true
   },
   "upstream_generate": {
@@ -90,7 +90,7 @@
  },
  "torch": "2.11.0+cu130",
  "cuda": "13.0",
- "load_seconds": 13.2,
+ "load_seconds": 13.4,
  "describe": {
   "model": "sundial",
   "missing_path": "NaN -> linear interpolation (tasks.interp_fill, constant edge extension) before the model; mask-blind (patch mask all ones); RevIN mean/std (population, +1e-5) over the whole interpolated context",
