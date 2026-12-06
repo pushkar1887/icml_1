@@ -346,8 +346,9 @@ def tnow_pooled(pts, rng):
         row = {"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(), "n_points": len(sub),
                "ci": "entity-cluster" if n_ent >= 20 else "gap-cluster", "signed_err_z": est, "lo": lo, "hi": hi,
                "excludes_0": bool(lo > 0 or hi < 0), "share_above_q90": float(sub.above.mean())}
-        m0 = pts[(pts.dataset == ds) & (pts.model == model) & (pts.mech.str.split("_").str[0] == "M0")]
-        if not mech.startswith("M0") and len(m0):
+        # the M0 comparator at the same rate (R014 has M0 at 5/10/30/50%); M0b and M0c get a delta too (M0c: T1 under MAR)
+        m0 = pts[(pts.dataset == ds) & (pts.model == model) & (pts.mech == f"M0_{_rate(mech)}")]
+        if mech.split("_")[0] != "M0" and len(m0):
             d, dlo, dhi, kind = delta_mean_ci(sub, m0, rng)
             row.update(delta_vs_m0=d, d_lo=dlo, d_hi=dhi, d_excludes_0=bool(dlo > 0 or dhi < 0), d_ci=kind)
         ctrl = CONTRASTS.get(mech.split("_")[0])

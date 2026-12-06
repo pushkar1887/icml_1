@@ -254,3 +254,19 @@ def test_duplicate_mask_across_blocks_is_refused(tmp_path, monkeypatch):
     cfg["blocks"].append(dict(cfg["blocks"][0]))
     with pytest.raises(ValueError, match=r"same \(config, shard\)"):
         build(cfg, "fc", {})
+
+
+def test_tnow_delta_uses_the_m0_of_the_same_rate():
+    """T-now Δ compares a mask with M0 at its own rate (R014 has M0 at 5/10/30/50%); M0c gets a Δ (T1 under MAR)."""
+    from aggregate import tnow_pooled
+
+    rows = []
+    for mech, ez in (("M0_m10", 0.0), ("M0_m30", 1.0), ("M2a-up_m10", -0.5), ("M0c_m10", 0.02)):
+        for e in range(25):
+            for g in range(4):
+                rows.append({"dataset": "dx", "mech": mech, "model": "mod", "mask": f"m/{mech}_s0", "entity": e,
+                             "onset": g, "ez": ez + 0.01 * ((e + g) % 3), "above": 0.0})
+    out = tnow_pooled(pd.DataFrame(rows), np.random.default_rng(0)).set_index("mechanism")
+    assert abs(out.loc["M2a-up_m10", "delta_vs_m0"] + 0.5) < 1e-9  # vs M0_m10, not the pooled M0s
+    assert abs(out.loc["M0c_m10", "delta_vs_m0"] - 0.02) < 1e-9
+    assert np.isnan(out.loc["M0_m30"].get("delta_vs_m0", np.nan))
