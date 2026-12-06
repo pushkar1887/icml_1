@@ -83,6 +83,25 @@ def _bisect(rate_fn, target: float, lo: float = -40.0, hi: float = 40.0, iters: 
     return best_a
 
 
+def _calibrate(rate_fn, target: float, tol: float = 1e-3) -> float:
+    """Bisection, then (only if it ends more than ``tol`` off) a dense scan of a around it.
+
+    Outage rates are step functions of a with common random numbers, and not always monotone: an earlier onset
+    re-times every later gap of that series (durations are drawn per onset time), and under M0c a high pre-gap
+    value makes outages chain. On a small pool of trending series (D10, M0c at 10%, seed 0, R014 prep) bisection
+    ended 0.0098 off. The scan keeps the a whose rate is closest; a remaining miss is left to the L17 gate."""
+    a = _bisect(rate_fn, target)
+    best = abs(rate_fn(a) - target)
+    for width, n in ((0.5, 201), (2.0, 401)):
+        if best <= tol:
+            break
+        for x in a + np.linspace(-width, width, n):
+            e = abs(rate_fn(x) - target)
+            if e < best:
+                a, best = float(x), e
+    return a
+
+
 # --- pointwise mechanisms: M0, M2a, M5 ---------------------------------------------------------
 def _pointwise(ys, m, seed, name, p_miss_fn) -> list[Mask]:
     """p_miss_fn(a, z) gives P(r=0 | z) for intercept a. Calibrate a on the exact expected rate."""
@@ -243,7 +262,7 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
             n += elig.sum()
         return miss / n
 
-    a = _bisect(pooled_rate, m)
+    a = _calibrate(pooled_rate, m)
     params = {"a": a, "b": b, "mean_dur": mean_dur}
     return [Mask(rec & np.isfinite(z), np.isfinite(z), name, m, params) for (z, *_), rec in zip(crn, masks_for(a))]
 

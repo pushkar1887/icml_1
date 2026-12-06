@@ -146,3 +146,17 @@ def test_m1_rate_with_an_atom_at_the_quantile(side):
         y[idx] = y[idx].mean()  # an atom of 1.3% of the points
     ms = masks.make_masks([y], "M1", 0.3, seed=0, side=side)
     assert abs(ms[0].realised_m - 0.3) < 0.005
+
+
+def test_calibrate_recovers_from_a_jumpy_rate_curve():
+    """L17 calibration: a rate curve that is a non-monotone step function (as outage rates are) defeats plain
+    bisection near the root; the dense scan still finds an a within tolerance when one exists."""
+    from scipy.special import expit
+
+    def rate(a):  # smooth trend + a jump of 0.03 that flips every 0.02 in a
+        return float(expit(a) + 0.03 * (int(np.floor(a / 0.02)) % 2))
+
+    a = masks._calibrate(rate, 0.2)
+    assert abs(rate(a) - 0.2) <= 1e-3
+    smooth = masks._calibrate(lambda a: float(expit(a)), 0.3)
+    assert abs(expit(smooth) - 0.3) < 1e-6  # well-behaved curves keep the bisection answer
