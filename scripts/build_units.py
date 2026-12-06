@@ -42,7 +42,7 @@ from mnarfm.masks import rng_for  # noqa: E402
 from mnarfm.windows import sample_windows, split_bounds  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_masks import blocks, mask_id, span_of  # noqa: E402
+from make_masks import blocks, mask_id, skipped, span_of  # noqa: E402
 
 
 def per_ds(v, ds):
@@ -147,6 +147,8 @@ def build(cfg, model, refs=None):
                 for m in blk["rates"]:
                     for seed in blk["seeds"]:
                         mid = mask_id(mech, m, seed)
+                        if mid in skipped(cfg, ds):
+                            continue
                         tag = mid.rsplit("_m", 1)[0]
                         mpath = f"{cfg['mask_dir']}/{ds}/{mid}.parquet"
                         if "tfc" in tasks and mech["name"] != "M0":

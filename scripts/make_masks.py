@@ -7,7 +7,8 @@ its own grid (keys missing in a block fall back to the top level). Optional:
 * ``mask_span: {dataset: split name}``: the mechanism is calibrated (L17), standardised and stored on that split
   of the dataset's json ``split_index`` only (Tier R: the scored period, so the realised rate holds where the
   windows are; run starts are stored on the full grid);
-* ``mask_release: [dataset, ...]``: prepare.yml moves these masks to the ``masks-v1`` release (json in git).
+* ``mask_release: [dataset, ...]``: prepare.yml moves these masks to the ``masks-v1`` release (json in git);
+* ``skip_masks: {dataset: [mask_id, ...]}``: masks that cannot meet L17, replaced by another seed.
 A mask whose json exists is never remade (a release mask has only its json in git).
 """
 
@@ -41,6 +42,12 @@ def blocks(cfg: dict) -> list[dict]:
     return [{**{k: cfg[k] for k in GRID_KEYS if k in cfg}, **b} for b in raw]
 
 
+def skipped(cfg: dict, ds: str) -> set:
+    """``skip_masks: {dataset: [mask_id, ...]}``: masks that cannot meet L17 (their seed's random stream has no
+    intercept within tolerance) and are replaced by another seed in the config; never made, never run."""
+    return set((cfg.get("skip_masks") or {}).get(ds, []))
+
+
 def span_of(cfg: dict, ds: str) -> tuple[int, int] | None:
     """Absolute [start, end) of the dataset's mask span, or None (whole series)."""
     name = (cfg.get("mask_span") or {}).get(ds)
@@ -66,7 +73,7 @@ def main():
                     for seed in blk["seeds"]:
                         mid = mask_id(mech, m, seed)
                         path = Path(cfg["mask_dir"]) / ds / f"{mid}.parquet"
-                        if path.exists() or path.with_suffix(".json").exists():
+                        if mid in skipped(cfg, ds) or path.exists() or path.with_suffix(".json").exists():
                             continue
                         if ds not in loaded:
                             dpath = Path(cfg["data_dir"]) / f"{ds}.parquet"

@@ -270,3 +270,13 @@ def test_tnow_delta_uses_the_m0_of_the_same_rate():
     assert abs(out.loc["M2a-up_m10", "delta_vs_m0"] + 0.5) < 1e-9  # vs M0_m10, not the pooled M0s
     assert abs(out.loc["M0c_m10", "delta_vs_m0"] - 0.02) < 1e-9
     assert np.isnan(out.loc["M0_m30"].get("delta_vs_m0", np.nan))
+
+
+def test_skipped_masks_are_neither_made_nor_run(tmp_path, monkeypatch):
+    from build_units import build
+
+    cfg, _ = _tiny_setup(tmp_path, monkeypatch)
+    cfg["skip_masks"] = {"dx": ["M2b_m30_s1"]}
+    units = build(cfg, "fc", {})
+    assert units and not any("M2b_m30_s1" in u["config_id"] for u in units)
+    assert any("M2b_m30_s0" in u["config_id"] for u in units)

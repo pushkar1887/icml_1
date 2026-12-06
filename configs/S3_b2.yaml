@@ -9,6 +9,9 @@ split: {default: [0.8, 1.0], d12_skab: [0.0, 1.0], d01_camelsh: test}   # D1: 20
 mask_span: {d01_camelsh: test}  # D1 masks are calibrated (L17), standardised and stored on the test years only
 mask_release: [d11_pemsbay, d08_ett, d09_weather, d12_skab, d10_finance, d01_camelsh]   # new masks -> masks-v1
 entity_prefix: {d12_skab: "valve1/"}
+# R014 prep: this seed's stream has no intercept within L17 (closest 0.1098 after bisection and a scan of +-2);
+# replaced by seed 3 (block 6c). The choice depends only on the mask's rate, never on model output.
+skip_masks: {d10_finance: [M0c_m10_s0]}
 L: {default: 512, d10_finance: 256, d12_skab: 600}
 H: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60, d01_camelsh: 24}
 stride: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60, d01_camelsh: 24}
@@ -98,6 +101,12 @@ blocks:
     mechanisms: [{name: M1, side: up}, {name: M1, side: down}, {name: M1, side: two-sided}]
     rates: [0.3, 0.1]
     seeds: [0]
+    models: [chronos2, tirex, timesfm2.5, moirai2, sundial, t0, ts-icl]
+  # 6c. Replacement seed for the skipped D10 M0c 10% seed 0
+  - datasets: [d10_finance]
+    mechanisms: [{name: M0c}]
+    rates: [0.1]
+    seeds: [3]
     models: [chronos2, tirex, timesfm2.5, moirai2, sundial, t0, ts-icl]
   # 7. Rate sweep 5% and 50% for M0 and M2a-up
   - datasets: *all
