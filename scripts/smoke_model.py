@@ -11,7 +11,10 @@ Check       Law / claim                                              Predicted (
 shape       interface: (N, H, K), all finite                        holds
 noise_floor f(x + 1e-6 s N(0,1)) vs f(x): the model's own numerical  ~1e-6 for an fp32 model; ~1e-2 for
             resolution nu (an fp32-sized input change)               a model with bf16 internals (TiRex sLSTM)
-L6          f(3 + 2x) = 3 + 2 f(x)  (b > 0)                          max |dev| / (2 s_i) < max(1e-4, 3 nu)
+L6          f(3 + 2z) = 3 + 2 f(z)  (b > 0) on the model's own        max |dev| / (2 s_i) < max(1e-4, 3 nu)
+            standardised contexts z = (x - loc_i) / s_i (R014: a raw a = 3 is not the same test on every dataset)
+L6_raw      the same on raw x                                        informational: fp32 rounding grows with
+                                                                     the level / scale ratio |3 + 2 loc_i| / (2 s_i)
 L6_stress   f(100 + 0.5x) = 100 + 0.5 f(x), level >> scale           informational: fp32 rounding of the
                                                                      level, ~1e-7 * 100 / (0.5 s) per point
 identity    loc_scale = own_loc_scale(x) reproduces f(x) exactly     max |dev| / s_i < max(1e-5, 3 nu)
@@ -282,13 +285,34 @@ def main():
     check("noise_floor", noise_floor)
     nu = c["noise_floor"].get("nu", 0.0)
 
-    def l6(aa, bb, thresh):
-        q2 = m.predict_quantiles(aa + bb * x, H, taus)
-        d = scaled_dev(q2, aa + bb * q, bb * s)
-        return {"a": aa, "b": bb, "dev": d, "threshold": thresh, "pass": None if thresh is None else d < thresh}
+    # L6 is a law of the model, so it is tested on contexts in the model's own standardisation (loc 0, scale 1),
+    # where a = 3, b = 2 mean the same thing on every dataset. On raw contexts a fixed a = 3 is a shift of up to
+    # 3 / s_i scales: R014's canary on D1 (m3/s, s_i down to ~1e-2) broke L6 at 1.5e-3 by fp32 rounding of that
+    # level alone (L6_stress 0.03). L6_raw and L6_stress stay informational and record the worst window's
+    # level / scale ratio |a + b loc_i| / (b s_i), the quantity that fp32 rounding grows with. Constant contexts
+    # (s_i = 0, the model's eps branch) are outside the law and only counted.
+    varying = np.nanstd(x, axis=1) > 0
+    xv, qv, sv = x[varying], q[varying], s[varying]
+    lsv = m.own_loc_scale(xv)
+    z = (xv - lsv[:, :1]) / lsv[:, 1:]
 
-    check("L6", lambda: l6(3.0, 2.0, max(THRESH["L6"], 3 * nu)))
-    check("L6_stress", lambda: l6(100.0, 0.5, None))
+    def l6(aa, bb, thresh, xx, qq, ss):
+        q2 = m.predict_quantiles(aa + bb * xx, H, taus)
+        dw = np.max(np.abs(q2 - (aa + bb * qq)) / (bb * ss)[:, None, None], axis=(1, 2))
+        r = np.abs(aa + bb * m.own_loc_scale(xx)[:, 0]) / (bb * ss)
+        w = int(np.argmax(dw))
+        return {"a": aa, "b": bb, "dev": float(dw[w]), "dev_median": float(np.median(dw)),
+                "worst_level_over_scale": float(r[w]), "max_level_over_scale": float(r.max()),
+                "n_windows": int(len(xx)), "n_constant_skipped": int((~varying).sum()),
+                "threshold": thresh, "pass": None if thresh is None else bool(dw[w] < thresh)}
+
+    def l6_std():
+        qz = m.predict_quantiles(z, H, taus)
+        return l6(3.0, 2.0, max(THRESH["L6"], 3 * nu), z, qz, m.own_loc_scale(z)[:, 1])
+
+    check("L6", l6_std)
+    check("L6_raw", lambda: l6(3.0, 2.0, None, xv, qv, sv))
+    check("L6_stress", lambda: l6(100.0, 0.5, None, xv, qv, sv))
     if m.supports_loc_scale:
         ls = m.own_loc_scale(x)
 

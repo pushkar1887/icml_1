@@ -61,6 +61,29 @@ def test_smoke_reference_model(tmp_path):
     assert rep["all_pass"], c
     assert c["L6"]["dev"] < 1e-5 and c["identity"]["dev"] < 1e-9 and c["hook_live"]["pass"]
     assert c["cross_gpu"]["pass"] is None
+    assert c["L6_raw"]["pass"] is None and c["L6_stress"]["pass"] is None
+
+
+def test_smoke_l6_is_scale_free(tmp_path):
+    """R014 canary: on D1 (m3/s, spread ~1e-2) a raw shift a = 3 is ~100 window scales. L6 runs on the model's own
+    standardised contexts, so its level / scale ratio is the same on every dataset; L6_raw records the raw one, and
+    constant contexts (eps branch, outside the law) are skipped and counted."""
+    rng = np.random.default_rng(1)
+    ys = [5.0 + 0.01 * np.cumsum(rng.standard_normal(1500)) for _ in range(3)] + [np.full(1500, 2.0)]
+    io.save_series(ys, tmp_path / "flow.parquet", {"name": "flow"})
+    units = [{"run_id": "R", "config_id": "c", "shard_id": 0,
+              "payload": {"model": "naive-gaussian", "dataset": str(tmp_path / "flow.parquet"), "L": 128, "H": 8,
+                          "taus": [0.1, 0.5, 0.9]}}]
+    (tmp_path / "u.json").write_text(json.dumps(units))
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "smoke_model.py"), "--units", str(tmp_path / "u.json"),
+                        "--out", str(tmp_path / "smoke"), "--n", "40", "--n-speed", "32"],
+                       capture_output=True, text=True, env={**__import__("os").environ, "MNARFM_FORCE_CPU": "1"})
+    assert r.returncode == 0, r.stderr
+    c = json.loads((tmp_path / "smoke" / "smoke.json").read_text())["checks"]
+    assert c["L6"]["pass"] and c["L6"]["n_constant_skipped"] > 0
+    assert c["L6"]["n_windows"] + c["L6"]["n_constant_skipped"] == 40
+    assert c["L6"]["max_level_over_scale"] < 5          # (3 + 2*0) / (2*1) = 1.5 on standardised contexts
+    assert c["L6_raw"]["max_level_over_scale"] > 50     # (3 + 2*5) / (2 * ~0.05) on the raw ones
 
 
 def _aggregate():
