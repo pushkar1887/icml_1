@@ -3,8 +3,10 @@
 T-fc arms (one forward pass each, same windows, plan.md §6.3 and §11.1 G2 diagnostics):
   B0-mnar   NaN context under the MNAR mask (each model's own missing path, §5.5)
   B0-m0     NaN context under the matched-count M0 mask (L18)
+  B0-m0b    NaN context with the MNAR context's own runs moved to random places (L18b: same count, same run
+            lengths); B0-mnar vs B0-m0b = placement, B0-m0b vs B0-m0 = hole shape (they add up to H1)
   B4-full   the complete context (only raw NaN), the T-fc upper bound
-  B0LI-mnar, B0LI-m0  linearly interpolated contexts (impute-then-forecast practice)
+  B0LI-mnar, B0LI-m0, B0LI-m0b  linearly interpolated contexts (impute-then-forecast practice)
   OS-mnar   MNAR context with the oracle (full-context) loc/scale, H4 / L7; only for models
             with ``supports_loc_scale``
 T-now: forecast-into-gap at gap onsets; every missing point of the gap (up to H steps) is scored.
@@ -18,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import io, metrics
-from .windows import apply_mask, matched_m0_context
+from .windows import apply_mask, matched_blocks_context, matched_m0_context
 
 
 @functools.lru_cache(maxsize=2)
@@ -35,7 +37,26 @@ def _series(path: str):
 
 @functools.lru_cache(maxsize=8)
 def _recorded(mask_path: str, series_path: str):
+    from .data import ensure_mask
+
+    ensure_mask(mask_path)  # Tier R masks live in the masks release (hash-checked)
     return io.load_mask(mask_path, _series(series_path))
+
+
+@functools.lru_cache(maxsize=4)
+def _ref(path: str) -> dict:
+    import json
+    from pathlib import Path
+
+    return json.loads(Path(path).read_text())
+
+
+def resolve_items(spec, kind: str) -> list:
+    """Windows / onsets of a unit: an inline list, or ``{"ref": file, "key": k, "lo": i, "hi": j}`` pointing
+    into the run's shared windows or onsets file (keeps unit files small at S3 batch 2's scale)."""
+    if isinstance(spec, dict):
+        return _ref(spec["ref"])[spec["key"]][spec["lo"] : spec["hi"]]
+    return spec
 
 
 def interp_fill(x: np.ndarray) -> np.ndarray:
@@ -75,17 +96,22 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
         arms = [a for a in arms if not a.startswith("OS-")]
     ctx = {a: [] for a in arms}
     meta = []
-    for e, o in p["windows"]:
+    blocks = any(a.endswith("-m0b") for a in arms)
+    for e, o in resolve_items(p["windows"], "windows"):
         y = ys[e]
         c = y[o - L : o]
         elig = np.isfinite(c)
         rec = recs[e][o - L : o] & elig
         rec0 = matched_m0_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
-        views = {"B0-mnar": apply_mask(c, rec), "B0-m0": apply_mask(c, rec0), "B4-full": apply_mask(c, elig),
-                 "B0LI-mnar": interp_fill(apply_mask(c, rec)), "B0LI-m0": interp_fill(apply_mask(c, rec0)),
-                 "OS-mnar": apply_mask(c, rec)}
+        views = {"B0-mnar": lambda: apply_mask(c, rec), "B0-m0": lambda: apply_mask(c, rec0),
+                 "B4-full": lambda: apply_mask(c, elig), "OS-mnar": lambda: apply_mask(c, rec),
+                 "B0LI-mnar": lambda: interp_fill(apply_mask(c, rec)), "B0LI-m0": lambda: interp_fill(apply_mask(c, rec0))}
+        if blocks:
+            rec_b = matched_blocks_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
+            views["B0-m0b"] = lambda: apply_mask(c, rec_b)
+            views["B0LI-m0b"] = lambda: interp_fill(apply_mask(c, rec_b))
         for a in arms:
-            ctx[a].append(views[a])
+            ctx[a].append(views[a]())
         q99 = float(np.nanquantile(y, 0.99))
         meta.append({"entity": e, "origin": o, "n_missing_ctx": int((elig & ~rec).sum()),
                      "extreme": bool(np.nanmax(y[o : o + H]) > q99), "target": y[o : o + H]})
@@ -113,7 +139,7 @@ def tnow_task(unit: dict, device: str) -> pd.DataFrame:
     model = _model(p["model"], device)
     L, H, taus = p["L"], p["H"], np.asarray(p["taus"], float)
     x, meta = [], []
-    for e, o, h in p["onsets"]:
+    for e, o, h in resolve_items(p["onsets"], "onsets"):
         x.append(apply_mask(ys[e][o - L : o], recs[e][o - L : o]))
         meta.append((e, o, min(h, H)))
     q = model.predict_quantiles(np.stack(x), H, taus, batch_size=p.get("batch_size"))

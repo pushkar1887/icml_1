@@ -118,17 +118,26 @@ def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic"):
 
 # --- M1: known-threshold censoring -------------------------------------------------------------
 def m1_censor(ys, m, seed, side="up"):
-    """M1: r = 0 iff ỹ > U (up), ỹ < L (down), or either (two-sided, m/2 each). Bounds are known."""
+    """M1: r = 0 iff ỹ > U (up), ỹ < L (down), or either (two-sided, m/2 each). Bounds are known.
+
+    Each bound is strict or inclusive, whichever puts the pooled rate closer to its target: with an atom at the
+    quantile (D9's night-time radiation is 0 for ~47% of its points) the strict bound alone misses m by 2 pp
+    (dry run 2026-12-06). Which one was used is stored with the mask (a known bound either way)."""
     zs = [standardise(y) for y in ys]
     pool = np.concatenate([z[np.isfinite(z)] for z in zs])
-    lo_q = np.quantile(pool, m / 2 if side == "two-sided" else m)
-    hi_q = np.quantile(pool, 1 - (m / 2 if side == "two-sided" else m))
+    side_m = m / 2 if side == "two-sided" else m
+    lo_q, hi_q = np.quantile(pool, side_m), np.quantile(pool, 1 - side_m)
+    lo_incl = abs(np.mean(pool <= lo_q) - side_m) < abs(np.mean(pool < lo_q) - side_m)
+    hi_incl = abs(np.mean(pool >= hi_q) - side_m) < abs(np.mean(pool > hi_q) - side_m)
     out = []
     for y, z in zip(ys, zs):
         elig = np.isfinite(z)
         with np.errstate(invalid="ignore"):
-            miss = {"up": z > hi_q, "down": z < lo_q, "two-sided": (z > hi_q) | (z < lo_q)}[side]
-        out.append(Mask(~miss & elig, elig, f"M1-{side}", m, {"lower_z": lo_q, "upper_z": hi_q}))
+            below = (z <= lo_q) if lo_incl else (z < lo_q)
+            above = (z >= hi_q) if hi_incl else (z > hi_q)
+            miss = {"up": above, "down": below, "two-sided": above | below}[side]
+        out.append(Mask(~miss & elig, elig, f"M1-{side}", m,
+                        {"lower_z": lo_q, "upper_z": hi_q, "lower_inclusive": bool(lo_incl), "upper_inclusive": bool(hi_incl)}))
     return out
 
 
@@ -146,7 +155,47 @@ def _outages(h: np.ndarray, u: np.ndarray, dur: np.ndarray) -> np.ndarray:
 
 
 def _outages_lagged(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f) -> np.ndarray:
-    """MAR-history: the onset hazard at t depends on the last *recorded* value (never a missing one)."""
+    """MAR-history: the onset hazard at t depends on the last *recorded* value (never a missing one).
+
+    Same result as ``_outages_lagged_ref`` (the step-by-step definition, kept for the equality test) with one
+    Python step per gap instead of per time point: away from a gap the last recorded value before t is the last
+    finite one, so onsets are a vectorised candidate set; only the stretch right after a gap (up to and
+    including the first finite point) still reads the value recorded before that gap."""
+    n = z.size
+    rec = np.ones(n, bool)
+    if n < 2:
+        return rec
+    fin = np.isfinite(z)
+    prev = np.maximum.accumulate(np.where(fin, np.arange(n), -1))  # last finite index <= t
+    prev = np.concatenate([[-1], prev[:-1]])  # last finite index < t
+    nxt = np.minimum.accumulate(np.where(fin, np.arange(n), n)[::-1])[::-1]  # first finite index >= t
+    with np.errstate(invalid="ignore"):
+        zp = np.where(prev >= 0, z[np.maximum(prev, 0)], np.nan)
+        hz = np.where(np.isfinite(zp), f(a + b * np.nan_to_num(zp)), 0.0)
+    cand = np.flatnonzero(u < hz)
+    cand = cand[cand >= 1]
+    t_free, last = 1, 0  # the reference starts with last = 0 at t = 1
+    while t_free < n:
+        # t in [t_free, first finite >= t_free]: no point recorded since the gap, the hazard reads z[last]
+        stop = min(int(nxt[t_free]), n - 1)
+        onset = None
+        if np.isfinite(z[last]) and stop >= t_free:
+            h = f(a + b * z[last])
+            hit = np.flatnonzero(u[t_free : stop + 1] < h)
+            onset = t_free + int(hit[0]) if hit.size else None
+        if onset is None:
+            k = np.searchsorted(cand, stop, side="right")  # past ``stop`` the precomputed hazard is the right one
+            if k == cand.size:
+                break
+            onset = int(cand[k])
+            last = int(prev[onset])
+        rec[onset : onset + dur[onset]] = False
+        t_free = onset + int(dur[onset])
+    return rec
+
+
+def _outages_lagged_ref(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f) -> np.ndarray:
+    """Reference definition of ``_outages_lagged``: one step per time point (slow; tests only)."""
     rec = np.ones(z.size, bool)
     last, t = 0, 1
     while t < z.size:

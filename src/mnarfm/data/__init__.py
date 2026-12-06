@@ -21,6 +21,43 @@ BUILD_IN_SESSION = {"d08_ett", "d10_finance"}
 # public release; the hash in the committed <name>.json still decides whether a copy is the right one.
 RELEASE = "https://github.com/pushkar1887/icml_1/releases/download/data-v1/{file}"
 
+# Masks of the sets a config lists under ``mask_release`` (Tier R: D1 has 8.8M points in its scored span, so one
+# scattered mask is ~10 MB and a batch is ~1 GB) are assets of this release, named <dataset>--<mask_id>.parquet;
+# the committed <mask_id>.json carries the file's sha256 (plan.md §19 2026-12-06).
+RELEASE_MASKS = "https://github.com/pushkar1887/icml_1/releases/download/masks-v1/{file}"
+
+
+def mask_asset_name(path) -> str:
+    from pathlib import Path
+
+    path = Path(path)
+    return f"{path.parent.name}--{path.name}"
+
+
+def ensure_mask(path) -> None:
+    """A mask file: the local copy (git, or just made), else the masks release, checked against the json."""
+    import json
+    import urllib.request
+    from pathlib import Path
+
+    from .. import io
+
+    path = Path(path)
+    if path.exists():
+        return
+    meta_path = path.with_suffix(".json")
+    if not meta_path.exists():
+        raise FileNotFoundError(f"{path}: no mask file and no committed json")
+    expected = json.loads(meta_path.read_text()).get("file_sha256")
+    if not expected:
+        raise FileNotFoundError(f"{path}: not in git and its json has no file_sha256 (not a release mask)")
+    tmp = path.with_name(path.name + ".part")
+    urllib.request.urlretrieve(RELEASE_MASKS.format(file=mask_asset_name(path)), tmp)
+    if io.file_sha256(tmp) != expected:
+        tmp.unlink()
+        raise RuntimeError(f"{path.name}: the release copy differs from the committed hash")
+    tmp.replace(path)
+
 
 def builder(name: str):
     """(module, function name) that builds ``name``; ``<set>_shadow`` is the set's ``build_shadow``."""

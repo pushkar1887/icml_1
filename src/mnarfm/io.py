@@ -47,15 +47,29 @@ def _runs(missing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return starts, np.flatnonzero(d == -1) - starts
 
 
-def save_mask(masks, ys, path: str | Path, meta: dict) -> None:
+def file_sha256(path: str | Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def save_mask(masks, ys, path: str | Path, meta: dict, offset: int = 0) -> None:
+    """``masks``/``ys`` may be the slices ``[offset, offset + len)`` of the full series (a mask span, Tier R):
+    run starts are stored on the full grid, so ``load_mask`` needs no span; the oracle statistics and realised
+    rates in the json are those of the span the mechanism was calibrated on."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for e, (mk, y) in enumerate(zip(masks, ys)):
         induced = mk.eligible & ~mk.recorded
         s, ln = _runs(induced)
-        rows.append(pd.DataFrame({"entity": np.int32(e), "start": s.astype(np.int32), "length": ln.astype(np.int32)}))
-    pd.concat(rows, ignore_index=True).to_parquet(path, index=False)
+        rows.append(pd.DataFrame({"entity": np.int32(e), "start": (s + offset).astype(np.int32),
+                                  "length": ln.astype(np.int32)}))
+    pd.concat(rows, ignore_index=True).to_parquet(path, index=False, compression="zstd")
     ok = [np.isfinite(y) for y in ys]
     meta = {
         **meta,
@@ -63,6 +77,7 @@ def save_mask(masks, ys, path: str | Path, meta: dict) -> None:
         "entity_mean": [float(np.mean(y[o])) for y, o in zip(ys, ok)],
         "entity_std": [float(np.std(y[o])) for y, o in zip(ys, ok)],
         "realised_m": [mk.realised_m for mk in masks],
+        "file_sha256": file_sha256(path),  # checks a copy fetched from the masks release
     }
     path.with_suffix(".json").write_text(json.dumps(meta, indent=1))
 

@@ -58,6 +58,13 @@ class Chronos3(Forecaster):
         return {**super().describe(), "model_id": self.model_id, "pipeline_options": self.options,
                 "symmetric_averaging": self.symmetric}
 
+
+class Chronos3Small(Chronos3):
+    """Chronos-3 small (156M): the extra audited row's S3 size (58 windows/s per T4 in R011c vs 19 for base)."""
+
+    name = "chronos3-small"
+    model_id = "amazon/chronos-3-small"
+
     @contextmanager
     def _oracle(self, loc_scale):
         """Replace the context's (loc, scale); calls that pass loc_scale themselves (future covariates) are

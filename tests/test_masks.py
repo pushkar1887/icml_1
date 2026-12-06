@@ -90,3 +90,59 @@ def test_probit_rate_closed_form():
 
     a = probit_alpha_for_rate(0.3, 1.0)
     assert abs(probit_selection_moments(a, 1.0)["m"] - 0.3) < 1e-12
+
+
+def test_lagged_outages_fast_equals_reference():
+    """M0c: the one-step-per-gap implementation equals the step-by-step definition, raw NaN included
+    (also right after a gap, where the hazard must read the value recorded before the gap)."""
+    from scipy.special import expit
+
+    rng = np.random.default_rng(3)
+    for trial in range(40):
+        n = int(rng.integers(2, 400))
+        z = rng.standard_normal(n)
+        nan_share = [0.0, 0.1, 0.5][trial % 3]
+        z[rng.random(n) < nan_share] = np.nan
+        if trial % 7 == 0:
+            z[: int(rng.integers(1, n + 1))] = np.nan  # leading NaN run
+        u = rng.random(n)
+        dur = rng.geometric(1.0 / float(rng.choice([1.5, 4, 24])), size=n)
+        for a, b in ((-2.0, 1.5), (0.5, 1.5), (-4.0, -2.0), (3.0, 0.0)):
+            fast = masks._outages_lagged(z, a, b, u, dur, expit)
+            ref = masks._outages_lagged_ref(z, a, b, u, dur, expit)
+            assert np.array_equal(fast, ref), (trial, a, b)
+
+
+def test_mask_span_round_trip(tmp_path):
+    """A mask made on a span is stored on the full grid: load_mask(full series) gives the span mask back."""
+    from mnarfm import io
+
+    ys = [_ar1(3000, seed=s) for s in range(3)]
+    ys[1][2100:2150] = np.nan
+    lo, hi = 1000, 2600
+    sl = [y[lo:hi] for y in ys]
+    mk = masks.make_masks(sl, "M2b", 0.3, seed=0)
+    p = tmp_path / "dx" / "M2b_m30_s0.parquet"
+    io.save_mask(mk, sl, p, {"span": [lo, hi]}, offset=lo)
+    rec = io.load_mask(p, ys)
+    for e, (r, m, y) in enumerate(zip(rec, mk, ys)):
+        assert np.array_equal(r[lo:hi], m.recorded), e
+        assert np.array_equal(r[:lo], np.isfinite(y[:lo])) and np.array_equal(r[hi:], np.isfinite(y[hi:]))
+    meta = io.load_mask_meta(p)
+    assert meta["file_sha256"] == io.file_sha256(p) and meta["span"] == [lo, hi]
+
+
+@pytest.mark.parametrize("side", ["up", "down", "two-sided"])
+def test_m1_rate_with_an_atom_at_the_quantile(side):
+    """L17 for M1 when an atom straddles the pooled quantile (as D9's night-time radiation zeros do): the bound
+    is strict or inclusive, whichever is closer, so the rate holds to 0.005 (strict alone misses by 1.2 pp).
+    An atom larger than the target share cannot be split by any threshold; L17 flags that case."""
+    rng = np.random.default_rng(1)
+    y = rng.standard_normal(40_000)
+    order = np.argsort(y)
+    n = y.size
+    for a, b in ((0.138, 0.151), (0.288, 0.301), (0.699, 0.712), (0.849, 0.862)):
+        idx = order[int(a * n) : int(b * n)]
+        y[idx] = y[idx].mean()  # an atom of 1.3% of the points
+    ms = masks.make_masks([y], "M1", 0.3, seed=0, side=side)
+    assert abs(ms[0].realised_m - 0.3) < 0.005

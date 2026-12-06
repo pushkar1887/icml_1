@@ -40,15 +40,18 @@ from mnarfm.windows import apply_mask  # noqa: E402
 LINK = {"logistic": expit, "probit": norm.cdf}
 
 
-def _gap_ci(sub, a_arm, b_arm, taus, n_entities, rng):
-    """Relative gap sum(pl_a - pl_b)/sum(pl_b) over the same windows, with a bootstrap CI."""
+def _gap_ci(sub, a_arm, b_arm, taus, n_entities, rng, base_arm=None):
+    """Relative gap sum(pl_a - pl_b)/sum(pl_base) over the same windows (base = b unless given), with a bootstrap
+    CI. A common base makes gaps additive: (mnar - m0b)/m0 + (m0b - m0)/m0 = (mnar - m0)/m0 (L18b)."""
     cols = [f"pl_{t:.2f}" for t in taus]
+    base_arm = base_arm or b_arm
     a = sub[sub.arm == a_arm].set_index(["entity", "origin"])[cols].sum(1)
     b = sub[sub.arm == b_arm].set_index(["entity", "origin"])[cols].sum(1)
-    j = a.index.intersection(b.index).sort_values()
-    a, b = a.loc[j].to_numpy(), b.loc[j].to_numpy()
+    c = sub[sub.arm == base_arm].set_index(["entity", "origin"])[cols].sum(1)
+    j = a.index.intersection(b.index).intersection(c.index).sort_values()
+    a, b, c = a.loc[j].to_numpy(), b.loc[j].to_numpy(), c.loc[j].to_numpy()
     ent = np.array([e for e, _ in j])
-    est = (a - b).sum() / b.sum()
+    est = (a - b).sum() / c.sum()
     B = 2000
     if n_entities >= 20:
         ids = np.unique(ent)
@@ -56,14 +59,37 @@ def _gap_ci(sub, a_arm, b_arm, taus, n_entities, rng):
         boots = []
         for _ in range(B):
             pick = np.concatenate([idx_by[e] for e in rng.choice(ids, ids.size)])
-            boots.append((a[pick] - b[pick]).sum() / b[pick].sum())
+            boots.append((a[pick] - b[pick]).sum() / c[pick].sum())
     else:
         n, L = a.size, max(1, int(np.ceil(np.sqrt(a.size))))
         starts = rng.integers(0, n - L + 1, size=(B, int(np.ceil(n / L))))
         pick = (starts[..., None] + np.arange(L)).reshape(B, -1)[:, :n]
-        boots = (a[pick] - b[pick]).sum(1) / b[pick].sum(1)
+        boots = (a[pick] - b[pick]).sum(1) / c[pick].sum(1)
     lo, hi = np.quantile(boots, [0.025, 0.975])
     return float(est), float(lo), float(hi), int(a.size)
+
+
+def _verdict(lo, hi):
+    mde = (1.96 + 0.84) * (hi - lo) / 3.92
+    return mde, ("gap>0" if lo > 0 else "gap<0" if hi < 0 else "powered null" if mde <= 0.03 else "underpowered")
+
+
+def _placement_shape(agg, taus, n_ent, rng) -> dict:
+    """L18b split of H1 on the same windows: placement = (B0-mnar - B0-m0b)/B0-m0, shape = (B0-m0b - B0-m0)/B0-m0.
+    Without the B0-m0 arm, placement is relative to B0-m0b."""
+    arms = set(agg.arm)
+    if not {"B0-mnar", "B0-m0b"} <= arms:
+        return {}
+    base = "B0-m0" if "B0-m0" in arms else "B0-m0b"
+    out = {}
+    pl, lo, hi, _ = _gap_ci(agg, "B0-mnar", "B0-m0b", taus, n_ent, rng, base_arm=base)
+    mde, v = _verdict(lo, hi)
+    out.update(placement_rel=pl, placement_lo=lo, placement_hi=hi, placement_verdict=v)
+    if base == "B0-m0":
+        sh, lo, hi, _ = _gap_ci(agg, "B0-m0b", "B0-m0", taus, n_ent, rng)
+        mde, v = _verdict(lo, hi)
+        out.update(shape_rel=sh, shape_lo=lo, shape_hi=hi, shape_verdict=v)
+    return out
 
 
 def _own_stats(model: str):
@@ -75,14 +101,14 @@ def _own_stats(model: str):
     return lambda x: klass.own_loc_scale(object.__new__(klass), x)
 
 
-def load_parts(out_dir, run_id, os_mech="M2a"):
+def load_parts(out_dir, run_id, os_mech=r"/(?:M2a|M1|M5)"):
     """All parts of a run. T-fc quantile grids are kept only where they are used (the B0-mnar arm of the H4
     mechanism, for OS-out); the rest are dropped on read, because S3 grids do not fit in memory (D9: H = 96)."""
     frames = []
     for f in sorted((Path(out_dir) / run_id).glob("*/part-*.parquet")):
         x = pd.read_parquet(f)
         if len(x) and str(x.config_id.iloc[0]).startswith("tfc") and "q" in x:
-            keep = (x.arm == "B0-mnar") & x["mask"].str.contains(f"/{os_mech}")
+            keep = (x.arm == "B0-mnar") & x["mask"].str.contains(os_mech, regex=True)
             x["q"] = x["q"].where(keep, None)
         frames.append(x)
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
@@ -94,7 +120,11 @@ def add_os_out(df, taus):
     if b0.empty:
         return df
     out = []
+    from mnarfm.data import ensure, ensure_mask
+
     for (mask, ds_path, model), sub in b0.groupby(["mask", "dataset_path", "model"]):
+        ensure(ds_path)  # D1 from the data release, D8/D10 rebuilt (hash-checked)
+        ensure_mask(mask)  # S3 batch 2 masks from the masks release
         ys = io.load_series(ds_path)
         rec = io.load_mask(mask, ys)
         stats = _own_stats(model)
@@ -123,6 +153,7 @@ def add_os_out(df, taus):
         for k, t in enumerate(taus):
             rows[f"pl_{t:.2f}"] = pls[:, k]
         rows["q"], rows["arm"] = new_q, "OSout-mnar"
+        rows["scale_ratio"] = s_rec[:, 1] / s_full[:, 1]  # T2 / L7 sign: < 1 when selection trims a tail, > 1 under M5
         out.append(rows)
     return pd.concat([df, *out], ignore_index=True)
 
@@ -133,9 +164,14 @@ def tfc_table(df, taus, rng):
         n_ent = sub.entity.nunique()
         cols = [f"pl_{t:.2f}" for t in taus]
         wql = {arm: float(np.mean(2 * g[cols].sum(0) / g.sum_abs_y.sum())) for arm, g in sub.groupby("arm")}
+        if "B0-m0" not in wql:  # a placement-only config (B0-mnar vs B0-m0b)
+            rows.append({"config_id": cfg, "model": model, "mask": Path(mask).stem, "n_entities": n_ent,
+                         **{f"wql_{k}": v for k, v in wql.items()}, **_placement_shape(sub, taus, n_ent, rng)})
+            continue
         gap, lo, hi, n = _gap_ci(sub, "B0-mnar", "B0-m0", taus, n_ent, rng)
         row = {"config_id": cfg, "model": model, "mask": Path(mask).stem, "n_windows": n, "n_entities": n_ent,
-               **{f"wql_{k}": v for k, v in wql.items()}, "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi}
+               **{f"wql_{k}": v for k, v in wql.items()}, "H1_rel_gap": gap, "H1_lo": lo, "H1_hi": hi,
+               **_placement_shape(sub, taus, n_ent, rng)}
         d_gap = wql["B0-mnar"] - wql["B0-m0"]
         if "OS-mnar" in wql and d_gap != 0:
             row["oracle_scale_share"] = (wql["B0-mnar"] - wql["OS-mnar"]) / d_gap  # L7 A+B, OS-in ordering
@@ -161,8 +197,13 @@ def tfc_pooled(df, taus, rng):
     for (ds, mech, model), sub in df.groupby(["dataset", "mech", "model"]):
         agg = sub.groupby(["arm", "entity", "origin"])[cols + ["sum_abs_y"]].sum().reset_index()
         n_ent = agg.entity.nunique()
-        gap, lo, hi, n = _gap_ci(agg, "B0-mnar", "B0-m0", taus, n_ent, rng)
         wql = {arm: float(np.mean(2 * g[cols].sum(0) / g.sum_abs_y.sum())) for arm, g in agg.groupby("arm")}
+        if "B0-m0" not in wql:
+            rows.append({"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(),
+                         "n_entities": n_ent, "ci": "entity-cluster" if n_ent >= 20 else "moving-block",
+                         **{f"wql_{k}": v for k, v in wql.items()}, **_placement_shape(agg, taus, n_ent, rng)})
+            continue
+        gap, lo, hi, n = _gap_ci(agg, "B0-mnar", "B0-m0", taus, n_ent, rng)
         d_gap = wql["B0-mnar"] - wql["B0-m0"]
         row = {"dataset": ds, "mechanism": mech, "model": model, "n_seeds": sub["mask"].nunique(), "n_windows": n,
                "n_entities": n_ent, "ci": "entity-cluster" if n_ent >= 20 else "moving-block",
@@ -173,6 +214,7 @@ def tfc_pooled(df, taus, rng):
                **{f"wql_{k}": v for k, v in wql.items()}}
         row["H1_verdict"] = ("gap>0" if lo > 0 else "gap<0" if hi < 0 else
                              "powered null" if row["H1_mde80"] <= 0.03 else "underpowered")
+        row.update(_placement_shape(agg, taus, n_ent, rng))
         # H4: relative effect of each oracle ordering on B0 (always defined); the share of the H1 gap
         # only when the gap is resolved (CI excludes 0), else the ratio is ill-conditioned
         for arm, key in (("OS-mnar", "in"), ("OSout-mnar", "out")):
@@ -183,6 +225,8 @@ def tfc_pooled(df, taus, rng):
             row["B4_rel_vs_m0"] = (wql["B4-full"] - wql["B0-m0"]) / wql["B0-m0"]
         if "B0LI-mnar" in wql and d_gap != 0:
             row["LI_share"] = (wql["B0-mnar"] - wql["B0LI-mnar"]) / d_gap
+        if "scale_ratio" in sub and sub["scale_ratio"].notna().any():
+            row["scale_ratio_median"] = float(sub["scale_ratio"].median())
         rows.append(row)
     return pd.DataFrame(rows)
 

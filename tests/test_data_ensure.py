@@ -65,3 +65,45 @@ def test_absent_from_release_falls_back_to_build(tmp_path, monkeypatch):
 def test_builder_maps_shadow_names():
     mod, fn = data.builder("d01_camelsh_shadow")
     assert fn == "build_shadow" and mod.__name__ == "mnarfm.data.d01_camelsh"
+
+
+def _release_mask(tmp_path):
+    from mnarfm import masks
+
+    ys = [np.sin(np.arange(500.0)), np.cos(np.arange(500.0))]
+    mk = masks.make_masks(ys, "M0", 0.3, seed=0)
+    p = tmp_path / "masks" / "d01_camelsh" / "M0_m30_s0.parquet"
+    io.save_mask(mk, ys, p, {})
+    blob = p.read_bytes()
+    p.unlink()  # in git only the json stays
+    return p, blob
+
+
+def test_release_mask_fetched_and_checked(tmp_path, monkeypatch):
+    p, blob = _release_mask(tmp_path)
+
+    def fetch(url, dest):
+        assert url.endswith("/masks-v1/d01_camelsh--M0_m30_s0.parquet")
+        dest.write_bytes(blob)
+
+    monkeypatch.setattr("urllib.request.urlretrieve", fetch)
+    data.ensure_mask(p)
+    assert p.read_bytes() == blob
+
+
+def test_release_mask_with_wrong_hash_is_refused(tmp_path, monkeypatch):
+    p, blob = _release_mask(tmp_path)
+    monkeypatch.setattr("urllib.request.urlretrieve", lambda url, dest: dest.write_bytes(blob[:-1] + b"x"))
+    with pytest.raises(RuntimeError, match="differs from the committed hash"):
+        data.ensure_mask(p)
+    assert not p.exists()
+
+
+def test_mask_without_file_or_hash_is_an_error(tmp_path):
+    p = tmp_path / "masks" / "dx" / "M0_m30_s0.parquet"
+    p.parent.mkdir(parents=True)
+    with pytest.raises(FileNotFoundError):
+        data.ensure_mask(p)
+    p.with_suffix(".json").write_text(json.dumps({"m": 0.3}))
+    with pytest.raises(FileNotFoundError, match="no file_sha256"):
+        data.ensure_mask(p)

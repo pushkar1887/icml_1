@@ -61,3 +61,196 @@ def test_tfc_contrast_recovers_gap():
     # independent noise per arm: the gap is 10% in expectation, the CI must cover it
     r = out.iloc[0]
     assert r.H1_lo < 0.10 < r.H1_hi and r.n_seeds == 3 and r.ci == "entity-cluster"
+
+
+def _runs_along(miss):
+    d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
+    return sorted((np.flatnonzero(d == -1) - np.flatnonzero(d == 1)).tolist())
+
+
+def _hidden_edges(miss_along):
+    """(left-edge run length, right-edge run length) along the eligible positions."""
+    n = miss_along.size
+    l0 = int(np.argmin(miss_along)) if not miss_along.all() else n
+    l1 = int(np.argmin(miss_along[::-1])) if not miss_along.all() else n
+    return l0, l1
+
+
+def test_matched_blocks_keep_count_runs_and_edges():
+    """L18b: same hidden count, same multiset of run lengths (on eligible positions), same edge runs (the
+    ongoing gap at the origin is untouched), deterministic, never hides a raw-NaN point; interior runs move."""
+    from mnarfm.windows import matched_blocks_context
+
+    rng = np.random.default_rng(0)
+    moved = 0
+    for w in range(300):
+        n = 512
+        elig = rng.random(n) > (0.0 if w % 2 else 0.05)
+        miss = np.zeros(n, bool)
+        t = int(rng.integers(0, 20))
+        while t < n:  # geometric gaps and spells
+            ln = int(rng.geometric(1 / [2, 12, 40][w % 3]))
+            miss[t : t + ln] = True
+            t += ln + int(rng.geometric(1 / [3, 20, 60][w % 3]))
+        rec = elig & ~miss
+        out = matched_blocks_context(rec, elig, seed="s", window_key=w)
+        assert not (out & ~elig).any()
+        assert (elig & ~out).sum() == (elig & ~rec).sum()
+        pos = np.flatnonzero(elig)
+        assert _runs_along((~out)[pos]) == _runs_along((~rec)[pos])
+        assert _hidden_edges((~out)[pos]) == _hidden_edges((~rec)[pos])
+        assert np.array_equal(out, matched_blocks_context(rec, elig, seed="s", window_key=w))
+        moved += not np.array_equal(out, rec)
+    assert moved > 250
+
+
+def test_matched_blocks_placement_is_uniform():
+    """One interior run of length 10 among 100 eligible points: its start is uniform on 1..89 (a recorded
+    point on each side keeps it interior)."""
+    from mnarfm.windows import matched_blocks_context
+
+    elig = np.ones(100, bool)
+    rec = elig.copy()
+    rec[40:50] = False
+    starts = [int(np.flatnonzero(~matched_blocks_context(rec, elig, seed=1, window_key=k))[0]) for k in range(8900)]
+    counts = np.bincount(starts, minlength=90)
+    assert counts[0] == 0 and counts.size == 90 and counts[1:].min() > 60 and counts[1:].max() < 145  # mean 100
+
+
+def test_matched_blocks_placebo_under_markov_blocks():
+    """Under MCAR blocks with geometric spells (M0b = a two-state Markov chain) the control has the mask's own
+    distribution: the hidden share at every position (edges and the origin included) agrees within MC error."""
+    from mnarfm.windows import matched_blocks_context
+
+    rng = np.random.default_rng(5)
+    n, W = 128, 6000
+    p_on, p_off = 1 / 20, 1 / 6  # onset hazard while recording, repair hazard while hidden: m = 0.23
+    elig = np.ones(n, bool)
+    a = np.zeros((W, n))
+    b = np.zeros((W, n))
+    for w in range(W):
+        miss = np.empty(n, bool)
+        state = rng.random() < p_on / (p_on + p_off)  # stationary start
+        for t in range(n):
+            miss[t] = state
+            state = (rng.random() >= p_off) if state else (rng.random() < p_on)
+        a[w] = miss
+        b[w] = ~matched_blocks_context(~miss, elig, seed="pl", window_key=w)
+    prof_a, prof_b = a.mean(0), b.mean(0)
+    se = np.sqrt(2 * 0.23 * 0.77 / W) * 2.0  # spells make positions correlated: a generous factor
+    assert np.abs(prof_a - prof_b).max() < 4 * se
+    assert abs(prof_a[-1] - prof_b[-1]) < 3 * se  # the origin: the edge rule keeps it matched
+
+
+def test_split_bounds_and_named_split(tmp_path):
+    import json
+
+    from build_units import resolve_split
+
+    from mnarfm.windows import split_bounds
+
+    assert split_bounds([0.8, 1.0], 1000) == (800, 1000)
+    assert split_bounds({"index": [100, 5000]}, 1000) == (100, 1000)
+    meta = tmp_path / "dx.json"
+    meta.write_text(json.dumps({"split_index": {"test": [600, 900]}}))
+    assert resolve_split({"split": {"dx": "test", "default": [0.8, 1.0]}}, "dx", meta) == {"index": [600, 900]}
+    assert resolve_split({"split": {"dx": "test", "default": [0.8, 1.0]}}, "dy", meta) == [0.8, 1.0]
+
+
+def test_gap_onsets_respect_the_span_start():
+    from build_units import gap_onsets
+
+    y = np.arange(1000.0)
+    rec = np.ones(1000, bool)
+    rec[[650, 700, 950]] = False
+    ons = gap_onsets([rec], [y], 100, {"index": [600, 1000]}, 100, seed=0, ctx_lo=0)
+    assert [o[1] for o in ons] == [650, 700, 950]
+    ons = gap_onsets([rec], [y], 100, {"index": [600, 1000]}, 100, seed=0, ctx_lo=600)
+    assert [o[1] for o in ons] == [700, 950]  # 650's context would start before the span
+
+
+def test_split_parts_keep_file_order():
+    units = [{"cost": c, "id": i} for i, c in enumerate([1, 6, 1, 6, 4, 1, 4, 1])]
+    for part in split_parts(units, 3):
+        ids = [u["id"] for u in part]
+        assert ids == sorted(ids)
+
+
+def test_placement_and_shape_add_up_to_h1():
+    from aggregate import _gap_ci, _placement_shape
+
+    rng = np.random.default_rng(0)
+    rows = []
+    for e in range(30):
+        for o in range(10):
+            base = 1.0 + rng.random()
+            for arm, mult in (("B0-mnar", 1.07 + 0.02 * rng.random()), ("B0-m0b", 1.03), ("B0-m0", 1.0)):
+                rows.append({"arm": arm, "entity": e, "origin": o, **{f"pl_{t:.2f}": base * mult for t in TAUS}})
+    df = pd.DataFrame(rows)
+    h1 = _gap_ci(df, "B0-mnar", "B0-m0", TAUS, 30, np.random.default_rng(1))[0]
+    ps = _placement_shape(df, TAUS, 30, np.random.default_rng(1))
+    assert abs(ps["placement_rel"] + ps["shape_rel"] - h1) < 1e-12
+    assert abs(ps["shape_rel"] - 0.03) < 1e-9 and ps["shape_verdict"] == "gap>0"
+
+
+def _tiny_setup(tmp_path, monkeypatch):
+    """A 3-entity dataset with a named split, two masks via make_masks' code path, run from tmp_path."""
+    import json
+
+    import yaml
+
+    from mnarfm import io
+
+    monkeypatch.chdir(tmp_path)
+    ys = [np.sin(np.arange(3000.0) / (7 + e)) + 0.1 * e for e in range(3)]
+    io.save_series(ys, "data/processed/dx.parquet", {"split_index": {"test": [2000, 3000]}})
+    cfg = {"run_id": "RT", "data_dir": "data/processed", "mask_dir": "data/masks", "split": {"dx": "test"},
+           "mask_span": {"dx": "test"}, "L": 100, "H": 10, "stride": 10, "n_windows": "all", "tnow_onsets": 40,
+           "taus": TAUS, "shard_size": 25, "unit_refs": True, "model_tasks": {"imp": ["tnow"]},
+           "blocks": [{"datasets": ["dx"], "mechanisms": [{"name": "M2b"}], "rates": [0.3], "seeds": [0, 1],
+                       "arms": {"M2b": ["B0-mnar", "B0-m0", "B0-m0b"]}},
+                      {"datasets": ["dx"], "mechanisms": [{"name": "M0"}], "rates": [0.1], "seeds": [0],
+                       "models": ["fc"]}]}
+    Path("cfg.yaml").write_text(yaml.safe_dump(cfg))
+    import make_masks
+
+    monkeypatch.setattr(sys, "argv", ["make_masks.py", "--config", "cfg.yaml"])
+    make_masks.main()
+    return cfg, json
+
+
+def test_blocks_refs_and_span_end_to_end(tmp_path, monkeypatch):
+    from build_units import build, write_refs
+
+    from mnarfm import io
+    from mnarfm.tasks import resolve_items
+
+    cfg, json = _tiny_setup(tmp_path, monkeypatch)
+    meta = io.load_mask_meta("data/masks/dx/M2b_m30_s0.parquet")
+    assert meta["span"] == [2000, 3000] and abs(np.mean(meta["realised_m"]) - 0.3) < 0.05
+    rec = io.load_mask("data/masks/dx/M2b_m30_s0.parquet", io.load_series("data/processed/dx.parquet"))
+    assert all(r[:2000].all() for r in rec)  # no mechanism gap outside the span
+    refs = {}
+    fc = build(cfg, "fc", refs)
+    write_refs(cfg, refs)
+    tfc = [u for u in fc if u["payload"]["task"] == "tfc"]
+    wins = [w for u in tfc if u["config_id"].endswith("M2b_m30_s0|fc") for w in resolve_items(u["payload"]["windows"], "w")]
+    assert wins == json.loads(Path("units/RT_windows.json").read_text())["dx"]
+    assert all(2000 <= o - 100 and o + 10 <= 3000 for _, o in wins)
+    assert tfc[0]["payload"]["arms"] == ["B0-mnar", "B0-m0", "B0-m0b"]
+    for u in fc:
+        if u["payload"]["task"] == "tnow":
+            assert all(s - 100 >= 2000 for _, s, _ in resolve_items(u["payload"]["onsets"], "o"))
+    imp = build(cfg, "imp", {})
+    assert imp and {u["payload"]["task"] for u in imp} == {"tnow"}
+    assert not any("M0_m10" in u["config_id"] for u in imp)  # block 2 is for model "fc" only
+
+
+def test_duplicate_mask_across_blocks_is_refused(tmp_path, monkeypatch):
+    import pytest
+    from build_units import build
+
+    cfg, _ = _tiny_setup(tmp_path, monkeypatch)
+    cfg["blocks"].append(dict(cfg["blocks"][0]))
+    with pytest.raises(ValueError, match=r"same \(config, shard\)"):
+        build(cfg, "fc", {})

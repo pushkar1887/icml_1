@@ -76,6 +76,25 @@ jobs:
             # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
             python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
           done
+      - name: Publish release masks (config mask_release; json with file_sha256 stays in git)
+        if: inputs.config != 'none' && inputs.config != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DS=$(python -c "import yaml; print(' '.join(yaml.safe_load(open('${{ inputs.config }}')).get('mask_release') or []))")
+          for d in $DS; do
+            # only masks made in this job (untracked); masks already in git stay there
+            NEW=$(git ls-files --others --exclude-standard -- "data/masks/$d/*.parquet")
+            [ -n "$NEW" ] || continue
+            gh release view masks-v1 >/dev/null 2>&1 || gh release create masks-v1 --title "Masks (S3 batch 2 on)" \
+              --notes "Masks named <dataset>--<mask_id>.parquet (plan.md rule 9 and §19 2026-12-06). Check each against file_sha256 in data/masks/<dataset>/<mask_id>.json."
+            stage=$(mktemp -d)
+            for f in $NEW; do cp "$f" "$stage/${d}--$(basename "$f")"; done
+            gh release upload masks-v1 "$stage"/*.parquet --clobber
+            echo "published $(ls "$stage" | wc -l) masks of $d ($(du -sh "$stage" | cut -f1)) to masks-v1"
+            rm -r "$stage"; rm $NEW
+          done
       - name: Commit masks and units
         if: inputs.config != 'none' && inputs.config != ''
         run: |
