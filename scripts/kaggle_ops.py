@@ -6,6 +6,8 @@
     python scripts/kaggle_ops.py quota  --account A1
     python scripts/kaggle_ops.py aggregate --account A1 --units units/R010_S3_b1_chronos2.json   (CPU, no GPU quota)
     python scripts/kaggle_ops.py pull   --account A1 --units units/R010_S3_b1_chronos2.json --agg --dest <dir>
+    python scripts/kaggle_ops.py pool   --account A4 --units u_p1.json,u_p2.json --slims p1/slim.parquet,p2/slim.parquet
+    python scripts/kaggle_ops.py pull   --account A4 --units u_p1.json --pool --dest <dir>
 
 One path for every account: ``kagglesdk >= 0.1.28`` (``KaggleClient``), whose ``ApiSaveKernelRequest``
 has ``machine_shape``. "NvidiaTeslaT4" is Kaggle's "GPU T4 x2" (two GPUs; the runner starts one worker
@@ -24,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -69,9 +72,12 @@ def client(account: str, cred_file: str | None = None):
     return KaggleClient(api_token=token)
 
 
-def slug_for(units: str, smoke_only: bool = False, agg: bool = False) -> str:
-    stem = Path(units).stem.lower().replace("_", "-")
-    return (f"mnarfm-{'smoke-' if smoke_only else ''}{'agg-' if agg else ''}{stem}")[:50]
+def slug_for(units: str, smoke_only: bool = False, agg: bool = False, pool: bool = False) -> str:
+    stem = Path(units).stem.lower()
+    if pool:  # one pooled kernel per model: drop the part suffix (R010_S3_b1_sundial_p1 -> ..._sundial)
+        stem = re.sub(r"_p\d+$", "", stem)
+    stem = stem.replace("_", "-")
+    return (f"mnarfm-{'smoke-' if smoke_only else ''}{'agg-' if agg else ''}{'pool-' if pool else ''}{stem}")[:50]
 
 
 def render(units: str, extra: str, commit: str, smoke: str, template: str = "launcher_template.py",
@@ -148,12 +154,83 @@ def cmd_aggregate(a) -> None:
     print(json.dumps({**meta, "url": resp.url, "version": resp.version_number}, indent=1))
 
 
+def _upload_dataset(api, user: str, slug: str, files: list[tuple[Path, str]]) -> None:
+    """Private dataset ``user/slug`` from local files (name on Kaggle, local path); waits until it is READY."""
+    import requests
+    from kagglesdk.blobs.types.blob_api_service import ApiBlobType, ApiStartBlobUploadRequest
+    from kagglesdk.datasets.types.dataset_api_service import (ApiCreateDatasetRequest, ApiDatasetNewFile,
+                                                              ApiGetDatasetStatusRequest)
+
+    new = []
+    for path, name in files:
+        b = ApiStartBlobUploadRequest()
+        b.type, b.name, b.content_length = ApiBlobType.DATASET, name, path.stat().st_size
+        b.last_modified_epoch_seconds = int(path.stat().st_mtime)
+        r = api.blobs.blob_api_client.start_blob_upload(b)
+        with open(path, "rb") as fh:
+            requests.put(r.create_url, data=fh, timeout=1800).raise_for_status()
+        f = ApiDatasetNewFile()
+        f.token = r.token
+        new.append(f)
+        print(f"uploaded {name} ({path.stat().st_size / 1e6:.1f} MB)", flush=True)
+    c = ApiCreateDatasetRequest()
+    c.owner_slug, c.slug, c.title, c.license_name, c.is_private, c.files = user, slug, slug, "unknown", True, new
+    resp = api.datasets.dataset_api_client.create_dataset(c)
+    if getattr(resp, "error", None):
+        sys.exit(f"dataset create failed: {resp.error} (an existing dataset of that name is not overwritten)")
+    s = ApiGetDatasetStatusRequest()
+    s.owner_slug, s.dataset_slug = user, slug
+    for _ in range(60):
+        st = api.datasets.dataset_api_client.get_dataset_status(s).status.name
+        if st in ("READY", "FAILED", "DELETED"):
+            break
+        time.sleep(10)
+    if st != "READY":
+        sys.exit(f"dataset {user}/{slug}: {st}")
+
+
+def cmd_pool(a) -> None:
+    """Pool one model's slim files from several accounts (each part's aggregation kernel output, pulled) into one
+    CPU kernel on ``--account``: upload them as a private dataset, then aggregate (notebooks/kaggle/pool_template.py)."""
+    units, slims = a.units.split(","), [Path(p).resolve() for p in a.slims.split(",")]
+    if len(units) != len(slims):
+        sys.exit("one slim file per units file")
+    commit, user = _head(a.commit), username(a.account)
+    run_id = json.loads((ROOT / units[0]).read_text(encoding="utf-8"))[0]["run_id"]
+    slug = slug_for(units[0], pool=True)
+    dslug = slug.replace("mnarfm-pool-", "mnarfm-slim-")
+    text = render(a.units, "", commit, "", template="pool_template.py", run_id=run_id)
+    meta = {"slug": f"{user}/{slug}", "dataset": f"{user}/{dslug}", "commit": commit, "run_id": run_id}
+    if a.dry_run:
+        print(json.dumps(meta, indent=1))
+        print(text)
+        return
+    from kagglesdk.kernels.types.kernels_api_service import ApiSaveKernelRequest
+
+    api = client(a.account, a.cred_file)
+    _upload_dataset(api, user, dslug, [(p, f"{Path(u).stem}.slim.parquet") for p, u in zip(slims, units)])
+    req = ApiSaveKernelRequest()
+    req.slug = f"{user}/{slug}"
+    req.new_title = slug
+    req.text = text
+    req.language = "python"
+    req.kernel_type = "script"
+    req.is_private = True
+    req.enable_gpu = False
+    req.enable_internet = True  # clone the repo; rebuild D8/D10 (not in git) for the OS-out arm
+    req.dataset_data_sources = [f"{user}/{dslug}"]
+    resp = api.kernels.kernels_api_client.save_kernel(req)
+    if getattr(resp, "error", None):
+        sys.exit(f"push failed: {resp.error}")
+    print(json.dumps({**meta, "url": resp.url, "version": resp.version_number}, indent=1))
+
+
 def cmd_status(a) -> None:
     from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelSessionStatusRequest
 
     req = ApiGetKernelSessionStatusRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg)
+    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg, a.pool)
     r = client(a.account, a.cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
     print(json.dumps({"kernel": f"{req.user_name}/{req.kernel_slug}", "status": r.status.name,
                       "failure": r.failure_message or ""}))
@@ -168,7 +245,7 @@ def cmd_pull(a) -> None:
     api = client(a.account, a.cred_file).kernels.kernels_api_client
     req = ApiListKernelSessionOutputRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg)
+    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg, a.pool)
     req.page_size = 200
     files, log = [], None
     while True:
@@ -225,7 +302,7 @@ def cmd_quota(a) -> None:
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("push", "status", "pull", "quota", "aggregate"):
+    for name in ("push", "status", "pull", "quota", "aggregate", "pool"):
         p = sub.add_parser(name)
         p.add_argument("--account", required=True, choices=[f"A{i}" for i in range(1, 7)])
         p.add_argument("--cred-file", default=None, help="kaggle.json (A1–A3) or KGAT token file (A4–A6)")
@@ -234,6 +311,7 @@ def main():
         if name in ("status", "pull"):
             p.add_argument("--smoke-only", action="store_true", help="the smoke-only kernel of these units")
             p.add_argument("--agg", action="store_true", help="the aggregation kernel of these units")
+            p.add_argument("--pool", action="store_true", help="the pooled kernel of these (part) units")
     sub.choices["push"].add_argument("--extra", required=True, help="pip extra of the model family (chronos, tirex)")
     sub.choices["push"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["push"].add_argument("--machine", default="NvidiaTeslaT4", choices=MACHINES)
@@ -242,10 +320,14 @@ def main():
     sub.choices["push"].add_argument("--dry-run", action="store_true")
     sub.choices["aggregate"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["aggregate"].add_argument("--dry-run", action="store_true")
+    sub.choices["pool"].add_argument("--slims", required=True, help="comma-separated slim.parquet, one per units file")
+    sub.choices["pool"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
+    sub.choices["pool"].add_argument("--dry-run", action="store_true")
     sub.choices["pull"].add_argument("--dest", required=True)
     sub.choices["pull"].add_argument("--only", default=None, help="comma-separated substrings of files to keep")
     a = ap.parse_args()
-    {"push": cmd_push, "status": cmd_status, "pull": cmd_pull, "quota": cmd_quota, "aggregate": cmd_aggregate}[a.cmd](a)
+    {"push": cmd_push, "status": cmd_status, "pull": cmd_pull, "quota": cmd_quota, "aggregate": cmd_aggregate,
+     "pool": cmd_pool}[a.cmd](a)
 
 
 if __name__ == "__main__":
