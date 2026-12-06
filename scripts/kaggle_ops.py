@@ -180,13 +180,18 @@ def _upload_dataset(api, user: str, slug: str, files: list[tuple[Path, str]]) ->
         sys.exit(f"dataset create failed: {resp.error} (an existing dataset of that name is not overwritten)")
     s = ApiGetDatasetStatusRequest()
     s.owner_slug, s.dataset_slug = user, slug
+    st = "?"
     for _ in range(60):
-        st = api.datasets.dataset_api_client.get_dataset_status(s).status.name
-        if st in ("READY", "FAILED", "DELETED"):
+        try:  # a KGAT token got 403 here right after create (R010 pool); the kernel push is the real test
+            st = api.datasets.dataset_api_client.get_dataset_status(s).status.name
+        except Exception as e:  # noqa: BLE001
+            st = f"status unavailable ({type(e).__name__})"
+        if st in ("READY", "FAILED", "DELETED") or st.startswith("status unavailable"):
             break
         time.sleep(10)
-    if st != "READY":
+    if st in ("FAILED", "DELETED"):
         sys.exit(f"dataset {user}/{slug}: {st}")
+    print(f"dataset {user}/{slug}: {st}", flush=True)
 
 
 def cmd_pool(a) -> None:
@@ -208,7 +213,10 @@ def cmd_pool(a) -> None:
     from kagglesdk.kernels.types.kernels_api_service import ApiSaveKernelRequest
 
     api = client(a.account, a.cred_file)
-    _upload_dataset(api, user, dslug, [(p, f"{Path(u).stem}.slim.parquet") for p, u in zip(slims, units)])
+    if a.reuse_dataset:
+        print(f"reusing dataset {user}/{dslug} (no upload)", flush=True)
+    else:
+        _upload_dataset(api, user, dslug, [(p, f"{Path(u).stem}.slim.parquet") for p, u in zip(slims, units)])
     req = ApiSaveKernelRequest()
     req.slug = f"{user}/{slug}"
     req.new_title = slug
@@ -323,6 +331,7 @@ def main():
     sub.choices["pool"].add_argument("--slims", required=True, help="comma-separated slim.parquet, one per units file")
     sub.choices["pool"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["pool"].add_argument("--dry-run", action="store_true")
+    sub.choices["pool"].add_argument("--reuse-dataset", action="store_true", help="the slim dataset exists: push only")
     sub.choices["pull"].add_argument("--dest", required=True)
     sub.choices["pull"].add_argument("--only", default=None, help="comma-separated substrings of files to keep")
     a = ap.parse_args()
