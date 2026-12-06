@@ -109,3 +109,13 @@ def test_delta_vs_m0_recovers_a_known_shift(n_ent):
     d, lo, hi, kind = agg.delta_mean_ci(arm(-0.2, "a"), arm(0.0, "b"), rng)
     assert kind == ("entity-paired" if n_ent >= 20 else "gap-independent")
     assert lo < -0.2 < hi and hi < 0 and abs(d + 0.2) < 0.1
+
+
+def test_chronos3_classes_define_predict():
+    """R014: Chronos3Small was inserted mid-class, leaving Chronos3 with the abstract predict_quantiles."""
+    from mnarfm.models.base import Forecaster
+    from mnarfm.models.chronos3 import Chronos3, Chronos3Small
+
+    for cls in (Chronos3, Chronos3Small):
+        assert cls.predict_quantiles is not Forecaster.predict_quantiles, cls.__name__
+    assert Chronos3Small.model_id == "amazon/chronos-3-small" and Chronos3.model_id == "amazon/chronos-3-base"
