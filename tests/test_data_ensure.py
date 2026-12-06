@@ -107,3 +107,15 @@ def test_mask_without_file_or_hash_is_an_error(tmp_path):
     p.with_suffix(".json").write_text(json.dumps({"m": 0.3}))
     with pytest.raises(FileNotFoundError, match="no file_sha256"):
         data.ensure_mask(p)
+
+
+def test_values_hash_ignores_nan_bit_patterns(tmp_path):
+    """A value hash treats every NaN alike: a build holding negative NaN (x86 invalid ops) hashes the same as
+    its own parquet copy, which comes back with canonical NaN (D1's release copy failed on this, R014)."""
+    neg = np.frombuffer(np.uint64(0xFFF8000000000000).tobytes(), np.float64)[0]
+    y = np.array([1.0, np.nan, 3.0, neg, -0.0])
+    p = tmp_path / "x.parquet"
+    io.save_series([y], p, {})
+    assert json.loads(p.with_suffix(".json").read_text())["values_sha256"] == io.values_sha256(io.load_series(p))
+    assert io.values_sha256([np.array([np.nan])]) == io.values_sha256([np.array([neg])])
+    assert io.values_sha256([np.array([1.0, np.nan])]) != io.values_sha256([np.array([np.nan, 1.0])])

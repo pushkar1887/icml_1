@@ -17,12 +17,19 @@ import pandas as pd
 
 
 def values_sha256(ys) -> str:
-    """Hash of the float32 values in entity order: proves an in-session rebuild equals the committed data."""
+    """Hash of the float32 values in entity order: proves an in-session rebuild equals the committed data.
+
+    Every NaN is hashed as the canonical quiet NaN: parquet stores NaN as null and reads it back canonical, so
+    a raw bit-pattern hash of an in-memory build (x86 invalid operations give *negative* NaN) disagreed with its
+    own file. Found 2026-12-06 when D1's release copy failed its committed hash (R014 prepare); D9/D11 had only
+    canonical NaN, D8/D10/D12 none, so their hashes are unchanged."""
     import hashlib
 
     h = hashlib.sha256()
     for y in ys:
-        h.update(np.asarray(y, np.float32).tobytes())
+        a = np.array(y, np.float32)
+        a[np.isnan(a)] = np.float32(np.nan)
+        h.update(a.tobytes())
     return h.hexdigest()
 
 

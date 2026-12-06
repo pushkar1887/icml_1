@@ -51702,5 +51702,9 @@
   322872,
   322872
  ],
- "values_sha256": "b505374cc4507d157d36dd00f30354af1257561824a28bc87f785e3dc6d41e1c"
+ "values_sha256": "2f005ed4724e199f4e1e50cd4bf8a7b5f20a6482134c26021d27aa54923bc901",
+ "values_sha256_history": {
+  "build (R012d, raw NaN bits)": "b505374cc4507d157d36dd00f30354af1257561824a28bc87f785e3dc6d41e1c",
+  "note": "2026-12-06: recomputed from the data-v1 copy with NaN canonicalised (io.values_sha256); the build's hash differed only in NaN bit patterns, which parquet does not keep"
+ }
 }
