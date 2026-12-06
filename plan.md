@@ -14,7 +14,7 @@
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
 | Current stage | **S3 batch 1 done (R010, all six models); batch 2 (R014) running on Kaggle.** S0 **passed** (R004). S1 **passed** for T1–T5 and the history checks (R007). S2 **done** (R006, R005). G2a **done** (R009). R010: T-now bias in 30/30 cells; H1 resolved > 0 on D12 only (6/6), < 0 on D11 (6/6); Q14 closed; Q15 opened. Extra rows: Chronos-3 (small) and TS-ICL pass S0 (R011c, R013). Tier R: D1 built and published (R012d). Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
 | Execution horizon | **S0 → S1 → S2 → G2a → S3 (Tier B now; Tier R as each builder lands, D1 first) → G2b → S4.** H1–H7 pass marks are frozen; G2b chooses the framing and the fix before any S4 data are seen |
-| Last updated | 2026-12-07 (R014 measured run times and ETA; Chronos-3 base wrapper fix `34f898c`) |
+| Last updated | 2026-12-07 (R014 measured run times and ETA; Chronos-3 base wrapper fix `34f898c`; GPU budget for S3–S6 recomputed from measured costs, §12.2–12.3) |
 | Next action | (1) R014: 11 of 17 kernels done (all units `ok`); since 00:57 the last six run on A2 and A4 only. Measured cost ≈ 45 session-h (§20 R014 run times); GPU work ends ≈ 05:30–06:15 on 2026-12-07 if the three kernels queued at 02:00 start by ≈ 02:15 (each queue glitch adds its own delay), then pooling of the parted models, aggregation and the predictions in §20 R014. (2) D1 shadow redesign before S4; the other Tier R builders (D2–D7). (3) G2b with Q11 (H1 framing), Q13 and Q15 (R014's placement/shape split answers most of Q15) |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
@@ -1059,10 +1059,10 @@ Each stage has a gate. Do not start the next stage until the gate result is logg
 | **S0** Setup | **done, gate passed** 2026-12-04 (R004) | Working pipeline, data, checks | Package skeleton; **laws L1–L19 as unit tests** (§5.4); `ci.yml`; 2×T4 runner (§12.7); data jobs for **Tier B + D0 first** (small, fast), then Tier R; Kaggle launcher smoke test on **all six accounts** (one model family each, §12.6); L6 equivariance check per model; secrets; S0 checks (below) | Actions + 6 short Kaggle sessions | 3 days | CI green; one end-to-end Kaggle run per account; every model environment loads and passes L6, **or its L6 failure is explained by a verified mechanism** (§5.5, e.g. t0's raw-0 fill; §19); ≥ 6 datasets processed | → S1, S2 / fix |
 | **S1** Theory checks | **done, gate passed** for T1–T5 + history 2026-12-04 (R007); T6, T7 not checked | Numbers before proofs | D0: T1 predicted vs measured bias and PIT; T2 scale bias; T3 Hill + grid-truncated mass; T4 π recovery; T5 with injected prior error; T6 bound coverage; T7 lag vs shadow GMM; history-iteration convergence | Actions CPU | 1–2 days (parallel with S2) | Formulas within Monte Carlo error | → write proofs / adjust statements |
 | **S2** Probe (**kill gate**) | **done** 2026-12-04; gate **half met**, kill rule **does not fire** → G2 (R006) | Is the effect real, and *which law explains it*? | D8 (ETTh1), D11 (PEMS-BAY, **1,000 windows**, power §7.3), D9 (or D1 if ready). **Gate models: Chronos-2 + TiRex (frozen).** Also run, in parallel on A3–A6 for information only: TimesFM 2.5, Moirai 2.0, Sundial, t0. Mechanisms M0, M2a-up, M2b at m = 30%; 3 seeds; T-fc + T-now. **Cheap diagnostics in the same pass:** B0-LI; B4 oracle context; oracle-scale (H4, Chronos-2/TiRex/Moirai); B1 oracle-π tilt on T-now (CPU post-processing of the saved quantile grids, no extra GPU); grid-truncation mass (L11). **Measures throughput** for every model | Kaggle A1–A6 in parallel | 4–8 GPU-h in total (≤ 2 per account) | H1 CI excludes 0 for both gate models on ≥ 2 of 3 datasets; T-now bias sign as T1 predicts | → **G2** (§11.1) / **kill rule** (§2) |
-| **S3** Full audit | **batch 1 done** (R010): primary configs (M0, M0b, M2a-up, M2b at m = 30%, 5 seeds) on D8–D12, all six models, windows sized in R009. **Batch 2 preparing** (R014): other mechanisms, m = 10%, sweeps, D1, Q15 re-run with B0-m0b, Chronos-3 and TS-ICL rows. Tier R D2–D7 follow | C1 (H1–H4, E1, E2) | 6 TSFMs × 12 datasets × 11 mechanisms × m ∈ {10, 30}% × 3 seeds (5 for primary) × T-fc + T-now; imputation FMs on T-now; oracle-scale intervention (H4); rate sweep 5/50% for M0 and M2a-up | Kaggle A1–A6 in parallel (allocation set at G2) | 40–70 session-h (recompute after S2) | Damage grows with selection strength; bias matches T1; normalisation explains part of it | → S4 / reframe as "effect only in X" |
-| **S4** Method | not started | C3 (H5–H7) | π fits (Actions); B1, B2, B2-tail, B2-lag, B2-shadow; Γ-bounds; ablations; fix chosen at G2 (§11.1); B3 LoRA only if G2's training rule fires | Actions + Kaggle | 15–30 GPU-h | B2 removes ≥ 50% of the gap; failures exactly where T5/T7 say | → S5 / analyse which step fails |
-| **S5** Real MNAR | not started | External validity (E4) | §9.3 analyses for D1–D7 | Actions + Kaggle | 5–10 GPU-h | Same direction as semi-synthetic; D5 π̂ matches the neighbour-wind curve | → S6 / report as a limitation |
-| **S6** Baselines + robustness | not started | Reviewer questions | PyPOTS imputers; GRU-D; not-MIWAE/PRDIM/DMM (PRDIM-protocol track, E3); L sweep {256, 512, 2048}; m sweep; π-family misspecification; mechanism-mismatch matrix; leakage split; post-release period | Kaggle A6 + others | 35–60 GPU-h | Conclusions stable | → write up |
+| **S3** Full audit | **batch 1 done** (R010): primary configs (M0, M0b, M2a-up, M2b at m = 30%, 5 seeds) on D8–D12, all six models, windows sized in R009. **Batch 2 running** (R014): other mechanisms, m = 10%, sweeps, D1, Q15 re-run with B0-m0b, Chronos-3 and TS-ICL rows. Tier R D2–D7 follow | C1 (H1–H4, E1, E2) | 6 TSFMs × 12 datasets × 11 mechanisms × m ∈ {10, 30}% × 3 seeds (5 for primary) × T-fc + T-now; imputation FMs on T-now; oracle-scale intervention (H4); rate sweep 5/50% for M0 and M2a-up | Kaggle A1–A6 in parallel (allocation set at G2) | ≈ 134 session-h: R010 6.9 + R014 ≈ 44 measured; Tier R D2–D7 ≈ 81 at 5,000 windows each (§12.3) | Damage grows with selection strength; bias matches T1; normalisation explains part of it | → S4 / reframe as "effect only in X" |
+| **S4** Method | not started | C3 (H5–H7) | π fits (Actions); B1, B2, B2-tail, B2-lag, B2-shadow; Γ-bounds; ablations; fix chosen at G2 (§11.1); B3 LoRA only if G2's training rule fires | Actions + Kaggle | 7–14 session-h (K = 4–8, three fast TSFMs; §12.3) | B2 removes ≥ 50% of the gap; failures exactly where T5/T7 say | → S5 / analyse which step fails |
+| **S5** Real MNAR | not started | External validity (E4) | §9.3 analyses for D1–D7 | Actions + Kaggle | ≈ 0.3 session-h (§12.3) | Same direction as semi-synthetic; D5 π̂ matches the neighbour-wind curve | → S6 / report as a limitation |
+| **S6** Baselines + robustness | not started | Reviewer questions | PyPOTS imputers; GRU-D; not-MIWAE/PRDIM/DMM (PRDIM-protocol track, E3); L sweep {256, 512, 2048}; m sweep; π-family misspecification; mechanism-mismatch matrix; leakage split; post-release period | Kaggle A6 + others | ≈ 55–105 session-h; trained baselines not yet timed (§12.3) | Conclusions stable | → write up |
 | **S7** Write | not started | Paper | Figures, tables, appendix proofs, code + mask release | Laptop | 10 days | Full draft by 2027-01-12 | → submit |
 
 **Gate scorecards (2026-12-05): what passed, what failed.**
@@ -1225,21 +1225,62 @@ Moirai 2.0 **1,914**, t0 **317**, Chronos-2 **301**, TimesFM 2.5 **202**, TiRex 
 (100 samples per window; the slowest by 8×). These replace the table above for S3 planning. The other
 bottleneck is the T4×2 queue: two S2 kernels waited about 55 min before starting (R005).
 
+**Status (2026-12-07): cost model from R014** (11 finished kernels, ≈ 29,000 units, every unit `ok`). The
+budgeting unit is one **arm-pass over 250 windows**: a T-fc unit runs 3–5 arms on 250 windows, a T-now unit
+one pass over up to 250 gaps at about the same cost. Seconds per arm-pass on one T4 (median over units):
+
+| Model | D1 | D8 | D9 | D10 | D11 | D12 |
+|---|---|---|---|---|---|---|
+| Sundial | 11.1 | 10.8 | 10.9 | 10.6 | 10.9 | 11.1 |
+| TiRex | 2.1 | 1.8 | 5.2 | 1.8 | 1.9 | 3.6 |
+| TimesFM 2.5 | 1.6 | 1.2 | 1.4 | 1.4 | 1.3 | 1.5 |
+| t0 | 1.2 | 0.8 | 0.9 | 0.6 | 0.9 | 0.9 |
+| Chronos-2 | 1.1 | 0.9 | 1.1 | 0.5 | 0.9 | 1.0 |
+| Moirai 2.0 | 0.4 | 0.2 | 1.2 | 0.2 | 0.2 | 0.3 |
+
+Session wall = Σ unit seconds / 2 (both T4s busy) + 1–3 min (clone, install, weights, S0 smoke). This
+reproduces every finished R014 kernel within 6% (e.g. Sundial part 5.79 h predicted, 5.62–5.91 measured).
+Sundial costs ≈ 11 s per pass on every set (100 samples per window), so its cost scales with windows only;
+it is **64% of a six-model pass**. Chronos-3 (small 53, base 15 windows/s) and TS-ICL (89) are costed
+from their S0 speeds relative to Chronos-2 until R014 measures them. S4–S6 budgets (§12.3) use this table.
+
 ### 12.3 Budget
 
-| Stage | Workload | Where | Hours |
-|---|---|---|---|
-| S0 data + CI | 13 data jobs, tests | Actions | ~15–25 runner-h (free) |
-| S1 theory | D0 simulations | Actions | ~5–10 runner-h (free) |
-| S2 probe | 3 datasets × 6 models (2 gate + 4 informative) × 3 mechanisms × 3 seeds × 500–1,000 windows × 2 tasks + diagnostics (B0-LI, B4, oracle-scale) | Kaggle A1–A6 | 4–8 GPU-h |
-| S3 audit | 12 datasets × ~1,000 windows × ~20 configs × 3 seeds × 6 models × 2 tasks ≈ 4–5M forecasts (+ imputation FMs) | Kaggle A2–A5 | 40–70 |
-| S4 method | K = 4–8 re-runs for 3 TSFMs on primary mechanisms; ablations; optional LoRA | Kaggle + Actions | 15–30 |
-| S5 real MNAR | §9.3 | Kaggle + Actions | 5–10 |
-| S6 baselines + robustness | PyPOTS (12 sets × 3 models), GRU-D, MNAR specialists, sweeps | Kaggle A6 + others | 35–60 |
-| **Total GPU** | | | **~100–175 session-h** |
+**Recomputed 2026-12-07 from measured costs** (R010, R014; cost model in §12.2). Session-h = Kaggle
+quota hours (1× wall on T4×2). *Measured*: logged wall time. *Model*: §12.2 table × windows × passes / 2.
+*Estimate*: no timing exists yet. Tier R sets are costed at D1's size (5,000 windows); a smaller set
+scales linearly (2.7 session-h per 1,000 windows for D1's block).
 
-**Capacity:** ~180 session-h per week, so the GPU work fits in weeks 2–5 with slack. The laptop is
-needed only for editing and reading results.
+| Stage | Workload | Basis | Session-h | Old estimate |
+|---|---|---|---|---|
+| S0 + S2 | smokes, probe | measured | ≈ 2 | 4–8 |
+| S1 | D0 simulations | Actions (free) | 0 | — |
+| S3 batch 1 (R010) | primary configs, Tier B, 6 models | measured | 6.9 (+ 1.7 for an unused queue duplicate) | ≈ 8 |
+| S3 batch 2 (R014) | rest of the Tier B grid, D1, Q15 re-run, Chronos-3, TS-ICL | 33.8 measured + 10.3 model | ≈ 44 | 40 ± 30% |
+| S3 Tier R D2–D7 | D1's block per set: primary configs, 6 core models + Chronos-3 small + TS-ICL (core 11.9, Sundial 7.2, extra rows 1.6) | model, from D1's measured units | 13.5 per set → **≈ 81** | — |
+| **S3 total** | | | **≈ 134** | 40–70 |
+| S4 | TILT B2 T-fc: K passes × {M2a-up, M2b} × 5 seeds × 12 sets × Chronos-2, TiRex, TimesFM 2.5 (≈ 1.25 h per K); history iteration on Tier B; outage T-now draws (+ ≈ 10%) | model | **7 (K = 4) – 14 (K = 8)**. Options: Sundial as a TILT model + 10 / + 20; B3 LoRA (only if G2's rule fires) 3–6, estimate | 15–30 |
+| S5 | B0 + TILT (K = 8) on ≤ 500 real-gap windows per Tier R set, 6 models | model | **≈ 0.3** (3 at 5,000 windows) | 5–10 |
+| S6, TSFM runs | L 256 on R010's grid | R010 measured (cost ≤ L 512) | ≈ 6 | |
+| | L 2048 on R010's grid (D10, D12 too short) | estimate: 4× for patch-token models, 2× for Sundial; **speed smoke first** | 12–30 | |
+| | m sweep, π-family misspecification, mechanism-mismatch matrix (TILT K = 8, 3 TSFMs, Tier B) | model | ≈ 5 | |
+| | post-release period, leakage split | model | < 0.5 | |
+| S6, trained baselines | SAITS, ImputeFormer, CSDI (12 sets); GRU-D (12); not-MIWAE, PRDIM, DMM (PRDIM track, 3 sets) | estimate (train + infer on a T4; CSDI's diffusion sampling dominates); **timing smoke on A6 first** | 30–65 | |
+| **S6 total** | | | **≈ 55–105** | 35–60 |
+| **Total GPU** | | | **≈ 195–265** (285 with Sundial in TILT); ≈ 45 spent by 2026-12-07 02:30 | 100–175 |
+
+**What the measurements change.** (1) S3 is ≈ 2× the old range, and Sundial drives it: 52% of R014 and
+7.2 of D1's 13.5 h. Sundial on Tier R at 2,000 windows instead of 5,000 saves ≈ 26 h, and Sundial on D1
+plus two Tier R sets saves ≈ 29 h. Either change needs R009's power check and is a G2b decision (§11.1),
+not a budget one. (2) S4 and S5 are cheaper than planned, because TILT's GPU cost is only K re-runs of B0
+on the MNAR masks of three fast models. (3) The S6 range is mostly the trained baselines, which have
+never been timed. One timing smoke (one set, each imputer, on A6) turns that row into a model number.
+(4) Kernels: split anything projected above 4.5 h. A D1-size Sundial block (7.2 h) runs as 2 parts.
+
+**Capacity:** 180 session-h per week (6 × 30) nominal, refreshed weekly (next 2026-12-12). The
+remaining ≈ 150–220 h fit in weeks 3–5 at full use. The binding limit has been the queue, not the
+quota: R014's 44 h are taking ≈ 11–12 h of wall time over six accounts, with ≈ 10 kernels stuck in QUEUED for
+10 min to 4 h each. The laptop is needed only for editing and reading results.
 
 **Status (2026-12-05): spent so far.** S0 + S2 used about 2 Kaggle session-hours in total by the logged
 wall times (quota is charged at 1× wall time on T4×2; two sessions were not timed), against the 4–8 h
@@ -1660,6 +1701,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-06 | **Tier R masks are made on the scored split only (`mask_span`)**, and from S3 batch 2 on **new masks are assets of the release `masks-v1`**, one tar per run and dataset (`<run_id>--<dataset>.tar`, named in each json's `release_asset`; per-file assets hit GitHub's upload rate limit, R014 prep attempt 4). Git keeps each mask's json with `file_sha256`; `ensure_mask()` fetches the archive once and checks each mask. T-now contexts must lie inside the span. D1: span = test years 2020–2024 (8.8M points), so ỹ and the L17 rate are those of the test years | L17 has to hold where the windows are. D1's 36-year record drifts (raw NaN 16.5% in calibration vs 3.2% in test, flow regimes), so calibrating on the whole record would miss m in the test years: the D9 caveat, generalised. Sizes: one scattered 30% D1 mask is ~4–5 MB even on the span, so batch 2 adds ~140 MB for D1 and ~75 MB for Tier B. That is rule 9 territory, and every kernel clones all of git. From the release, a kernel fetches only the masks it uses | Claude |
 | 2026-12-06 | **S3 batch 2 design (R014, `configs/S3_b2.yaml`).** (1) `blocks`: several grids per run, each with its own models, tasks and arms. (2) Units point into one windows file and one onsets file per run (`unit_refs`), 250 windows per shard. (3) Arms: pointwise selection [B0-mnar, B0-m0, OS-mnar], so L7 is tested by direction (T2: the recorded scale shrinks under up, down, polar and censoring and grows under M5); outages [B0-mnar, B0-m0, B0-m0b]; LI arms only on D1's primary configs. (4) Tier B windows reuse R010's seed, so rows pair across batches and the Q15 re-run repeats R010's B0 arms. (5) Chronos-3 small runs on the primary configs (Tier B + D1) and base on D11 only; TS-ICL runs T-now on every mask. (6) **M4 deferred**: it needs multichannel mask wiring and is on the cut list. (7) M0c runs one step per gap: exactly equal to the step-by-step definition (test: 160 random series with NaN), about 25× faster. (8) M1 runs one seed: it is deterministic | Batch 2 is about 5× batch 1 (≈ 40 GPU-h). Inline windows would make each units file ~100 MB. M0c's per-step loop took 45 s per million points, i.e. hours of the Actions job at D11/D1 scale | Claude |
 | 2026-12-06 | **The S0 smoke tests L6 on the model's own standardised contexts** (`z = (x − loc_i)/s_i`, then `f(3 + 2z) = 3 + 2f(z)`, threshold unchanged); the raw-unit version becomes `L6_raw` (informational, with the worst window's level / scale ratio); constant contexts are counted and skipped (eps branch) | R014 canary: Chronos-2 "failed" L6 on D1 (1.5e-3) after passing on D11 (1.1e-5) with the same weights. A raw a = 3 is ~0.3 scales on D11 but up to ~100 on D1 (m³/s), so the test measured fp32 rounding of the level, not the law. A law of the model needs a test that means the same on every dataset | Claude |
+| 2026-12-07 | **GPU budget recomputed from measured costs.** Costs are now priced per arm-pass over 250 windows (§12.2), from R014's units. S3 ≈ 134 session-h (was 40–70), S4 7–14 (was 15–30), S5 ≈ 0.3 (was 5–10), S6 55–105 (was 35–60, trained baselines untimed); total ≈ 195–265. Kernels projected above 4.5 h are split | R014 measured 11 kernels; the cost model reproduces each within 6%; Sundial is 64% of a six-model pass | Claude (Pushkar asked) |
 
 ---
 
