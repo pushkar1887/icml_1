@@ -1,0 +1,357 @@
+{
+ "model": "chronos3",
+ "dataset": "data/processed/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 1.1231247626228594e-05,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 1.9479018449783325,
+   "dev_median": 0.1441091448068619,
+   "worst_level_over_scale": 1.4999999999999996,
+   "max_level_over_scale": 1.5000000000000049,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.0001,
+   "pass": false
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.20684266353545236,
+   "dev_median": 0.02221142492777768,
+   "worst_level_over_scale": 9.385218512842458,
+   "max_level_over_scale": 87.78996222943745,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 1.2468726492400286,
+   "dev_median": 0.042651135147175,
+   "worst_level_over_scale": 38.189340870611304,
+   "max_level_over_scale": 342.68475841588725,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 1.959388376895701e-05,
+   "threshold": 3.369374287868578e-05,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 1.1012326716357732,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 3.369374287868578e-05,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 28.506,
+   "windows_per_s": 18.0,
+   "pass": true
+  },
+  "pipeline_parity": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "l6_ablation": {
+   "nu": 1.1231247626228594e-05,
+   "sym1_up1": {
+    "max": 0.20684266353545236,
+    "median": 0.02221142492777768,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     61,
+     12,
+     25
+    ],
+    "windows_per_s": 16.9
+   },
+   "sym1_up0": {
+    "max": 0.47237953728600107,
+    "median": 0.02354838353873243,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     50,
+     27,
+     25
+    ],
+    "windows_per_s": 62.4
+   },
+   "sym0_up1": {
+    "max": 0.2859129253384289,
+    "median": 0.027581949590438762,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     23,
+     12,
+     25
+    ],
+    "windows_per_s": 35.0
+   },
+   "sym0_up0": {
+    "max": 0.619108697037454,
+    "median": 0.03718853370985965,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     7,
+     27,
+     25
+    ],
+    "windows_per_s": 128.2
+   },
+   "model_level": {
+    "out_dev_max": 4.379071372820798,
+    "out_dev_median": 0.4879806094969774,
+    "normed_input_dev_max": 3.337860107421875e-06,
+    "normed_nan_pattern_equal": true
+   },
+   "tiny_sym1_up1": {
+    "max": 0.192991266119437,
+    "median": 0.025421868958814785,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     27,
+     41,
+     25
+    ],
+    "windows_per_s": 487.1,
+    "model_level": {
+     "out_dev_max": 2.2166903140858922,
+     "out_dev_median": 0.33037647316753194,
+     "normed_input_dev_max": 3.337860107421875e-06,
+     "normed_nan_pattern_equal": true
+    }
+   },
+   "mini_sym1_up1": {
+    "max": 0.2935208339981866,
+    "median": 0.029003604754070583,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     41,
+     50,
+     33
+    ],
+    "windows_per_s": 242.3,
+    "model_level": {
+     "out_dev_max": 2.7403861939355885,
+     "out_dev_median": 0.4420329941150084,
+     "normed_input_dev_max": 3.337860107421875e-06,
+     "normed_nan_pattern_equal": true
+    }
+   },
+   "small_sym1_up1": {
+    "max": 0.6987042745958474,
+    "median": 0.032143583256647346,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     44,
+     41,
+     25
+    ],
+    "windows_per_s": 56.7,
+    "model_level": {
+     "out_dev_max": 2.427725199158465,
+     "out_dev_median": 0.6562244716947935,
+     "normed_input_dev_max": 3.337860107421875e-06,
+     "normed_nan_pattern_equal": true
+    }
+   },
+   "large_sym1_up1": {
+    "max": 0.4754322542121271,
+    "median": 0.024139874263376958,
+    "share_gt_1e-3": 1.0,
+    "worst_rows": [
+     50,
+     25,
+     27
+    ],
+    "windows_per_s": 4.8,
+    "model_level": {
+     "out_dev_max": 4.3942713281545664,
+     "out_dev_median": 0.6602209085576162,
+     "normed_input_dev_max": 3.337860107421875e-06,
+     "normed_nan_pattern_equal": true
+    }
+   },
+   "pass": null
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 29.8,
+ "describe": {
+  "model": "chronos3",
+  "missing_path": "NaN + mask; observed-moment InstanceNorm (nanmean, population nan-std) + arcsinh",
+  "native_levels": [
+   0.001,
+   0.005,
+   0.01,
+   0.02,
+   0.03,
+   0.04,
+   0.05,
+   0.06,
+   0.07,
+   0.08,
+   0.09,
+   0.1,
+   0.11,
+   0.12,
+   0.13,
+   0.14,
+   0.15,
+   0.16,
+   0.17,
+   0.18,
+   0.19,
+   0.2,
+   0.21,
+   0.22,
+   0.23,
+   0.24,
+   0.25,
+   0.26,
+   0.27,
+   0.28,
+   0.29,
+   0.3,
+   0.31,
+   0.32,
+   0.33,
+   0.34,
+   0.35,
+   0.36,
+   0.37,
+   0.38,
+   0.39,
+   0.4,
+   0.41,
+   0.42,
+   0.43,
+   0.44,
+   0.45,
+   0.46,
+   0.47,
+   0.48,
+   0.49,
+   0.5,
+   0.51,
+   0.52,
+   0.53,
+   0.54,
+   0.55,
+   0.56,
+   0.57,
+   0.58,
+   0.59,
+   0.6,
+   0.61,
+   0.62,
+   0.63,
+   0.64,
+   0.65,
+   0.66,
+   0.67,
+   0.68,
+   0.69,
+   0.7,
+   0.71,
+   0.72,
+   0.73,
+   0.74,
+   0.75,
+   0.76,
+   0.77,
+   0.78,
+   0.79,
+   0.8,
+   0.81,
+   0.82,
+   0.83,
+   0.84,
+   0.85,
+   0.86,
+   0.87,
+   0.88,
+   0.89,
+   0.9,
+   0.91,
+   0.92,
+   0.93,
+   0.94,
+   0.95,
+   0.96,
+   0.97,
+   0.98,
+   0.99,
+   0.995,
+   0.999
+  ],
+  "model_id": "amazon/chronos-3-base",
+  "pipeline_options": {
+   "cross_learning": false,
+   "clip_nonnegative": false,
+   "snap_integers": false,
+   "context_upsampling": true,
+   "trend_differencing": false
+  },
+  "symmetric_averaging": true
+ },
+ "all_pass": false
+}

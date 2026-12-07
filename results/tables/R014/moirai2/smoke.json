@@ -1,0 +1,132 @@
+{
+ "model": "moirai2",
+ "dataset": "data/processed/d01_camelsh.parquet",
+ "L": 512,
+ "H": 24,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    24,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0107421875,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 1.4476639744425266e-05,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 8.782538003255318e-05,
+   "dev_median": 1.8477348433973645e-06,
+   "worst_level_over_scale": 58.163106753928794,
+   "max_level_over_scale": 58.163106753928794,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.0001,
+   "pass": true
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.23017794929727656,
+   "dev_median": 1.12025897869709e-06,
+   "worst_level_over_scale": 334.66472166033753,
+   "max_level_over_scale": 474.18798076946297,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 0.19154102399159492,
+   "dev_median": 1.0137010060802397e-05,
+   "worst_level_over_scale": 41182.8165387122,
+   "max_level_over_scale": 63224.83574628083,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.0,
+   "threshold": 4.3429919233275795e-05,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 3.34470973174011,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 4.3429919233275795e-05,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 0.298,
+   "windows_per_s": 1720.9,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 24.3,
+ "describe": {
+  "model": "moirai2",
+  "missing_path": "NaN -> causal-mean fill (gluonts CausalMeanValueImputation) + per-point observed mask; observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "entry": "transform",
+  "oracle_scope": "first",
+  "patch_size": 16,
+  "num_predict_token": 4,
+  "model_id": "Salesforce/moirai-2.0-R-small"
+ },
+ "all_pass": true
+}

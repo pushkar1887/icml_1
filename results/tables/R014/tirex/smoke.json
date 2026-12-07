@@ -1,0 +1,127 @@
+{
+ "model": "tirex",
+ "dataset": "data/processed/d01_camelsh.parquet",
+ "L": 512,
+ "H": 24,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    24,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.003987630208333333,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 0.23286911860102583,
+   "bf16_like": true,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.05284118652343751,
+   "dev_median": 0.0017360448837280273,
+   "worst_level_over_scale": 1.5000000000000002,
+   "max_level_over_scale": 1.5000000000000033,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.6986073558030774,
+   "pass": true
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.14049047321682756,
+   "dev_median": 0.0014163067337547716,
+   "worst_level_over_scale": 7.12091737150804,
+   "max_level_over_scale": 18548.996844701727,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 1.8868946678838687,
+   "dev_median": 0.00282637456275438,
+   "worst_level_over_scale": 2473190.6465902803,
+   "max_level_over_scale": 2473190.6465902803,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.03214634952538741,
+   "threshold": 0.6986073558030774,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 9.429908524147672,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 0.6986073558030774,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 3.234,
+   "windows_per_s": 158.3,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 6.2,
+ "describe": {
+  "model": "tirex",
+  "missing_path": "NaN -> 0 + per-point mask; observed-moment StandardScaler",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ]
+ },
+ "all_pass": true
+}

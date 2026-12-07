@@ -1,0 +1,139 @@
+{
+ "model": "chronos2",
+ "dataset": "data/processed/d01_camelsh.parquet",
+ "L": 512,
+ "H": 24,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
+ ],
+ "n_gpus": 2,
+ "python": "3.13.16",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    24,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.00146484375,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 8.851893347570447e-05,
+   "bf16_like": false,
+   "pass": true
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 4.768371582031251e-06,
+   "dev_median": 4.4703483581542974e-07,
+   "worst_level_over_scale": 1.5000000000000002,
+   "max_level_over_scale": 1.5000000000000033,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.0002655568004271134,
+   "pass": true
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.0014741364592842723,
+   "dev_median": 4.908166881690438e-07,
+   "worst_level_over_scale": 18548.996844701727,
+   "max_level_over_scale": 18548.996844701727,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 0.03233185452326424,
+   "dev_median": 1.2788999334905074e-05,
+   "worst_level_over_scale": 105979.61530298807,
+   "max_level_over_scale": 2473190.6465902803,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 8.08691767915433e-06,
+   "threshold": 0.0002655568004271134,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 1.7816577338991992,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 0.0002655568004271134,
+   "pass": true
+  },
+  "cross_gpu": {
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 1.444,
+   "windows_per_s": 354.6,
+   "pass": true
+  }
+ },
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 23.9,
+ "describe": {
+  "model": "chronos2",
+  "missing_path": "NaN + mask; observed-moment InstanceNorm (nanmean, population nan-std)",
+  "native_levels": [
+   0.01,
+   0.05,
+   0.1,
+   0.15,
+   0.2,
+   0.25,
+   0.3,
+   0.35,
+   0.4,
+   0.45,
+   0.5,
+   0.55,
+   0.6,
+   0.65,
+   0.7,
+   0.75,
+   0.8,
+   0.85,
+   0.9,
+   0.95,
+   0.99
+  ]
+ },
+ "all_pass": true
+}

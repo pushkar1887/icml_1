@@ -1,0 +1,2 @@
+dataset,mechanism,model,n_seeds,n_windows,n_entities,ci,H1_rel_gap,H1_lo,H1_hi,H1_excludes_0,H1_mde80,H1_verdict
+d11_pemsbay,M2b_m30_vs_M0b,chronos3,5,5000,50,entity-cluster,-0.05514283663891803,-0.0779658129641151,-0.03154333603398774,True,0.03315891209294811,gap<0
