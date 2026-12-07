@@ -243,6 +243,8 @@ def tfc_contrast(df, taus, rng):
     (e.g. M2b vs M0b), on the same windows, seeds pooled per window (both arms have the same seed count).
     The two masks hide different points, so the pairing is by window, not by point."""
     cols = [f"pl_{t:.2f}" for t in taus]
+    if df.empty or "arm" not in df.columns:  # TNOW-only models (ts-icl) have no TFC rows and no arm column
+        return pd.DataFrame()
     df = df[df.arm == "B0-mnar"].assign(dataset=df.config_id.str.split("|").str[1], mech=df["mask"].map(_mech))
     rows = []
     for (ds, model), sub in df.groupby(["dataset", "model"]):

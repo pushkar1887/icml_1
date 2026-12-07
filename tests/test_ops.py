@@ -93,6 +93,16 @@ def _aggregate():
     return mod
 
 
+def test_tfc_stats_accept_tnow_only_runs():
+    """R014 ts-icl: a TNOW-only model leaves no TFC rows and no arm column; the TFC tables must come out empty."""
+    import pandas as pd
+
+    agg, rng, taus = _aggregate(), np.random.default_rng(0), [0.1, 0.5, 0.9]
+    d_fc = pd.DataFrame(columns=["run_id", "config_id", "model", "mask", "entity", "onset", "q"])
+    for f in (agg.tfc_table, agg.tfc_pooled, agg.tfc_contrast):
+        assert f(d_fc, taus, rng).empty
+
+
 @pytest.mark.parametrize("n_ent", [40, 8])  # entity-paired and gap-independent branches
 def test_delta_vs_m0_recovers_a_known_shift(n_ent):
     """T-now Δ vs matched M0 (plan §19): a common per-entity offset cancels, the MNAR shift is recovered."""
