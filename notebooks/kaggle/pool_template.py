@@ -3,6 +3,7 @@
 # aggregation kernel left a slim.parquet; kaggle_ops uploaded them as one private dataset, attached here. The
 # tables are rebuilt from the pooled rows, so the bootstrap sees every window once. D8/D10 (not in git, licence)
 # are rebuilt in this session for the OS-out arm, which is why this runs on Kaggle and not on the laptop (rule 8).
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -26,10 +27,14 @@ sh("git", "-C", DST, "checkout", COMMIT)
 sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", DST)
 OUT.mkdir(parents=True, exist_ok=True)
 
-slims = sorted(str(p) for p in Path("/kaggle/input").rglob("*.slim.parquet"))
+# Kaggle mounts inputs through symlinks (R014: rglob found none), so walk with followlinks like aggregate_template
+slims = sorted(str(Path(r) / f) for r, _, fs in os.walk("/kaggle/input", followlinks=True)
+               for f in fs if f.endswith(".slim.parquet"))
 print("slim files:", slims, flush=True)
 n_units = len(UNITS.split(","))
 if len(slims) != n_units:
+    for r, ds, fs in os.walk("/kaggle/input", followlinks=True):  # show what was mounted
+        print(r, ds[:5], fs[:5])
     sys.exit(f"{len(slims)} slim files for {n_units} units files")
 
 units = ",".join(f"{DST}/{u}" for u in UNITS.split(","))
