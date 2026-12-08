@@ -1,0 +1,428 @@
+[
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d02_aqs|M0_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d02_aqs.parquet",
+"mask": "data/masks/d02_aqs/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d02_aqs/M0_m30_s0.parquet",
+"lo": 250,
+"hi": 500
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d02_aqs|M2a-up_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d02_aqs.parquet",
+"mask": "data/masks/d02_aqs/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d02_aqs",
+"lo": 0,
+"hi": 250
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d03_coops|M0_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d03_coops.parquet",
+"mask": "data/masks/d03_coops/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d03_coops/M0_m30_s0.parquet",
+"lo": 250,
+"hi": 500
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d03_coops|M2a-up_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d03_coops.parquet",
+"mask": "data/masks/d03_coops/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d03_coops",
+"lo": 0,
+"hi": 250
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d04_wind|M0_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d04_wind.parquet",
+"mask": "data/masks/d04_wind/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d04_wind/M0_m30_s0.parquet",
+"lo": 250,
+"hi": 500
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d04_wind|M2a-up_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 24,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d04_wind.parquet",
+"mask": "data/masks/d04_wind/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d04_wind",
+"lo": 0,
+"hi": 250
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d05_penmanshiel|M0_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 36,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d05_penmanshiel.parquet",
+"mask": "data/masks/d05_penmanshiel/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d05_penmanshiel/M0_m30_s0.parquet",
+"lo": 250,
+"hi": 500
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d05_penmanshiel|M2a-up_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 512,
+"H": 36,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d05_penmanshiel.parquet",
+"mask": "data/masks/d05_penmanshiel/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d05_penmanshiel",
+"lo": 0,
+"hi": 250
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d06_sepsis|M0_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 48,
+"H": 6,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d06_sepsis.parquet",
+"mask": "data/masks/d06_sepsis/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d06_sepsis/M0_m30_s0.parquet",
+"lo": 250,
+"hi": 500
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d06_sepsis|M2a-up_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 48,
+"H": 6,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d06_sepsis.parquet",
+"mask": "data/masks/d06_sepsis/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d06_sepsis",
+"lo": 0,
+"hi": 250
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tnow|d07_cgm|M0_m30_s0|chronos2",
+"shard_id": 0,
+"cost": 2.5,
+"payload": {
+"model": "chronos2",
+"L": 288,
+"H": 12,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tnow",
+"dataset": "data/processed/d07_cgm.parquet",
+"mask": "data/masks/d07_cgm/M0_m30_s0.parquet",
+"onsets": {
+"ref": "units/R015_S3_b3_onsets.json",
+"key": "data/masks/d07_cgm/M0_m30_s0.parquet",
+"lo": 0,
+"hi": 250
+}
+}
+},
+{
+"run_id": "R015_S3_b3",
+"config_id": "tfc|d07_cgm|M2a-up_m30_s0|chronos2",
+"shard_id": 1,
+"cost": 17.5,
+"payload": {
+"model": "chronos2",
+"L": 288,
+"H": 12,
+"taus": [
+0.1,
+0.2,
+0.3,
+0.4,
+0.5,
+0.6,
+0.7,
+0.8,
+0.9
+],
+"task": "tfc",
+"dataset": "data/processed/d07_cgm.parquet",
+"mask": "data/masks/d07_cgm/M2a-up_m30_s0.parquet",
+"windows": {
+"ref": "units/R015_S3_b3_windows.json",
+"key": "d07_cgm",
+"lo": 250,
+"hi": 500
+},
+"arms": [
+"B0-mnar",
+"B0-m0",
+"B4-full",
+"B0LI-mnar",
+"B0LI-m0",
+"OS-mnar",
+"OS-scale-mnar"
+]
+}
+}
+]
