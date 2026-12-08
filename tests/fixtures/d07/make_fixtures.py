@@ -81,3 +81,11 @@ for k in range(6, 13):
     n = int((4.5 + 0.15 * (k - 6)) * 288)
     keep = np.random.default_rng(k).random(n) > 0.02
     write(f"Subject_{k}.csv", grid(f"2024-01-{k:02d} 00:01:00", n)[keep], glucose(n, k)[keep])
+
+# Header variant of the real Subject 14: glucose column "Readings (CGM / BGM)", columns in another order, 4.5 d.
+# Not named Subject_*.csv, so the main fixture set (12 patients) is unchanged.
+n = int(4.5 * 288)
+v = glucose(n, 14)
+t = grid("2024-01-13 00:03:00", n)
+cols = "EventDateTime,Basal,BolusType,CarbSize,CorrectionDelivered,FoodDelivered,Readings (CGM / BGM),TotalBolusInsulinDelivered,DeviceMode"
+(OUT / "variant_header_14.csv").write_text("\n".join([cols] + [f"{x:%Y-%m-%d %H:%M:%S},,,,,,{y},," for x, y in zip(t, v)]) + "\n")

@@ -38,6 +38,7 @@ def _series(built, pid):
 # ---------------------------------------------------------------- parsing
 def test_fixture_size_and_format():
     assert sum(p.stat().st_size for p in FIX.iterdir()) < 1_000_000
+    assert len(CSVS) == 12
     assert (FIX / "Subject_1.csv").read_text().splitlines()[0].endswith(",CGM")
 
 
@@ -57,6 +58,44 @@ def test_parse_sorts_in_time_order_stably():
     text = "EventDateTime,CGM\n2024-01-01 00:10:00,130\n2024-01-01 00:00:00,100\n2024-01-01 00:05:00,110\n"
     p = d07.parse_csv(io.StringIO(text))
     assert list(p["value"]) == [100, 110, 130]
+
+
+# ---------------------------------------------------------------- header variants (real patient 14 / 8)
+def test_variant_header_of_patient_14_is_found():
+    p = d07.parse_csv(FIX / "variant_header_14.csv", "Subject 14")
+    assert p["column"] == "Readings (CGM / BGM)" and len(p["value"]) == int(4.5 * 288) and p["tag"].sum() == 0
+    series, meta = d07.build_from_csvs({**CSVS, 14: FIX / "variant_header_14.csv"})
+    name = next(n for n in meta["entities"] if n.endswith("/S14"))
+    assert meta["patients"][name]["glucose_column"] == "Readings (CGM / BGM)"
+    assert meta["patients"][next(n for n in meta["entities"] if n.endswith("/S01"))]["glucose_column"] == "CGM"
+    assert len(series[meta["entities"].index(name)]) == int(4.5 * 288)
+
+
+@pytest.mark.parametrize("header", ["﻿EventDateTime,  cgm ", "EventDateTime,Glucose",
+                                    "eventdatetime,READINGS (CGM/BGM)", "Timestamp,CGM (mg/dL)"])
+def test_header_matching_ignores_case_spaces_bom_punctuation(header):
+    cols = header.split(",")
+    tcol, gcol = d07.find_columns(cols)
+    p = d07.parse_csv(io.StringIO(header + "\n2024-01-01 00:00:00,100\n2024-01-01 00:05:00,110\n"), "x")
+    assert (tcol, gcol) == (cols[0], cols[1]) and list(p["value"]) == [100, 110]
+
+
+def test_no_glucose_column_raises_naming_patient_and_header():
+    text = "EventDateTime,Basal,Insulin\n2024-01-01 00:00:00,1,2\n"
+    with pytest.raises(ValueError) as e:
+        d07.parse_csv(io.StringIO(text), "Subject 99")
+    msg = str(e.value)
+    assert "Subject 99" in msg and "glucose" in msg and "'Basal'" in msg and "'Insulin'" in msg
+    with pytest.raises(ValueError, match="Subject 7: no time column"):
+        d07.parse_csv(io.StringIO("When,CGM\n2024-01-01 00:00:00,100\n"), "Subject 7")
+    with pytest.raises(ValueError, match="Subject 98"):                  # the name reaches the error through build
+        d07.build_from_csvs({98: io.StringIO(text)})
+
+
+def test_decimal_readings_like_patient_8_are_kept_and_counted():
+    text = "EventDateTime,CGM\n2024-01-01 00:00:00,163.4\n2024-01-01 00:05:00,40\n2024-01-01 00:10:00,162.4\n"
+    p = d07.parse_csv(io.StringIO(text))
+    assert p["n_decimal"] == 2 and list(p["tag"]) == [0, -1, 0] and p["value"][0] == 163.4
 
 
 # ---------------------------------------------------------------- grid

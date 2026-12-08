@@ -22,6 +22,11 @@ What the CSVs look like (checked on 6 of 25 patients, 2026-12-08), and what the 
   CGM value too, often at the same timestamp as a sensor row (up to 9 copies, forward-filled); in a few stretches
   the file holds two interleaved reading series a minute apart with different values (patient 3, 2023-12-11
   16:45-17:19). The README says the column is "CGM/BGM"; a fingerstick cannot be told apart from the sensor.
+* **Header variants** (all 25 headers read 2026-12-08). Patient 14's glucose column is ``Readings (CGM / BGM)``
+  (columns also in another order); the other 24 say ``CGM``. Patient 8's values are decimals (163.4, 162.4, ...; 6526 of
+  8139 rows non-integer, 40 still the floor), which looks like upstream smoothing or conversion, so its readings are
+  not the sensor's own integers (kept as given, flagged in meta). The glucose column is found by normalised header
+  matching (``GLUCOSE_ALIASES``), and a file with no such column raises an error naming the patient and its header.
 * **Timestamps drift.** Patient 1 is exactly :04:00 every 5 min; others carry seconds that wander by +-0.1 min per
   step, and the phase moves after a sensor change.
 
@@ -70,6 +75,11 @@ SPLIT_SEED = 2007
 BACKOFF_S = 2.0
 TRIES = 5
 LO_TEXT, HI_TEXT = {"LO", "LOW"}, {"HI", "HIGH"}
+# Headers are compared after lower-casing and dropping everything but letters and digits ("Readings (CGM / BGM)" ->
+# "readingscgmbgm"); the first alias present in the file wins. Seen in the real files: "CGM" (24 patients) and
+# "Readings (CGM / BGM)" (patient 14).
+GLUCOSE_ALIASES = ("cgm", "readingscgmbgm", "readingscgm", "cgmmgdl", "sensorglucose", "glucose", "glucosemgdl")
+TIME_ALIASES = ("eventdatetime", "datetime", "timestamp", "time")
 DEVICE = "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]"
 
 
@@ -208,13 +218,39 @@ def fetch_csvs(raw_dir) -> dict[int, Path]:
 
 
 # ---------------------------------------------------------------- parsing and grid
-def parse_csv(source) -> dict:
+def _norm(h) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(h).lower())
+
+
+def find_columns(columns, label="file") -> tuple[str, str]:
+    """(time column, glucose column) of a header, by normalised matching against the alias lists."""
+    by_norm = {}
+    for c in columns:
+        by_norm.setdefault(_norm(c), c)
+    pick = []
+    for kind, aliases in (("time", TIME_ALIASES), ("glucose", GLUCOSE_ALIASES)):
+        hit = next((by_norm[a] for a in aliases if a in by_norm), None)
+        if hit is None:
+            raise ValueError(f"{label}: no {kind} column among the header {list(columns)} "
+                             f"(accepted after normalising: {list(aliases)})")
+        pick.append(hit)
+    return pick[0], pick[1]
+
+
+def parse_csv(source, label="file") -> dict:
     """One patient file -> time-ordered readings.
 
     Returns ``t`` (seconds since the first reading), ``value`` (mg/dL, NaN where censored), ``tag`` (0 reading,
-    -1 LO, +1 HI), ``start`` (Timestamp of the first reading) and ``n_rows`` / ``n_blank`` (rows in the file /
-    rows without a CGM value, which are not readings)."""
-    df = pd.read_csv(source, usecols=["EventDateTime", "CGM"], dtype={"CGM": str})
+    -1 LO, +1 HI), ``start`` (Timestamp of the first reading), ``column`` (the glucose header used) and ``n_rows`` /
+    ``n_blank`` (rows in the file / rows without a CGM value, which are not readings). ``label`` names the patient
+    in errors."""
+    header = pd.read_csv(source, nrows=0, encoding="utf-8-sig" if isinstance(source, (str, Path)) else None).columns
+    if hasattr(source, "seek"):
+        source.seek(0)
+    tcol, gcol = find_columns(header, label)
+    df = pd.read_csv(source, usecols=[tcol, gcol], dtype={gcol: str},
+                     encoding="utf-8-sig" if isinstance(source, (str, Path)) else None)
+    df = df.rename(columns={tcol: "EventDateTime", gcol: "CGM"})
     ts = pd.to_datetime(df["EventDateTime"], format="ISO8601", errors="coerce")
     raw = df["CGM"].str.strip()
     num = pd.to_numeric(raw, errors="coerce")
@@ -226,12 +262,14 @@ def parse_csv(source) -> dict:
     order = np.argsort(ts[keep].to_numpy(), kind="stable")
     t_all = ts[keep].iloc[order]
     if t_all.empty:
-        raise ValueError("no CGM readings in file")
+        raise ValueError(f"{label}: no CGM readings in the file")
     value = num[keep].to_numpy(np.float64)[order]
     tg = tag[keep.to_numpy()][order]
     value = np.where(tg != 0, np.nan, value)
+    n_decimal = int((np.nan_to_num(value) % 1 != 0).sum())
     t = (t_all - t_all.iloc[0]).dt.total_seconds().to_numpy()
-    return {"t": t, "value": value, "tag": tg, "start": t_all.iloc[0], "n_rows": len(df), "n_blank": int((~keep).sum())}
+    return {"t": t, "value": value, "tag": tg, "start": t_all.iloc[0], "column": gcol, "n_decimal": n_decimal,
+            "n_rows": len(df), "n_blank": int((~keep).sum())}
 
 
 def snap(t, value, tag):
@@ -293,7 +331,7 @@ def build_from_csvs(csvs: dict[int, object], source: str = RECORD_URL):
     cand, excluded = {}, {}
     for n, src in sorted(csvs.items()):
         pid = f"S{n:02d}"
-        p = parse_csv(src)
+        p = parse_csv(src, f"Subject {n}")
         y, tags, reported, dropped, conflicts = snap(p["t"], p["value"], p["tag"])
         share, days = float(reported.mean()), len(y) * STEP_S / 86400
         if days < MIN_DAYS:
@@ -304,6 +342,7 @@ def build_from_csvs(csvs: dict[int, object], source: str = RECORD_URL):
             runs = censor_runs(tags)
             cand[pid] = {"y": y, "runs": runs, "info": {
                 "subject": n, "device": DEVICE, "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+                "glucose_column": p["column"], "n_decimal_readings": p["n_decimal"],
                 "start": str(p["start"]), "end": str(p["start"] + pd.Timedelta(seconds=(len(y) - 1) * STEP_S)),
                 "span_days": round(days, 3), "n_slots": int(len(y)), "reported_share": round(share, 5),
                 "observed_share": round(float(np.isfinite(y).mean()), 5), "n_rows": p["n_rows"],
