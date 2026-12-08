@@ -149,3 +149,22 @@ def test_chronos3_classes_define_predict():
     for cls in (Chronos3, Chronos3Small):
         assert cls.predict_quantiles is not Forecaster.predict_quantiles, cls.__name__
     assert Chronos3Small.model_id == "amazon/chronos-3-small" and Chronos3.model_id == "amazon/chronos-3-base"
+
+
+def test_tfc_tail_flags_a_tail_only_loss():
+    """H3: a loss that grows only on extreme windows shows a large rel_pl90_ext and a small rel_mae_all."""
+    import pandas as pd
+
+    agg, rng = _aggregate(), np.random.default_rng(0)
+    rows = []
+    for e in range(30):
+        for o in range(40):
+            ext = o < 4
+            for arm in ("B0-mnar", "B0-m0"):
+                bump = 2.0 if (arm == "B0-mnar" and ext) else 1.0
+                rows.append({"config_id": "tfc|dX|M2a-up_m30_s0|m", "mask": "masks/dX/M2a-up_m30_s0.parquet",
+                             "model": "m", "arm": arm, "entity": e, "origin": o, "extreme": ext,
+                             "pl_0.50": 1.0 * (1.1 if bump > 1 else 1.0), "pl_0.90": 1.0 * bump})
+    t = agg.tfc_tail(pd.DataFrame(rows), [0.1, 0.5, 0.9], rng, B=200)
+    r = t.iloc[0]
+    assert r.n_extreme == 120 and abs(r.rel_pl90_ext - 1.0) < 1e-9 and r.rel_mae_all < 0.02 and r.H3_holds

@@ -240,6 +240,44 @@ def _rate(mech: str) -> str:
     return mech.split("_", 1)[1] if "_" in mech else ""
 
 
+def tfc_tail(df, taus, rng, B=2000):
+    """H3: does the average hide the tail? Per (dataset, mechanism, model) with a matched M0 arm: the relative
+    increase in MAE over all windows (2 x the 0.5 pinball; B0-mnar vs B0-m0) and the relative increase in 0.9
+    pinball on extreme windows (target above the entity's q0.99). H3 holds in a cell if rel_mae_all < 0.5 x
+    rel_pl90_ext. CI on rel_pl90_ext: entities resampled (>= 20) or windows, as elsewhere."""
+    if df.empty or "arm" not in df.columns or "extreme" not in df.columns:
+        return pd.DataFrame()
+    d = df[df.arm.isin(["B0-mnar", "B0-m0"])].assign(dataset=df.config_id.str.split("|").str[1], mech=df["mask"].map(_mech))
+    rows = []
+    for (ds, mech, model), sub in d.groupby(["dataset", "mech", "model"]):
+        if set(sub.arm) != {"B0-mnar", "B0-m0"}:
+            continue
+        w = sub.pivot_table(index=["mask", "entity", "origin"], columns="arm", values=["pl_0.50", "pl_0.90", "extreme"],
+                            aggfunc="first").dropna()
+        if w.empty:
+            continue
+        a50, b50 = w[("pl_0.50", "B0-mnar")].to_numpy(), w[("pl_0.50", "B0-m0")].to_numpy()
+        ext = w[("extreme", "B0-mnar")].to_numpy().astype(bool)
+        a90, b90 = w[("pl_0.90", "B0-mnar")].to_numpy()[ext], w[("pl_0.90", "B0-m0")].to_numpy()[ext]
+        row = {"dataset": ds, "mechanism": mech, "model": model, "n_windows": len(w), "n_extreme": int(ext.sum()),
+               "rel_mae_all": float(a50.sum() / b50.sum() - 1)}
+        if ext.sum() >= 20:
+            ent = w.index.get_level_values("entity").to_numpy()[ext]
+            ids, inv = np.unique(ent, return_inverse=True)
+            if ids.size >= 20:
+                sa, sb = np.bincount(inv, a90), np.bincount(inv, b90)
+                pick = rng.integers(0, ids.size, size=(B, ids.size))
+                boots = sa[pick].sum(1) / sb[pick].sum(1) - 1
+            else:
+                pick = rng.integers(0, a90.size, size=(B, a90.size))
+                boots = a90[pick].sum(1) / b90[pick].sum(1) - 1
+            lo, hi = np.quantile(boots, [0.025, 0.975])
+            row.update(rel_pl90_ext=float(a90.sum() / b90.sum() - 1), ext_lo=float(lo), ext_hi=float(hi))
+            row["H3_holds"] = bool(row["rel_pl90_ext"] > 0 and row["rel_mae_all"] < 0.5 * row["rel_pl90_ext"])
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def tfc_contrast(df, taus, rng):
     """H1 against the pattern-matched control: B0-mnar of the MNAR mask vs B0-mnar of its comparator mask
     (e.g. M2b vs M0b), on the same windows, seeds pooled per window (both arms have the same seed count).
@@ -455,6 +493,7 @@ def main():
         d_fc = add_os_out(d_fc, taus)
     tfc, tfc_p = tfc_table(d_fc, taus, rng), tfc_pooled(d_fc, taus, rng)
     tfc_c = tfc_contrast(d_fc, taus, rng)
+    tfc_t = tfc_tail(d_fc, taus, rng)
     if len(d_now) and units:  # Q16: the standardised last recorded value before each gap (pre-gap level)
         from mnarfm.data import ensure
 
@@ -477,7 +516,7 @@ def main():
     tnow, pts = tnow_table(d_now, taus, rng)
     tnow_p = tnow_pooled(pts, rng) if len(pts) else pd.DataFrame()
     pd.set_option("display.width", 250)
-    for name, tab in [("tfc", tfc), ("tfc_pooled", tfc_p), ("tfc_contrast", tfc_c), ("tnow", tnow), ("tnow_pooled", tnow_p)]:
+    for name, tab in [("tfc", tfc), ("tfc_pooled", tfc_p), ("tfc_contrast", tfc_c), ("tfc_tail", tfc_t), ("tnow", tnow), ("tnow_pooled", tnow_p)]:
         tab.to_csv(dest / f"{name}.csv", index=False)
         print(f"== {name}")
         print(tab.round(4).to_string(index=False))
