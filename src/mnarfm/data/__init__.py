@@ -6,6 +6,7 @@ BUILDERS = {
     "d00_synthetic": "mnarfm.data.d00_synthetic",
     "d01_camelsh": "mnarfm.data.d01_camelsh",
     "d02_aqs": "mnarfm.data.d02_aqs",
+    "d03_coops": "mnarfm.data.d03_coops",
     "d05_penmanshiel": "mnarfm.data.d05_penmanshiel",
     "d07_cgm": "mnarfm.data.d07_cgm",
     "d08_ett": "mnarfm.data.d08_ett",
