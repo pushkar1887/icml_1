@@ -93,6 +93,26 @@ def _aggregate():
     return mod
 
 
+@pytest.mark.parametrize("n_ent", [40, 8])  # entity-paired and gap-independent branches
+def test_hmatched_delta_removes_the_history_confound(n_ent):
+    """Q16: the error depends on the pre-gap level only (a model miscalibrated given h, no MNAR). M0c-like gaps
+    start after high values, M0 gaps anywhere: the raw Δ is far from 0, the h-matched Δ covers 0."""
+    import pandas as pd
+
+    agg, rng = _aggregate(), np.random.default_rng(0)
+
+    def arm(n, zpre_mean, mask):
+        z = rng.normal(zpre_mean, 1.0, n)
+        return pd.DataFrame({"entity": rng.integers(0, n_ent, n), "onset": np.arange(n), "zpre": z,
+                             "ez": -0.4 * z + rng.normal(0, 0.3, n), "mask": mask})
+
+    a, b = arm(4000, 1.2, "M0c"), arm(4000, 0.0, "M0")
+    d_raw, *_ = agg.delta_mean_ci(a, b, rng)
+    d, lo, hi, _ = agg.delta_hmatched_ci(a, b, rng, B=400)
+    assert d_raw < -0.3
+    assert abs(d) < 0.05 and lo <= 0 <= hi
+
+
 def test_tfc_stats_accept_tnow_only_runs():
     """R014 ts-icl: a TNOW-only model leaves no TFC rows and no arm column; the TFC tables must come out empty."""
     import pandas as pd

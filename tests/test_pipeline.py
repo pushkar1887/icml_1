@@ -75,6 +75,22 @@ def test_tfc_task_arms(dataset):
     assert (df.groupby(["entity", "origin"]).n_missing_ctx.nunique() == 1).all()
 
 
+def test_oracle_arms_use_the_full_context_without_b4(dataset):
+    """R014 bug: without a B4-full arm, OS-mnar used the masked context's own moments (= B0-mnar). The oracle
+    now always comes from the complete context; OS-scale-mnar keeps the recorded loc and swaps the scale only."""
+    d, ys, _ = dataset
+    u = _units(d, ys, "tfc")[0]
+    u.payload["arms"] = ["B0-mnar", "B0-m0", "OS-mnar", "OS-scale-mnar"]
+    df = tfc_task({"run_id": u.run_id, "config_id": u.config_id, "shard_id": 0, "payload": u.payload}, "cpu")
+    assert set(df.arm) == {"B0-mnar", "B0-m0", "OS-mnar", "OS-scale-mnar"}
+    key = ["entity", "origin"]
+    w = {a: g.set_index(key).sort_index() for a, g in df.groupby("arm")}
+    cols = [c for c in df.columns if c.startswith("pl_")]
+    moved = lambda a: (w[a][cols] - w["B0-mnar"][cols]).abs().to_numpy().max()  # noqa: E731
+    assert moved("OS-mnar") > 1e-6 and moved("OS-scale-mnar") > 1e-6  # neither repeats B0-mnar
+    assert (w["OS-mnar"][cols] - w["OS-scale-mnar"][cols]).abs().to_numpy().max() > 1e-6  # loc matters
+
+
 def test_tnow_task(dataset):
     d, ys, _ = dataset
     u = _units(d, ys, "tnow")[0]

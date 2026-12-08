@@ -175,6 +175,8 @@ def tfc_table(df, taus, rng):
         d_gap = wql["B0-mnar"] - wql["B0-m0"]
         if "OS-mnar" in wql and d_gap != 0:
             row["oracle_scale_share"] = (wql["B0-mnar"] - wql["OS-mnar"]) / d_gap  # L7 A+B, OS-in ordering
+        if "OS-scale-mnar" in wql and d_gap != 0:
+            row["oracle_scaleonly_share"] = (wql["B0-mnar"] - wql["OS-scale-mnar"]) / d_gap  # H4 as worded
         if "OSout-mnar" in wql and d_gap != 0:
             row["oracle_scale_share_out"] = (wql["B0-mnar"] - wql["OSout-mnar"]) / d_gap  # OS-out ordering
         if "B4-full" in wql:
@@ -217,7 +219,7 @@ def tfc_pooled(df, taus, rng):
         row.update(_placement_shape(agg, taus, n_ent, rng))
         # H4: relative effect of each oracle ordering on B0 (always defined); the share of the H1 gap
         # only when the gap is resolved (CI excludes 0), else the ratio is ill-conditioned
-        for arm, key in (("OS-mnar", "in"), ("OSout-mnar", "out")):
+        for arm, key in (("OS-mnar", "in"), ("OSout-mnar", "out"), ("OS-scale-mnar", "scale")):
             if arm in wql:
                 row[f"OS{key}_rel_vs_b0"] = (wql[arm] - wql["B0-mnar"]) / wql["B0-mnar"]
                 row[f"OS{key}_share"] = (wql["B0-mnar"] - wql[arm]) / d_gap if row["H1_excludes_0"] else np.nan
@@ -305,7 +307,8 @@ def tnow_table(df, taus, rng):
             row["B1_bias_removed"] = 1 - abs(row["B1_signed_err_z"]) / abs(row["signed_err_z"]) if row["signed_err_z"] else np.nan
         rows.append(row)
         sub = sub.assign(ez=ez, above=(y > q[:, i9]).astype(float))
-        pooled.append(sub[["entity", "onset", "ez", "above", "mask"]].assign(model=model, dataset=cfg.split("|")[1], mech=_mech(mask)))
+        keep = ["entity", "onset", "ez", "above", "mask"] + (["zpre"] if "zpre" in sub else [])
+        pooled.append(sub[keep].assign(model=model, dataset=cfg.split("|")[1], mech=_mech(mask)))
     return pd.DataFrame(rows), (pd.concat(pooled) if pooled else pd.DataFrame())
 
 
@@ -339,6 +342,54 @@ def delta_mean_ci(a, b, rng, B=2000):
     return float(a.ez.mean() - b.ez.mean()), float(lo), float(hi), kind
 
 
+def delta_hmatched_ci(a, b, rng, n_strata=10, B=2000):
+    """Q16 (R014): Δ of arm a vs M0 points *matched on the pre-gap level* zpre (the standardised last recorded
+    value before the gap). A MAR mechanism (M0c) starts gaps after high recorded values, so a random M0 compares
+    post-peak points with random ones; T1 predicts Δ = 0 only against points with the same history. M0's points
+    are reweighted to a's zpre distribution over decile strata of a's zpre. CI: entities resampled jointly for
+    both arms when there are >= 20 (as delta_mean_ci), else gaps resampled independently per arm."""
+    a, b = a[a.zpre.notna()], b[b.zpre.notna()]
+    if len(a) < 50 or len(b) < 50:
+        return np.nan, np.nan, np.nan, "too few"
+    edges = np.quantile(a.zpre.to_numpy(), np.linspace(0, 1, n_strata + 1)[1:-1])
+    sa, sb = np.digitize(a.zpre.to_numpy(), edges), np.digitize(b.zpre.to_numpy(), edges)
+    paired = np.union1d(a.entity, b.entity).size >= 20
+    ca = a.entity.to_numpy() if paired else _gap_clusters(a)
+    cb = b.entity.to_numpy() if paired else _gap_clusters(b)
+    ids, inv = np.unique(np.concatenate([ca, cb]), return_inverse=True)
+    ia, ib = inv[: len(ca)], inv[len(ca):]
+    K = ids.size
+    A_s = np.bincount(ia, a.ez.to_numpy(), K)
+    A_n = np.zeros((K, n_strata)); np.add.at(A_n, (ia, sa), 1)
+    B_s = np.zeros((K, n_strata)); np.add.at(B_s, (ib, sb), b.ez.to_numpy())
+    B_n = np.zeros((K, n_strata)); np.add.at(B_n, (ib, sb), 1)
+
+    def est(wa, wb):  # wa, wb: cluster multiplicities
+        na = wa @ A_n
+        w = na / na.sum()
+        mb = (wb @ B_s) / np.where((wb @ B_n) > 0, wb @ B_n, np.nan)
+        ok = np.isfinite(mb)
+        return (wa @ A_s) / na.sum() - np.sum(w[ok] * mb[ok]) / w[ok].sum()
+
+    one = np.ones(K)
+    d = est(one, one)
+    in_a, in_b = np.zeros(K, bool), np.zeros(K, bool)
+    in_a[ia], in_b[ib] = True, True
+    boots = []
+    for _ in range(B):
+        if paired:
+            w = np.bincount(rng.integers(0, K, K), minlength=K).astype(float)
+            boots.append(est(w, w))
+        else:  # independent resampling of each arm's own clusters
+            wa = np.zeros(K); wb = np.zeros(K)
+            pa, pb = np.flatnonzero(in_a), np.flatnonzero(in_b)
+            np.add.at(wa, pa[rng.integers(0, pa.size, pa.size)], 1)
+            np.add.at(wb, pb[rng.integers(0, pb.size, pb.size)], 1)
+            boots.append(est(wa, wb))
+    lo, hi = np.nanquantile(boots, [0.025, 0.975])
+    return float(d), float(lo), float(hi), "entity-paired" if paired else "gap-independent"
+
+
 def tnow_pooled(pts, rng):
     rows = []
     for (ds, mech, model), sub in pts.groupby(["dataset", "mech", "model"]):
@@ -353,6 +404,9 @@ def tnow_pooled(pts, rng):
         if mech.split("_")[0] != "M0" and len(m0):
             d, dlo, dhi, kind = delta_mean_ci(sub, m0, rng)
             row.update(delta_vs_m0=d, d_lo=dlo, d_hi=dhi, d_excludes_0=bool(dlo > 0 or dhi < 0), d_ci=kind)
+            if "zpre" in sub and mech.split("_")[0] in ("M0c", "M2b", "M2c", "M3"):  # outage-type onsets: Q16
+                d, dlo, dhi, kind = delta_hmatched_ci(sub, m0, rng)
+                row.update(delta_hm=d, dh_lo=dlo, dh_hi=dhi, dh_excludes_0=bool(dlo > 0 or dhi < 0))
         ctrl = CONTRASTS.get(mech.split("_")[0])
         if ctrl is not None:  # pattern-matched comparator (M2b vs M0b), same rate
             cb = pts[(pts.dataset == ds) & (pts.model == model) & (pts.mech == f"{ctrl}_{_rate(mech)}")]
@@ -401,6 +455,25 @@ def main():
         d_fc = add_os_out(d_fc, taus)
     tfc, tfc_p = tfc_table(d_fc, taus, rng), tfc_pooled(d_fc, taus, rng)
     tfc_c = tfc_contrast(d_fc, taus, rng)
+    if len(d_now) and units:  # Q16: the standardised last recorded value before each gap (pre-gap level)
+        from mnarfm.data import ensure
+
+        src = {u["config_id"]: u["payload"]["dataset"] for f in units for u in json.loads(Path(f).read_text())
+               if u["config_id"].startswith("tnow")}
+        zpre = np.full(len(d_now), np.nan)
+        cfg_ds = d_now.config_id.map(src)
+        for ds in sorted(cfg_ds.dropna().unique()):
+            ensure(ds)
+            ys = io.load_series(ds)
+            for mask in d_now["mask"][cfg_ds == ds].unique():
+                meta = io.load_mask_meta(mask)
+                mu, sd = np.asarray(meta["entity_mean"]), np.asarray(meta["entity_std"])
+                sel = np.flatnonzero(((cfg_ds == ds) & (d_now["mask"] == mask)).to_numpy())
+                e = d_now.entity.to_numpy()[sel]
+                o = d_now.onset.to_numpy()[sel]
+                pre = np.array([ys[ei][oi - 1] if oi >= 1 else np.nan for ei, oi in zip(e, o)])
+                zpre[sel] = (pre - mu[e]) / sd[e]
+        d_now = d_now.assign(zpre=zpre)
     tnow, pts = tnow_table(d_now, taus, rng)
     tnow_p = tnow_pooled(pts, rng) if len(pts) else pd.DataFrame()
     pd.set_option("display.width", 250)

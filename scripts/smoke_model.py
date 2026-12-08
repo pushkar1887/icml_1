@@ -9,8 +9,10 @@ thresholds do not depend on the data's units.
 
 Check       Law / claim                                              Predicted (written before running)
 shape       interface: (N, H, K), all finite                        holds
-noise_floor f(x + 1e-6 s N(0,1)) vs f(x): the model's own numerical  ~1e-6 for an fp32 model; ~1e-2 for
-            resolution nu (an fp32-sized input change)               a model with bf16 internals (TiRex sLSTM)
+noise_floor f(z + 1e-6 N(0,1)) vs f(z) on the standardised varying   ~1e-6 for an fp32 model; ~1e-2 for
+            contexts L6 uses: the model's own numerical resolution  a model with bf16 internals (TiRex sLSTM)
+            nu. noise_floor_raw: the same on raw x (informational; R014: near-constant D1 baseflow windows gave
+            nu_raw = 3.3 for TimesFM, fp32 rounding of the level over a tiny scale, which made 3 nu vacuous)
 L6          f(3 + 2z) = 3 + 2 f(z)  (b > 0) on the model's own        max |dev| / (2 s_i) < max(1e-4, 3 nu)
             standardised contexts z = (x - loc_i) / s_i (R014: a raw a = 3 is not the same test on every dataset)
 L6_raw      the same on raw x                                        informational: fp32 rounding grows with
@@ -270,10 +272,27 @@ def main():
                   "crossing_share": float(np.mean(np.diff(q, axis=-1) < 0)),
                   "pass": q.shape == (a.n, H, len(taus)) and bool(np.isfinite(q).all())}
 
+    # Windows constant at fp32 resolution (scale <= 1e-6 x level) are outside every scale-relative law: their
+    # deviations measure fp32 rounding of the level over a scale near 0 (R014 D1). They are skipped and counted.
+    varying = np.nanstd(x, axis=1) > 1e-6 * np.maximum(1.0, np.abs(np.nanmean(x, axis=1)))
+    xv, qv, sv = x[varying], q[varying], s[varying]
+    lsv = m.own_loc_scale(xv)
+    z = (xv - lsv[:, :1]) / lsv[:, 1:]
+    qz = m.predict_quantiles(z, H, taus)
+    sz = m.own_loc_scale(z)[:, 1]
+
     def noise_floor():
-        xp = x + (1e-6 * s[:, None]) * np.random.default_rng(7).standard_normal(x.shape)
-        nu = scaled_dev(m.predict_quantiles(xp, H, taus), q, s)
-        return {"nu": nu, "bf16_like": nu > 1e-4, "pass": True}
+        zp = z + (1e-6 * sz[:, None]) * np.random.default_rng(7).standard_normal(z.shape)
+        nu = scaled_dev(m.predict_quantiles(zp, H, taus), qz, sz)
+        return {"nu": nu, "bf16_like": nu > 1e-4, "n_windows": int(len(z)),
+                "n_constant_skipped": int((~varying).sum()), "pass": True}
+
+    def noise_floor_raw():
+        xp = xv + (1e-6 * sv[:, None]) * np.random.default_rng(7).standard_normal(xv.shape)
+        d = np.max(np.abs(m.predict_quantiles(xp, H, taus) - qv) / sv[:, None, None], axis=(1, 2))
+        r = np.abs(lsv[:, 0]) / sv
+        return {"nu_raw": float(d.max()), "nu_raw_median": float(np.median(d)),
+                "worst_level_over_scale": float(r[int(np.argmax(d))]), "pass": None}
 
     def check(key, fn):
         try:
@@ -283,6 +302,7 @@ def main():
         save()
 
     check("noise_floor", noise_floor)
+    check("noise_floor_raw", noise_floor_raw)
     nu = c["noise_floor"].get("nu", 0.0)
 
     # L6 is a law of the model, so it is tested on contexts in the model's own standardisation (loc 0, scale 1),
@@ -291,11 +311,6 @@ def main():
     # level alone (L6_stress 0.03). L6_raw and L6_stress stay informational and record the worst window's
     # level / scale ratio |a + b loc_i| / (b s_i), the quantity that fp32 rounding grows with. Constant contexts
     # (s_i = 0, the model's eps branch) are outside the law and only counted.
-    varying = np.nanstd(x, axis=1) > 0
-    xv, qv, sv = x[varying], q[varying], s[varying]
-    lsv = m.own_loc_scale(xv)
-    z = (xv - lsv[:, :1]) / lsv[:, 1:]
-
     def l6(aa, bb, thresh, xx, qq, ss):
         q2 = m.predict_quantiles(aa + bb * xx, H, taus)
         dw = np.max(np.abs(q2 - (aa + bb * qq)) / (bb * ss)[:, None, None], axis=(1, 2))
@@ -307,8 +322,7 @@ def main():
                 "threshold": thresh, "pass": None if thresh is None else bool(dw[w] < thresh)}
 
     def l6_std():
-        qz = m.predict_quantiles(z, H, taus)
-        return l6(3.0, 2.0, max(THRESH["L6"], 3 * nu), z, qz, m.own_loc_scale(z)[:, 1])
+        return l6(3.0, 2.0, max(THRESH["L6"], 3 * nu), z, qz, sz)
 
     check("L6", l6_std)
     check("L6_raw", lambda: l6(3.0, 2.0, None, xv, qv, sv))

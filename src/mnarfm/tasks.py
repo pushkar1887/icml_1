@@ -7,8 +7,13 @@ T-fc arms (one forward pass each, same windows, plan.md §6.3 and §11.1 G2 diag
             lengths); B0-mnar vs B0-m0b = placement, B0-m0b vs B0-m0 = hole shape (they add up to H1)
   B4-full   the complete context (only raw NaN), the T-fc upper bound
   B0LI-mnar, B0LI-m0, B0LI-m0b  linearly interpolated contexts (impute-then-forecast practice)
-  OS-mnar   MNAR context with the oracle (full-context) loc/scale, H4 / L7; only for models
-            with ``supports_loc_scale``
+  OS-mnar   MNAR context with the oracle (full-context) loc and scale, L7; only for models with
+            ``supports_loc_scale``
+  OS-scale-mnar  MNAR context with its own recorded loc and the full-context scale: H4 as worded (scale only).
+            R014: OS-mnar's full loc carries level information (D1: a few hidden flood hours raise it), which a
+            mean-reverting model turns into a large over-forecast (Chronos-2 +219%), so loc and scale are split.
+  The oracle statistics always come from the complete context, whether or not B4-full is an arm (R014 bug: without
+  a B4-full arm OS-mnar silently used the masked context's own moments, i.e. repeated B0-mnar).
 T-now: forecast-into-gap at gap onsets; every missing point of the gap (up to H steps) is scored.
 """
 
@@ -95,6 +100,8 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
     if not model.supports_loc_scale:
         arms = [a for a in arms if not a.startswith("OS-")]
     ctx = {a: [] for a in arms}
+    oracle = any(a.startswith("OS-") for a in arms)
+    full = []  # the complete contexts, the source of every oracle statistic
     meta = []
     blocks = any(a.endswith("-m0b") for a in arms)
     for e, o in resolve_items(p["windows"], "windows"):
@@ -105,6 +112,7 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
         rec0 = matched_m0_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
         views = {"B0-mnar": lambda: apply_mask(c, rec), "B0-m0": lambda: apply_mask(c, rec0),
                  "B4-full": lambda: apply_mask(c, elig), "OS-mnar": lambda: apply_mask(c, rec),
+                 "OS-scale-mnar": lambda: apply_mask(c, rec),
                  "B0LI-mnar": lambda: interp_fill(apply_mask(c, rec)), "B0LI-m0": lambda: interp_fill(apply_mask(c, rec0))}
         if blocks:
             rec_b = matched_blocks_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
@@ -112,6 +120,8 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
             views["B0LI-m0b"] = lambda: interp_fill(apply_mask(c, rec_b))
         for a in arms:
             ctx[a].append(views[a]())
+        if oracle:
+            full.append(views["B4-full"]())
         q99 = float(np.nanquantile(y, 0.99))
         meta.append({"entity": e, "origin": o, "n_missing_ctx": int((elig & ~rec).sum()),
                      "extreme": bool(np.nanmax(y[o : o + H]) > q99), "target": y[o : o + H]})
@@ -119,7 +129,11 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
     rows = []
     for a in arms:
         x = np.stack(ctx[a])
-        ls = model.own_loc_scale(np.stack(ctx["B4-full"] if "B4-full" in ctx else ctx[a])) if a.startswith("OS-") else None
+        ls = None
+        if a.startswith("OS-"):
+            ls = model.own_loc_scale(np.stack(full))
+            if a == "OS-scale-mnar":  # H4 as worded: the recorded loc, the full-context scale
+                ls = np.stack([model.own_loc_scale(x)[:, 0], ls[:, 1]], axis=-1)
         q = model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs)
         for i, m in enumerate(meta):
             base = {"run_id": unit["run_id"], "config_id": unit["config_id"], "arm": a, "model": p["model"],
