@@ -469,8 +469,8 @@ def main():
                 meta = io.load_mask_meta(mask)
                 mu, sd = np.asarray(meta["entity_mean"]), np.asarray(meta["entity_std"])
                 sel = np.flatnonzero(((cfg_ds == ds) & (d_now["mask"] == mask)).to_numpy())
-                e = d_now.entity.to_numpy()[sel]
-                o = d_now.onset.to_numpy()[sel]
+                e = d_now.entity.to_numpy()[sel].astype(np.int64)  # slims may store these as float
+                o = d_now.onset.to_numpy()[sel].astype(np.int64)
                 pre = np.array([ys[ei][oi - 1] if oi >= 1 else np.nan for ei, oi in zip(e, o)])
                 zpre[sel] = (pre - mu[e]) / sd[e]
         d_now = d_now.assign(zpre=zpre)
