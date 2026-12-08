@@ -5,6 +5,8 @@ the GitHub Actions runner only (rule 7) and never committed."""
 BUILDERS = {
     "d00_synthetic": "mnarfm.data.d00_synthetic",
     "d01_camelsh": "mnarfm.data.d01_camelsh",
+    "d02_aqs": "mnarfm.data.d02_aqs",
+    "d05_penmanshiel": "mnarfm.data.d05_penmanshiel",
     "d08_ett": "mnarfm.data.d08_ett",
     "d09_weather": "mnarfm.data.d09_weather",
     "d10_finance": "mnarfm.data.d10_finance",
