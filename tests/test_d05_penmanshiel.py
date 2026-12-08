@@ -58,10 +58,10 @@ def scada_csv(t: int, a: str, b: str, rows, tz="UTC", header=None) -> bytes:
 
 
 def status_csv(t: int, a: str, b: str, events, tz="UTC") -> bytes:
-    """events: [(start, end, Status, Code, Message, IEC category, Service category)]."""
+    """events: [(start, end, Status, Code, Message, IEC category, Service category[, Duration])]."""
     out = [STATUS_HEAD.format(t=f"{t:02d}", tz=tz, a=a, b=b)]
-    for s, e, st, code, msg, iec, svc in events:
-        out.append(f"{s},{e},00:00:00,{st},{code},{msg},,{svc},{iec}\n")
+    for s, e, st, code, msg, iec, svc, *dur in events:
+        out.append(f"{s},{e},{dur[0] if dur else '00:00:00'},{st},{code},{msg},,{svc},{iec}\n")
     return "".join(out).encode("utf-8")
 
 
@@ -88,6 +88,13 @@ EV_INFO = ("2016-06-03 00:00:00", "2016-06-03 12:00:00", "Informational", "0", "
 EV_WARN = ("2016-06-03 03:00:00", "2016-06-03 03:01:00", "Warning", "77", "Reduced power transformer", "", "Warnings (27)")
 EV_BEFORE = ("2016-05-01 10:00:00", "2016-05-01 11:00:00", "Stop", "20", "Manual stop - on site", "Scheduled Maintenance",
              "Manual stop (service)  (9)")
+# real files contain '-' as a timestamp (D5 build on the runner, 2026-12)
+EV_DASH_DUR = ("2016-06-03 04:05:00", "-", "Stop", "710", "Battery test", "Technical Standby", "Operating states  (28)", "00:30:00")
+EV_OPEN = ("2017-01-01 00:20:00", "-", "Stop", "9210", "Externally stopped", "Out of Electrical Specification",
+           "External stop (grid) (4)", "-")
+EV_BAD_START = ("-", "2016-06-03 05:00:00", "Stop", "20", "Manual stop - on site", "Scheduled Maintenance", "Manual stop (service)  (9)")
+EV_REVERSED = ("2016-06-03 06:00:00", "2016-06-03 05:00:00", "Stop", "21", "Manual stop - remote", "", "Remote stop (30)")
+EV_INFO_DASH = ("2016-06-03 07:00:00", "-", "Informational", "0", "System OK", "Full Performance", "", "-")
 EV_LATE = ("2016-12-31 23:55:00", "2017-01-01 00:03:00", "Stop", "9210", "Externally stopped", "Out of Electrical Specification",
            "External stop (grid) (4)")
 
@@ -114,7 +121,7 @@ def make_fixtures(d: Path) -> None:
         "Turbine_Data_Penmanshiel_01_2017-01-01_-_2018-01-01_1042.csv": scada_csv(1, y17, "2018-01-01", WT01_B),
         "Status_Penmanshiel_01_2017-01-01_-_2018-01-01_1042.csv": status_csv(1, y17, "2018-01-01", [EV_LATE]),
         "Turbine_Data_Penmanshiel_04_2017-01-01_-_2018-01-01_1044.csv": scada_csv(4, y17, "2018-01-01", WT04_B),
-        "Status_Penmanshiel_04_2017-01-01_-_2018-01-01_1044.csv": status_csv(4, y17, "2018-01-01", []),
+        "Status_Penmanshiel_04_2017-01-01_-_2018-01-01_1044.csv": status_csv(4, y17, "2018-01-01", [EV_DASH_DUR, EV_OPEN, EV_BAD_START, EV_REVERSED, EV_INFO_DASH]),
     })
     (d / "static.csv").write_bytes(
         b"\xef\xbb\xbfWind Farm,Title,Alternative Title,Identity,Manufacturer,Model,Rated power (kW),Hub Height (m),Rotor Diameter (m),"
@@ -269,12 +276,38 @@ def test_status_runs(built):
     assert not any(r[0] < 0 for r in runs["WT01"])  # the event of 2016-05-01 lies before the grid: dropped
     late = [r for r in runs["WT01"] if r[2] == "Stop:9210"]
     assert late == [[_idx("2016-12-31 23:50"), 2, "Stop:9210"]]  # in both files, stored once; 23:55..00:03 = 2 cells
-    assert runs["WT01"] == sorted(runs["WT01"]) and runs["WT04"] == []
+    assert runs["WT01"] == sorted(runs["WT01"])
     voc = meta["status"]["vocabulary"]
     assert voc["Stop:64"] == {"message": ["Max. wind speed"], "iec_category": ["Out of Environmental Specification"],
                               "service_category": ["External stop (low wind speed)  (5)"]}
-    assert meta["status"]["counts_all_events_by_status"]["Informational"] == 1
+    assert meta["status"]["counts_all_events_by_status"]["Informational"] == 2
     assert meta["status"]["n_runs"]["WT01"] == len(runs["WT01"])
+
+
+def test_status_dash_timestamps_and_other_bad_tokens(built):
+    _, meta = built
+    w4 = meta["status_runs"]["WT04"]
+    assert w4 == sorted(w4) and len(w4) == 3
+    assert [_idx("2016-06-03 04:00"), 4, "Stop:710"] in w4  # end '-': start 04:05 + Duration 00:30 = 04:35 -> 4 cells
+    assert [_idx("2017-01-01 00:20"), 5, "Stop:9210"] in w4  # open (end and Duration '-'): to the last data row, 01:00
+    assert [_idx("2016-06-03 06:00"), 1, "Stop:21"] in w4  # end before start: one cell
+    assert not any(r[2] == "Stop:20" for r in w4)  # start '-': row skipped
+    tr = meta["status"]["timestamp_rules"]
+    assert {k: tr[k] for k in ("skipped_bad_start", "end_from_duration", "open_end", "end_before_start")} == {
+        "skipped_bad_start": 1, "end_from_duration": 1, "open_end": 1, "end_before_start": 1}
+
+
+def test_read_status_never_crashes_on_odd_rows():
+    odd = status_csv(1, "a", "b", [("NaT", "garbage", "Stop", "1", "m", "", "", "x"),
+                                   ("2016-06-03 00:00:00", "", "Stop", "2", "m", "", "", "725:26:33"),
+                                   ("2016-13-45 99:00:00", "-", "Communication", "3", "m", "", "")])
+    odd += b"2016-06-03 00:00:00,2016-06-03 00:10:00\n\n" + b"2016-06-03 01:00:00,-,-,Stop,4\n"  # short rows
+    ev, info = d05.read_status(io.BytesIO(odd))
+    by_code = {e[3]: e for e in ev}
+    assert set(by_code) == {"2", "4"}
+    assert by_code["2"][1] == pd.Timestamp("2016-06-03 00:00:00") + pd.Timedelta(hours=725, minutes=26, seconds=33)  # Duration > 24 h
+    assert by_code["4"][1] is None  # open: build() runs it to the turbine's last data row
+    assert info["skipped_bad_start"] == 2 and info["end_from_duration"] == 1 and info["open_end"] == 1
 
 
 def test_meta_contract_and_positions(built):

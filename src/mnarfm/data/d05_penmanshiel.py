@@ -33,6 +33,9 @@ row before a turbine's first real reading; the share of zeros is in ``exact_zero
 [start grid index, length in steps, label] with label ``"<Status>:<Code>"`` (e.g. ``Stop:64`` = "Max. wind speed");
 cell k covers [start + 10 min*k, +10 min) and an event covers every cell it touches (an event of seconds covers one
 cell). Runs of different codes may overlap. Informational and Warning rows are not stored.
+Status timestamps can be ``-`` (seen on the runner, R-D5 build): an end that is ``-``/empty/invalid becomes start +
+``Duration`` if that parses, else the event is open and runs to the turbine's last data row; a bad start skips the
+row; an end before the start is set to the start. Each case is counted in ``meta["status"]["timestamp_rules"]``.
 """
 
 from __future__ import annotations
@@ -209,8 +212,35 @@ def read_scada(f, name: str = "scada") -> tuple[pd.DatetimeIndex, np.ndarray, di
     return _parse_stamps(stamps, name), y, {"rows": len(y), "out_of_range": int(bad.sum())}
 
 
+STATUS_COUNTERS = ("skipped_bad_start", "end_from_duration", "open_end", "end_before_start")
+
+
+def _stamp(token) -> pd.Timestamp | None:
+    """A status timestamp, or None for '-', empty, NaN/NaT and anything that is not ``YYYY-MM-DD HH:MM:SS``."""
+    try:
+        t = pd.to_datetime((token or "").strip(), format=TS_FORMAT)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return None if pd.isna(t) else t  # the literal 'NaT' parses to NaT without an error
+
+
+def _duration(token) -> pd.Timedelta | None:
+    """Greenbyte ``Duration`` as ``H:MM:SS`` (hours may exceed 24, e.g. 725:26:33); None if absent or malformed."""
+    m = re.fullmatch(r"\s*(\d+):(\d{2}):(\d{2})\s*", token or "")
+    if not m:
+        return None
+    h, mi, se = (int(x) for x in m.groups())
+    return pd.Timedelta(hours=h, minutes=mi, seconds=se)
+
+
 def read_status(f, name: str = "status") -> tuple[list[tuple], dict]:
-    """Events of one Greenbyte status CSV: [(start, end, status, code, message, iec, service)], counts per Status."""
+    """Events of one Greenbyte status CSV: [(start, end, status, code, message, iec, service)], counts per Status.
+
+    Real files contain ``-`` as a timestamp (first seen in the R-D5 build, 2026-12). Rule for ``Timestamp end``
+    that is ``-``, empty or not a timestamp: the end is start + ``Duration`` when Duration parses (``end_from_duration``),
+    else the event is OPEN (end None, ``open_end``) and ``build`` runs it to the turbine's last data row. A bad
+    ``Timestamp start`` skips the row (``skipped_bad_start``); an end before the start is set to the start
+    (``end_before_start``). No status row can crash the parse; all cases are counted in the returned info."""
     zone, lines, header_seen = None, [], False
     for raw in f:
         text = raw.decode("utf-8", "replace")
@@ -229,21 +259,31 @@ def read_status(f, name: str = "status") -> tuple[list[tuple], dict]:
     if not header_seen:
         raise ValueError(f"{name}: no status header")
     _check_utc(zone, name)
-    events, counts, open_ended = [], {}, 0
+    events, counts = [], {}
+    bad = dict.fromkeys(STATUS_COUNTERS, 0)
     for r in csv.DictReader(io.StringIO("".join(lines))):
-        st = (r["Status"] or "").strip()
+        st = (r.get("Status") or "").strip()
         counts[st] = counts.get(st, 0) + 1
         if st not in STATUS_KEEP:
             continue
-        a = pd.to_datetime(r["Timestamp start"], format=TS_FORMAT)
-        end = (r["Timestamp end"] or "").strip()
-        if end:
-            b = pd.to_datetime(end, format=TS_FORMAT)
-        else:  # not seen in the files checked; treated as an instant, counted
-            b, open_ended = a, open_ended + 1
-        events.append((a, b, st, (r["Code"] or "").strip(), (r["Message"] or "").strip(),
-                       (r["IEC category"] or "").strip(), (r["Service contract category"] or "").strip()))
-    return events, {"counts": counts, "open_ended": open_ended}
+        a = _stamp(r.get("Timestamp start"))
+        if a is None:  # no usable start: the event cannot be placed
+            bad["skipped_bad_start"] += 1
+            continue
+        b = _stamp(r.get("Timestamp end"))
+        if b is None:
+            d = _duration(r.get("Duration"))
+            if d is not None:
+                b = a + d
+                bad["end_from_duration"] += 1
+            else:  # still open: build() runs it to the turbine's last data row
+                bad["open_end"] += 1
+        elif b < a:
+            b = a
+            bad["end_before_start"] += 1
+        events.append((a, b, st, (r.get("Code") or "").strip(), (r.get("Message") or "").strip(),
+                       (r.get("IEC category") or "").strip(), (r.get("Service contract category") or "").strip()))
+    return events, {"counts": counts, **bad}
 
 
 def read_static(path) -> dict[int, dict]:
@@ -319,7 +359,8 @@ def build(raw_dir, sources=None, static=None, expect_turbines: int | None = EXPE
     rows: dict[int, list] = {}  # turbine -> [(timestamps, values)] in file order
     events: dict[int, list] = {}
     n_files = {"scada": 0, "status": 0}
-    n_out, status_counts, open_ended, zips = 0, {}, 0, []
+    n_out, status_counts, zips = 0, {}, []
+    status_bad = dict.fromkeys(STATUS_COUNTERS, 0)
     for src in sources:
         path = _download(src, raw_dir)
         zips.append({"name": src["name"], "size": src.get("size"), "md5": src.get("md5")})
@@ -341,7 +382,8 @@ def build(raw_dir, sources=None, static=None, expect_turbines: int | None = EXPE
                         events.setdefault(tno, []).extend(ev)
                         for k, v in inf["counts"].items():
                             status_counts[k] = status_counts.get(k, 0) + v
-                        open_ended += inf["open_ended"]
+                        for k in STATUS_COUNTERS:
+                            status_bad[k] += inf[k]
                         n_files["status"] += 1
         print(f"[d05] {src['name']}: {len(rows)} turbines, {n_files['scada']} data and {n_files['status']} status files so far", flush=True)
         if not keep_zips:
@@ -361,7 +403,10 @@ def build(raw_dir, sources=None, static=None, expect_turbines: int | None = EXPE
         y, info = place([(_step_index(ts, start), v) for ts, v in rows[t]], n)
         series.append(y)
         per[t] = info
-        r = _runs(events.get(t, []), start, n)
+        stop = start + (per[t]["last_row_index"] + 1) * STEP  # end of the turbine's last data row
+        evs = [(a, stop if b is None else b, *rest) for a, b, *rest in events.get(t, [])]
+        events[t] = evs
+        r = _runs(evs, start, n)
         runs[f"WT{t:02d}"] = r
         for a, b, st, code, msg, iec, svc in events.get(t, []):
             v = vocab.setdefault(f"{st}:{code}", {"message": set(), "iec_category": set(), "service_category": set()})
@@ -401,7 +446,7 @@ def build(raw_dir, sources=None, static=None, expect_turbines: int | None = EXPE
                  "duplicate_rows": [per[t]["duplicate_rows"] for t in turbines],
                  "conflicts": [per[t]["conflicts"] for t in turbines]},
         "status": {"kept": list(STATUS_KEEP), "counts_all_events_by_status": dict(sorted(status_counts.items())),
-                   "open_ended_events": open_ended, "n_runs": {e: len(r) for e, r in runs.items()},
+                   "timestamp_rules": {"rule": "end '-'/empty/invalid: start + Duration if it parses, else open: runs to the turbine's last data row; bad start: row skipped; end < start: end = start", **status_bad}, "n_runs": {e: len(r) for e, r in runs.items()},
                    "format": "status_runs[entity] = [[start grid index, length in steps, '<Status>:<Code>'], ...]; "
                              "cell k covers [start + 10 min k, +10 min); overlaps between codes are possible",
                    "vocabulary": vocab},
