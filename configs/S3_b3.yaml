@@ -1,0 +1,94 @@
+# S3 batch 3 (plan.md §20 R015, §19 2026-12-08): D1's R014 design on the Tier R sets D2-D7, plus the H4 re-test
+# with the scale-only oracle on Tier B + D1. Predictions in R015 were written before any of these data existed.
+run_id: R015_S3_b3
+window_seed: R010_S3_b1        # Tier B and D1 windows identical to R010/R014's (the H4 block pairs with them)
+data_dir: data/processed
+mask_dir: data/masks
+# Time-split sets use the json's named test split. D6 is split by patient (test/ prefix); D7 has 25 patients, so the
+# zero-shot runs score the last 20% of every patient's recording (5 test patients would leave the bootstrap with 5
+# clusters; the patient split stays in the json for the trained baselines, §19 2026-12-08).
+split: {default: test, d11_pemsbay: [0.8, 1.0], d08_ett: [0.8, 1.0], d09_weather: [0.8, 1.0], d10_finance: [0.8, 1.0],
+        d12_skab: [0.0, 1.0], d06_sepsis: [0.0, 1.0], d07_cgm: [0.8, 1.0]}
+mask_span: {d01_camelsh: test, d02_aqs: test, d03_coops: test, d04_wind: test, d05_penmanshiel: test}
+mask_release: [d02_aqs, d03_coops, d04_wind, d05_penmanshiel, d06_sepsis, d07_cgm]   # new masks -> masks-v1
+entity_prefix: {d12_skab: "valve1/", d06_sepsis: "test/"}
+L: {default: 512, d10_finance: 256, d12_skab: 600, d06_sepsis: 48, d07_cgm: 288}
+H: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60, d01_camelsh: 24, d02_aqs: 24,
+    d03_coops: 24, d04_wind: 24, d05_penmanshiel: 36, d06_sepsis: 6, d07_cgm: 12}
+stride: {d08_ett: 24, d09_weather: 96, d10_finance: 30, d11_pemsbay: 12, d12_skab: 60, d01_camelsh: 24, d02_aqs: 24,
+         d03_coops: 24, d04_wind: 24, d05_penmanshiel: 36, d06_sepsis: 6, d07_cgm: 12}
+n_windows: {default: 5000, d08_ett: all, d09_weather: all, d10_finance: all, d12_skab: all}
+taus: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+shard_size: 250
+unit_refs: true                # windows / onsets in units/R015_S3_b3_{windows,onsets}.json
+tnow_onsets: 1000
+model_tasks: {ts-icl: [tnow]}  # imputation FM: T-now only
+b4_seeds: [0]
+arms_drop: {sundial: [B0LI-mnar, B0LI-m0, B0LI-m0b]}   # Sundial's own missing path is the same interpolation
+# Default T-fc arms per mechanism tag (as R014). OS arms now always use the complete context (R014 bug fixed);
+# OS-scale-mnar = H4 as worded (recorded loc, full scale).
+arms:
+  M2a-up: [B0-mnar, B0-m0, OS-mnar, OS-scale-mnar]
+  M2a-down: [B0-mnar, B0-m0, OS-mnar]
+  M2a-polar: [B0-mnar, B0-m0, OS-mnar]
+  M5: [B0-mnar, B0-m0, OS-mnar]
+  M1-up: [B0-mnar, B0-m0, OS-mnar]
+  M1-down: [B0-mnar, B0-m0, OS-mnar]
+  M1-two-sided: [B0-mnar, B0-m0, OS-mnar]
+  M0b: [B0-mnar, B0-m0, B0-m0b]
+  M0c: [B0-mnar, B0-m0, B0-m0b]
+  M2b: [B0-mnar, B0-m0, B0-m0b]
+  M2c: [B0-mnar, B0-m0, B0-m0b]
+  M3: [B0-mnar, B0-m0, B0-m0b]
+
+x-six: &six [chronos2, tirex, timesfm2.5, moirai2, sundial, t0]
+x-tierr: &tierr [d02_aqs, d03_coops, d04_wind, d05_penmanshiel, d06_sepsis, d07_cgm]
+x-primary: &primary [{name: M0}, {name: M0b}, {name: M2a, direction: up}, {name: M2b}]
+x-seven: &seven [chronos2, tirex, timesfm2.5, moirai2, sundial, t0, ts-icl]
+
+blocks:
+  # 1. Primary configs on D2-D7, every row (D1's R014 block 1)
+  - datasets: *tierr
+    mechanisms: *primary
+    rates: [0.3]
+    seeds: [0, 1, 2, 3, 4]
+    models: [chronos2, tirex, timesfm2.5, moirai2, sundial, t0, chronos3-small, ts-icl]
+    arms:
+      M2a-up: [B0-mnar, B0-m0, B4-full, B0LI-mnar, B0LI-m0, OS-mnar, OS-scale-mnar]
+      M2b: [B0-mnar, B0-m0, B0-m0b, B0LI-mnar, B0LI-m0]
+      M0b: [B0-mnar, B0-m0, B0-m0b, B0LI-mnar, B0LI-m0]
+  # 2. The other mechanisms at m = 30%
+  - datasets: *tierr
+    mechanisms: [{name: M0c}, {name: M2a, direction: down}, {name: M2a, direction: polar}, {name: M2c}, {name: M3},
+                 {name: M5}]
+    rates: [0.3]
+    seeds: [0, 1, 2]
+    models: *seven
+  # 3. Every random mechanism at m = 10%
+  - datasets: *tierr
+    mechanisms: [{name: M0}, {name: M0b}, {name: M0c}, {name: M2a, direction: up}, {name: M2a, direction: down},
+                 {name: M2a, direction: polar}, {name: M2b}, {name: M2c}, {name: M3}, {name: M5}]
+    rates: [0.1]
+    seeds: [0, 1, 2]
+    models: *seven
+  # 4. M1 (known-threshold censoring) at 30% and 10%: deterministic, one seed
+  - datasets: *tierr
+    mechanisms: [{name: M1, side: up}, {name: M1, side: down}, {name: M1, side: two-sided}]
+    rates: [0.3, 0.1]
+    seeds: [0]
+    models: *seven
+  # 5. Rate sweep 5% and 50% for M0 and M2a-up
+  - datasets: *tierr
+    mechanisms: [{name: M0}, {name: M2a, direction: up}]
+    rates: [0.05, 0.5]
+    seeds: [0, 1, 2]
+    models: *seven
+  # 6. H4 re-test on Tier B + D1 (R010/R014's M2a-up masks and windows): the scale-only oracle, H4's three models
+  - datasets: [d11_pemsbay, d08_ett, d09_weather, d12_skab, d10_finance, d01_camelsh]
+    mechanisms: [{name: M2a, direction: up}]
+    rates: [0.3]
+    seeds: [0, 1, 2, 3, 4]
+    tasks: [tfc]
+    models: [chronos2, tirex, moirai2]
+    arms:
+      M2a-up: [B0-mnar, B0-m0, OS-mnar, OS-scale-mnar]

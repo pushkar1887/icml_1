@@ -7,6 +7,7 @@ BUILDERS = {
     "d01_camelsh": "mnarfm.data.d01_camelsh",
     "d02_aqs": "mnarfm.data.d02_aqs",
     "d03_coops": "mnarfm.data.d03_coops",
+    "d04_wind": "mnarfm.data.d04_wind",
     "d05_penmanshiel": "mnarfm.data.d05_penmanshiel",
     "d06_sepsis": "mnarfm.data.d06_sepsis",
     "d07_cgm": "mnarfm.data.d07_cgm",
