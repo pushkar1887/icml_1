@@ -66,8 +66,21 @@ def _score(z: np.ndarray, direction: str) -> np.ndarray:
 def _bisect(rate_fn, target: float, lo: float = -40.0, hi: float = 40.0, iters: int = 60) -> float:
     """Find a with rate_fn(a) = target; rate_fn is (nearly) increasing in a."""
     r_lo, r_hi = rate_fn(lo), rate_fn(hi)
+    # Heavy tails (R015 prep: D2 PM2.5 smoke spikes sit 50+ sigma out) let b * z overwhelm a = -40, so the rate
+    # never falls to the target inside the default bracket. Widen it (x2 per step) until it holds the target;
+    # masks whose target is inside [-40, 40] see the same bracket as before, so they are unchanged.
+    for _ in range(12):
+        if r_lo <= target or lo < -1e5:
+            break
+        lo *= 2.0
+        r_lo = rate_fn(lo)
+    for _ in range(12):
+        if r_hi >= target or hi > 1e5:
+            break
+        hi *= 2.0
+        r_hi = rate_fn(hi)
     if not (r_lo <= target <= r_hi):
-        raise ValueError(f"target rate {target} outside [{r_lo:.4f}, {r_hi:.4f}]")
+        raise ValueError(f"target rate {target} outside [{r_lo:.4f}, {r_hi:.4f}] (bracket [{lo:g}, {hi:g}])")
     best_a, best_err = lo, abs(r_lo - target)
     for _ in range(iters):
         mid = 0.5 * (lo + hi)

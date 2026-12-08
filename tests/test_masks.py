@@ -160,3 +160,17 @@ def test_calibrate_recovers_from_a_jumpy_rate_curve():
     assert abs(rate(a) - 0.2) <= 1e-3
     smooth = masks._calibrate(lambda a: float(expit(a)), 0.3)
     assert abs(expit(smooth) - 0.3) < 1e-6  # well-behaved curves keep the bisection answer
+
+
+def test_bisect_widens_the_bracket_for_heavy_tails():
+    """R015 prep: with z up to ~60 (smoke spikes), sigma(-40 + 1.5 z) is 1 at the spikes, so the rate floor at
+    a = -40 exceeded the 10% target. The bracket now widens until it holds the target."""
+    from scipy.special import expit
+
+    from mnarfm.masks import _bisect
+
+    z = np.concatenate([np.random.default_rng(0).standard_normal(5000), np.full(700, 60.0)])
+    rate = lambda a: float(expit(a + 1.5 * z).mean())  # noqa: E731
+    assert rate(-40.0) > 0.1
+    a = _bisect(rate, 0.1)
+    assert abs(rate(a) - 0.1) < 1e-3 and a < -40.0
