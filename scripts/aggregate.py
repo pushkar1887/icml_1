@@ -51,6 +51,8 @@ def _gap_ci(sub, a_arm, b_arm, taus, n_entities, rng, base_arm=None):
     j = a.index.intersection(b.index).intersection(c.index).sort_values()
     a, b, c = a.loc[j].to_numpy(), b.loc[j].to_numpy(), c.loc[j].to_numpy()
     ent = np.array([e for e, _ in j])
+    if a.size == 0:  # a part file can hold one arm of a pair without the other (R015 sundial_p9)
+        return float("nan"), float("nan"), float("nan"), 0
     est = (a - b).sum() / c.sum()
     B = 2000
     if n_entities >= 20:
