@@ -2132,6 +2132,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   7. **Rate sweep (P8's D1-type result):** |T-now Δ| falls 5% → 50% under M2a-up for ≥ 5 of 6 core models on D2, D4 and D5 (heavy upper tails), and not on D3, D6, D7.
   8. **Extra rows:** TS-ICL Δ < 0 under M2a-up on 6 of 6 new sets; Chronos-3 small has Chronos-2's H1 sign on ≥ 4 of the 6 new primary cells.
   9. **Cost:** ≈ 81 session-h ± 30% for D2–D7 (13.5 per set at 5,000 windows), + ≈ 2 h for the H4 block; no part > 4.5 h.
+- **Prediction 6 (Q16) scored early, on R014's data** (re-aggregated at `ef…`/`cdc26d0` + int-cast fix; every old table value reproduced exactly, max |Δ| 0.0). Tier B: **holds** — at 10%, the h-matched Δ(M0c) is ≈ 0 or covers 0 for 7 of 7 models on all five sets, within ~0.03σ of the raw Δ (at 30% only TS-ICL has an M0 comparator: 4 of 5). D1: **fails as written** (4 of 7 at 30%), and matching makes D1 *less* stable at 10% (Chronos-2 +1.09σ raw → +9.4σ matched, Sundial +0.28σ → −3.5σ). Reading: M0c's gaps on D1 start after high flows, i.e. in the top strata, where M0 has few points and σ-unit errors are extremely heavy-tailed (flood flows sit hundreds of σ out), so the σ-unit control is ill-posed on D1; this neither confirms nor refutes T1 there. Next: the scale-free version (PIT signed KS, h-matched), as H2 already uses for calibration.
 - Status: **planned** (builders written 2026-12-08; data, masks, units and runs to follow).
 
 ### R013 — S0 smoke for TS-ICL (imputation FM baseline; Kaggle A2)
