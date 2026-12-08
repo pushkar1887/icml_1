@@ -1,0 +1,1040 @@
+{
+ "name": "d07_cgm",
+ "entities": [
+  "calibration/S01",
+  "calibration/S02",
+  "calibration/S03",
+  "calibration/S04",
+  "calibration/S06",
+  "calibration/S08",
+  "calibration/S09",
+  "calibration/S10",
+  "calibration/S12",
+  "calibration/S14",
+  "calibration/S15",
+  "calibration/S16",
+  "calibration/S18",
+  "calibration/S19",
+  "calibration/S21",
+  "calibration/S23",
+  "calibration/S24",
+  "val/S17",
+  "val/S20",
+  "val/S22",
+  "test/S05",
+  "test/S07",
+  "test/S11",
+  "test/S13",
+  "test/S25"
+ ],
+ "freq": "5min",
+ "units": "mg/dL",
+ "split_index": {},
+ "entity_split": {
+  "calibration": [
+   "calibration/S01",
+   "calibration/S02",
+   "calibration/S03",
+   "calibration/S04",
+   "calibration/S06",
+   "calibration/S08",
+   "calibration/S09",
+   "calibration/S10",
+   "calibration/S12",
+   "calibration/S14",
+   "calibration/S15",
+   "calibration/S16",
+   "calibration/S18",
+   "calibration/S19",
+   "calibration/S21",
+   "calibration/S23",
+   "calibration/S24"
+  ],
+  "val": [
+   "val/S17",
+   "val/S20",
+   "val/S22"
+  ],
+  "test": [
+   "test/S05",
+   "test/S07",
+   "test/S11",
+   "test/S13",
+   "test/S25"
+  ]
+ },
+ "split": "by patient, seed 2007, 70%/10%/20%, val and test sizes rounded half up",
+ "grid": {
+  "interval_min": 5,
+  "anchor": "first reading of each patient (patients[...]['start'])",
+  "rule": "readings in time order; < 150 s after the last kept reading = same slot (first in file wins, the rest dropped); else slot = previous + floor((dt + 150 s) / 300 s); no averaging, no interpolation; empty slots are NaN"
+ },
+ "raw_nan_share": 0.017648098680075424,
+ "lohi_nan_share": 0.0006252618897967735,
+ "selection": {
+  "rule": "span >= 4 days and >= 70% of grid slots with a reading (LO/HI count as readings)",
+  "n_candidates": 25,
+  "n_selected": 25,
+  "excluded": {}
+ },
+ "censoring": {
+  "LO": 40,
+  "HI": 400,
+  "units": "mg/dL",
+  "coding": "numeric sentinels 40 / 400 in the CGM column (heaps at the bounds); text flags LO/LOW/HI/HIGH parsed the same way; set to NaN in the target",
+  "bounds_source": "Dexcom G6 reports 40-400 mg/dL [to verify: Dexcom G6 user guide]; heaps at 40 and 400 [verified on 6 of 25 patients, 2026-12-08]"
+ },
+ "censor_runs": {
+  "calibration/S01": [
+   [
+    8858,
+    2,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S02": [],
+  "calibration/S03": [
+   [
+    5776,
+    2,
+    "LO",
+    40
+   ],
+   [
+    6393,
+    3,
+    "LO",
+    40
+   ],
+   [
+    6513,
+    6,
+    "LO",
+    40
+   ],
+   [
+    8398,
+    5,
+    "LO",
+    40
+   ],
+   [
+    9299,
+    2,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S04": [
+   [
+    243,
+    3,
+    "HI",
+    400
+   ]
+  ],
+  "calibration/S06": [],
+  "calibration/S08": [],
+  "calibration/S09": [
+   [
+    4408,
+    4,
+    "HI",
+    400
+   ],
+   [
+    10951,
+    4,
+    "HI",
+    400
+   ]
+  ],
+  "calibration/S10": [
+   [
+    6575,
+    4,
+    "HI",
+    400
+   ],
+   [
+    6583,
+    2,
+    "HI",
+    400
+   ],
+   [
+    6588,
+    2,
+    "HI",
+    400
+   ],
+   [
+    7214,
+    3,
+    "LO",
+    40
+   ],
+   [
+    10224,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S12": [
+   [
+    8,
+    1,
+    "LO",
+    40
+   ],
+   [
+    7842,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S14": [
+   [
+    597,
+    1,
+    "LO",
+    40
+   ],
+   [
+    6263,
+    3,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S15": [
+   [
+    2790,
+    5,
+    "HI",
+    400
+   ],
+   [
+    3408,
+    6,
+    "HI",
+    400
+   ],
+   [
+    7162,
+    1,
+    "LO",
+    40
+   ],
+   [
+    7166,
+    7,
+    "LO",
+    40
+   ],
+   [
+    8034,
+    3,
+    "LO",
+    40
+   ],
+   [
+    8043,
+    4,
+    "LO",
+    40
+   ],
+   [
+    9467,
+    7,
+    "LO",
+    40
+   ],
+   [
+    11716,
+    3,
+    "HI",
+    400
+   ],
+   [
+    12371,
+    1,
+    "LO",
+    40
+   ],
+   [
+    12887,
+    1,
+    "LO",
+    40
+   ],
+   [
+    14046,
+    4,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S16": [
+   [
+    2310,
+    1,
+    "LO",
+    40
+   ],
+   [
+    5148,
+    2,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S18": [
+   [
+    2599,
+    6,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S19": [
+   [
+    7198,
+    1,
+    "LO",
+    40
+   ],
+   [
+    10648,
+    2,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S21": [
+   [
+    2478,
+    1,
+    "HI",
+    400
+   ]
+  ],
+  "calibration/S23": [
+   [
+    3974,
+    3,
+    "LO",
+    40
+   ],
+   [
+    13214,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "calibration/S24": [
+   [
+    3030,
+    2,
+    "LO",
+    40
+   ],
+   [
+    4341,
+    3,
+    "LO",
+    40
+   ],
+   [
+    4345,
+    3,
+    "LO",
+    40
+   ],
+   [
+    9427,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "val/S17": [
+   [
+    6353,
+    1,
+    "LO",
+    40
+   ],
+   [
+    7223,
+    1,
+    "LO",
+    40
+   ],
+   [
+    10530,
+    2,
+    "HI",
+    400
+   ],
+   [
+    10534,
+    11,
+    "HI",
+    400
+   ]
+  ],
+  "val/S20": [],
+  "val/S22": [
+   [
+    5176,
+    2,
+    "LO",
+    40
+   ],
+   [
+    7202,
+    1,
+    "LO",
+    40
+   ],
+   [
+    10359,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "test/S05": [
+   [
+    2599,
+    6,
+    "LO",
+    40
+   ],
+   [
+    6337,
+    6,
+    "LO",
+    40
+   ],
+   [
+    6348,
+    1,
+    "LO",
+    40
+   ],
+   [
+    6360,
+    2,
+    "LO",
+    40
+   ],
+   [
+    6364,
+    1,
+    "LO",
+    40
+   ],
+   [
+    6367,
+    2,
+    "LO",
+    40
+   ],
+   [
+    9512,
+    4,
+    "LO",
+    40
+   ],
+   [
+    9782,
+    2,
+    "LO",
+    40
+   ],
+   [
+    10155,
+    10,
+    "LO",
+    40
+   ],
+   [
+    11816,
+    1,
+    "LO",
+    40
+   ],
+   [
+    11823,
+    1,
+    "LO",
+    40
+   ],
+   [
+    11841,
+    1,
+    "LO",
+    40
+   ],
+   [
+    12679,
+    1,
+    "LO",
+    40
+   ],
+   [
+    12681,
+    1,
+    "LO",
+    40
+   ]
+  ],
+  "test/S07": [
+   [
+    4327,
+    4,
+    "LO",
+    40
+   ],
+   [
+    7231,
+    2,
+    "LO",
+    40
+   ]
+  ],
+  "test/S11": [
+   [
+    1407,
+    1,
+    "HI",
+    400
+   ]
+  ],
+  "test/S13": [
+   [
+    3327,
+    9,
+    "LO",
+    40
+   ]
+  ],
+  "test/S25": []
+ },
+ "censor_runs_format": "[start slot, length in slots, 'LO'|'HI', bound mg/dL]",
+ "patients": {
+  "calibration/S01": {
+   "subject": 1,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-08 00:04:00",
+   "end": "2024-01-15 23:54:00",
+   "span_days": 38.997,
+   "n_slots": 11231,
+   "reported_share": 0.96884,
+   "observed_share": 0.96866,
+   "n_rows": 11042,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 161,
+   "n_same_slot_conflicts": 6,
+   "n_lo": 2,
+   "n_hi": 0
+  },
+  "calibration/S02": {
+   "subject": 2,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-10 00:04:56",
+   "end": "2024-01-17 23:59:56",
+   "span_days": 39.0,
+   "n_slots": 11232,
+   "reported_share": 0.99003,
+   "observed_share": 0.99003,
+   "n_rows": 11194,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 74,
+   "n_same_slot_conflicts": 2,
+   "n_lo": 0,
+   "n_hi": 0
+  },
+  "calibration/S03": {
+   "subject": 3,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-09 00:04:00",
+   "end": "2024-01-16 23:54:00",
+   "span_days": 38.997,
+   "n_slots": 11231,
+   "reported_share": 0.94497,
+   "observed_share": 0.94337,
+   "n_rows": 11605,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 992,
+   "n_same_slot_conflicts": 107,
+   "n_lo": 18,
+   "n_hi": 0
+  },
+  "calibration/S04": {
+   "subject": 4,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-08 00:03:00",
+   "end": "2024-01-21 18:13:00",
+   "span_days": 44.76,
+   "n_slots": 12891,
+   "reported_share": 0.98906,
+   "observed_share": 0.98883,
+   "n_rows": 12822,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 72,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 0,
+   "n_hi": 3
+  },
+  "calibration/S06": {
+   "subject": 6,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-09 00:01:08",
+   "end": "2024-01-22 13:51:08",
+   "span_days": 44.58,
+   "n_slots": 12839,
+   "reported_share": 0.99151,
+   "observed_share": 0.99151,
+   "n_rows": 12901,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 171,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 0,
+   "n_hi": 0
+  },
+  "calibration/S08": {
+   "subject": 8,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 6526,
+   "start": "2024-01-11 23:59:00",
+   "end": "2024-02-08 23:54:00",
+   "span_days": 28.0,
+   "n_slots": 8064,
+   "reported_share": 0.99678,
+   "observed_share": 0.99678,
+   "n_rows": 8139,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 101,
+   "n_same_slot_conflicts": 99,
+   "n_lo": 0,
+   "n_hi": 0
+  },
+  "calibration/S09": {
+   "subject": 9,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-01 00:00:00",
+   "end": "2024-02-08 23:55:00",
+   "span_days": 39.0,
+   "n_slots": 11232,
+   "reported_share": 0.95032,
+   "observed_share": 0.94961,
+   "n_rows": 10717,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 43,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 0,
+   "n_hi": 8
+  },
+  "calibration/S10": {
+   "subject": 10,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-29 00:01:59",
+   "end": "2024-02-08 23:56:59",
+   "span_days": 42.0,
+   "n_slots": 12096,
+   "reported_share": 0.98223,
+   "observed_share": 0.98123,
+   "n_rows": 12183,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 302,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 4,
+   "n_hi": 8
+  },
+  "calibration/S12": {
+   "subject": 12,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-08 00:03:00",
+   "end": "2024-02-20 23:58:00",
+   "span_days": 44.0,
+   "n_slots": 12672,
+   "reported_share": 0.99448,
+   "observed_share": 0.99432,
+   "n_rows": 12681,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 79,
+   "n_same_slot_conflicts": 43,
+   "n_lo": 2,
+   "n_hi": 0
+  },
+  "calibration/S14": {
+   "subject": 14,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "Readings (CGM / BGM)",
+   "n_decimal_readings": 0,
+   "start": "2024-01-13 00:03:00",
+   "end": "2024-02-26 23:58:00",
+   "span_days": 45.0,
+   "n_slots": 12960,
+   "reported_share": 0.98727,
+   "observed_share": 0.98696,
+   "n_rows": 13003,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 208,
+   "n_same_slot_conflicts": 6,
+   "n_lo": 4,
+   "n_hi": 0
+  },
+  "calibration/S15": {
+   "subject": 15,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-12 00:01:16",
+   "end": "2024-02-29 23:56:16",
+   "span_days": 49.0,
+   "n_slots": 14112,
+   "reported_share": 0.97591,
+   "observed_share": 0.97293,
+   "n_rows": 15825,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 2053,
+   "n_same_slot_conflicts": 2,
+   "n_lo": 28,
+   "n_hi": 14
+  },
+  "calibration/S16": {
+   "subject": 16,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-18 00:04:25",
+   "end": "2024-02-29 23:59:25",
+   "span_days": 43.0,
+   "n_slots": 12384,
+   "reported_share": 0.98813,
+   "observed_share": 0.98789,
+   "n_rows": 12385,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 148,
+   "n_same_slot_conflicts": 11,
+   "n_lo": 3,
+   "n_hi": 0
+  },
+  "calibration/S18": {
+   "subject": 18,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-08 00:01:08",
+   "end": "2024-03-15 23:56:08",
+   "span_days": 37.0,
+   "n_slots": 10656,
+   "reported_share": 0.98545,
+   "observed_share": 0.98489,
+   "n_rows": 10577,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 76,
+   "n_same_slot_conflicts": 13,
+   "n_lo": 6,
+   "n_hi": 0
+  },
+  "calibration/S19": {
+   "subject": 19,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-01 00:00:06",
+   "end": "2024-03-18 00:00:06",
+   "span_days": 46.003,
+   "n_slots": 13249,
+   "reported_share": 0.98724,
+   "observed_share": 0.98702,
+   "n_rows": 13222,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 142,
+   "n_same_slot_conflicts": 20,
+   "n_lo": 3,
+   "n_hi": 0
+  },
+  "calibration/S21": {
+   "subject": 21,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-01 00:03:33",
+   "end": "2024-03-18 23:58:33",
+   "span_days": 47.0,
+   "n_slots": 13536,
+   "reported_share": 0.97695,
+   "observed_share": 0.97688,
+   "n_rows": 13404,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 180,
+   "n_same_slot_conflicts": 45,
+   "n_lo": 0,
+   "n_hi": 1
+  },
+  "calibration/S23": {
+   "subject": 23,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-02 00:01:42",
+   "end": "2024-03-20 23:51:42",
+   "span_days": 47.997,
+   "n_slots": 13823,
+   "reported_share": 0.98452,
+   "observed_share": 0.98423,
+   "n_rows": 13766,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 157,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 4,
+   "n_hi": 0
+  },
+  "calibration/S24": {
+   "subject": 24,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-03-01 00:00:02",
+   "end": "2024-04-05 00:00:02",
+   "span_days": 35.003,
+   "n_slots": 10081,
+   "reported_share": 0.99246,
+   "observed_share": 0.99157,
+   "n_rows": 10150,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 145,
+   "n_same_slot_conflicts": 2,
+   "n_lo": 9,
+   "n_hi": 0
+  },
+  "val/S17": {
+   "subject": 17,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-10 00:01:24",
+   "end": "2024-02-23 00:01:24",
+   "span_days": 44.003,
+   "n_slots": 12673,
+   "reported_share": 0.98674,
+   "observed_share": 0.98556,
+   "n_rows": 12972,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 467,
+   "n_same_slot_conflicts": 163,
+   "n_lo": 2,
+   "n_hi": 13
+  },
+  "val/S20": {
+   "subject": 20,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-01 16:03:30",
+   "end": "2024-03-18 23:48:30",
+   "span_days": 46.326,
+   "n_slots": 13342,
+   "reported_share": 0.99588,
+   "observed_share": 0.99588,
+   "n_rows": 13390,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 103,
+   "n_same_slot_conflicts": 20,
+   "n_lo": 0,
+   "n_hi": 0
+  },
+  "val/S22": {
+   "subject": 22,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-02-23 00:01:53",
+   "end": "2024-04-02 23:56:53",
+   "span_days": 40.0,
+   "n_slots": 11520,
+   "reported_share": 0.97613,
+   "observed_share": 0.97578,
+   "n_rows": 11363,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 118,
+   "n_same_slot_conflicts": 52,
+   "n_lo": 4,
+   "n_hi": 0
+  },
+  "test/S05": {
+   "subject": 5,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-12 00:04:00",
+   "end": "2024-01-26 23:54:00",
+   "span_days": 45.997,
+   "n_slots": 13247,
+   "reported_share": 0.97841,
+   "observed_share": 0.97547,
+   "n_rows": 13210,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 249,
+   "n_same_slot_conflicts": 149,
+   "n_lo": 39,
+   "n_hi": 0
+  },
+  "test/S07": {
+   "subject": 7,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2023-12-16 00:01:58",
+   "end": "2024-01-31 23:56:58",
+   "span_days": 47.0,
+   "n_slots": 13536,
+   "reported_share": 0.98611,
+   "observed_share": 0.98567,
+   "n_rows": 13392,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 44,
+   "n_same_slot_conflicts": 1,
+   "n_lo": 6,
+   "n_hi": 0
+  },
+  "test/S11": {
+   "subject": 11,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-08 00:02:49",
+   "end": "2024-02-22 00:02:49",
+   "span_days": 45.003,
+   "n_slots": 12961,
+   "reported_share": 0.98727,
+   "observed_share": 0.98719,
+   "n_rows": 12954,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 158,
+   "n_same_slot_conflicts": 43,
+   "n_lo": 0,
+   "n_hi": 1
+  },
+  "test/S13": {
+   "subject": 13,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-01-13 00:02:23",
+   "end": "2024-02-26 23:57:23",
+   "span_days": 45.0,
+   "n_slots": 12960,
+   "reported_share": 0.98773,
+   "observed_share": 0.98704,
+   "n_rows": 12895,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 94,
+   "n_same_slot_conflicts": 0,
+   "n_lo": 9,
+   "n_hi": 0
+  },
+  "test/S25": {
+   "subject": 25,
+   "device": "Dexcom G6 Pro [to verify: arXiv 2506.14789, Sec. dataset description]",
+   "diabetes_type": "T1D (automated insulin delivery, Tandem t:slim X2)",
+   "glucose_column": "CGM",
+   "n_decimal_readings": 0,
+   "start": "2024-03-01 00:03:21",
+   "end": "2024-04-07 23:58:21",
+   "span_days": 38.0,
+   "n_slots": 10944,
+   "reported_share": 0.9884,
+   "observed_share": 0.9884,
+   "n_rows": 10920,
+   "n_blank_rows": 0,
+   "n_same_slot_dropped": 103,
+   "n_same_slot_conflicts": 2,
+   "n_lo": 0,
+   "n_hi": 0
+  }
+ },
+ "single_source": false,
+ "source": "https://data.mendeley.com/datasets/gk9m674wcx/1 (AZT1D 2025.zip, DOI 10.17632/gk9m674wcx.1)",
+ "licence": "CC BY 4.0 [verified: Mendeley public API record, data_licence.short_name, 2026-12-08]",
+ "n_entities": 25,
+ "lengths": [
+  11231,
+  11232,
+  11231,
+  12891,
+  12839,
+  8064,
+  11232,
+  12096,
+  12672,
+  12960,
+  14112,
+  12384,
+  10656,
+  13249,
+  13536,
+  13823,
+  10081,
+  12673,
+  13342,
+  11520,
+  13247,
+  13536,
+  12961,
+  12960,
+  10944
+ ],
+ "values_sha256": "4d79ef5910dde935ced5ef345a08092277654bc1d3390a454da8c5cb7b022d3c"
+}
