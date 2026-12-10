@@ -128,7 +128,7 @@ def load_parts_arrow(out_dir, run_id, os_mech=r"/(?:M2a|M1|M5)"):
             keep = (x.arm == "B0-mnar") & x["mask"].str.contains(os_mech, regex=True)
             x["q"] = x["q"].where(keep, None)
         tables.append(pa.Table.from_pandas(x, preserve_index=False))
-    return pa.concat_tables(tables, promote_options="default") if tables else pa.table({"config_id": pa.array([], pa.string())})
+    return pa.concat_tables(tables, promote_options="permissive") if tables else pa.table({"config_id": pa.array([], pa.string())})
 
 
 def add_os_out(df, taus):
@@ -494,7 +494,7 @@ def main():
     out_dir, save_slim = Path(a.out_dir).resolve(), a.save_slim and Path(a.save_slim).resolve()
     os.chdir(ROOT)  # dataset and mask paths in the parts and units are relative to the repo root
     if slims:
-        tbl = pa.concat_tables([pq.read_table(f) for f in slims], promote_options="default")
+        tbl = pa.concat_tables([pq.read_table(f) for f in slims], promote_options="permissive")
     else:
         tbl = load_parts_arrow(out_dir, a.run_id)
     if save_slim:  # written before any statistics, so a later failure still leaves the rows
