@@ -271,14 +271,17 @@ def cmd_pull(a) -> None:
         if out.exists() and out.stat().st_size > 0:  # a re-pull resumes (R010: one 502 stopped a 1,000-file pull)
             return
         out.parent.mkdir(parents=True, exist_ok=True)
-        for k in range(5):
-            resp = requests.get(url, timeout=120)
-            if resp.status_code < 500 or k == 4:
-                break
-            time.sleep(5 * 2 ** k)
-        resp.raise_for_status()
         tmp = out.with_name(out.name + ".part")
-        tmp.write_bytes(resp.content)
+        for k in range(5):
+            with requests.get(url, timeout=120, stream=True) as resp:  # streamed: slims are ~1 GB (R015)
+                if resp.status_code >= 500 and k < 4:
+                    time.sleep(5 * 2 ** k)
+                    continue
+                resp.raise_for_status()
+                with open(tmp, "wb") as fh:
+                    for chunk in resp.iter_content(1 << 22):
+                        fh.write(chunk)
+            break
         tmp.replace(out)
 
     from concurrent.futures import ThreadPoolExecutor
