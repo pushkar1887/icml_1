@@ -26,6 +26,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 from scipy.special import expit
 from scipy.stats import norm
 
@@ -114,6 +117,18 @@ def load_parts(out_dir, run_id, os_mech=r"/(?:M2a|M1|M5)"):
             x["q"] = x["q"].where(keep, None)
         frames.append(x)
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def load_parts_arrow(out_dir, run_id, os_mech=r"/(?:M2a|M1|M5)"):
+    """load_parts as one Arrow table, built file by file (no all-rows pandas frame)."""
+    tables = []
+    for f in sorted((Path(out_dir) / run_id).glob("*/part-*.parquet")):
+        x = pd.read_parquet(f)
+        if len(x) and str(x.config_id.iloc[0]).startswith("tfc") and "q" in x:
+            keep = (x.arm == "B0-mnar") & x["mask"].str.contains(os_mech, regex=True)
+            x["q"] = x["q"].where(keep, None)
+        tables.append(pa.Table.from_pandas(x, preserve_index=False))
+    return pa.concat_tables(tables, promote_options="default") if tables else pa.table({"config_id": pa.array([], pa.string())})
 
 
 def add_os_out(df, taus):
@@ -325,7 +340,12 @@ def tnow_table(df, taus, rng):
     taus = np.asarray(taus)
     i5, i9 = list(np.round(taus, 6)).index(0.5), len(taus) - 1
     for (cfg, mask, model), sub in df.groupby(["config_id", "mask", "model"]):
-        q = np.stack(sub.q.to_numpy())
+        q = np.array([np.asarray(r, dtype=float) for r in sub.q], dtype=float).reshape(len(sub), -1)
+        ok = np.isfinite(q).all(1)
+        n_nan_gaps = int(sub[~ok].groupby(["entity", "onset"]).ngroups) if not ok.all() else 0
+        if not ok.any():  # every gap NaN (R015 ts-icl: whole gaps come back NaN when the context is empty)
+            continue
+        sub, q = sub[ok], q[ok]
         y = sub.y.to_numpy()
         meta = io.load_mask_meta(mask)
         mu, sd = np.asarray(meta["entity_mean"]), np.asarray(meta["entity_std"])
@@ -333,7 +353,7 @@ def tnow_table(df, taus, rng):
         u = metrics.pit_from_quantiles(q, y, taus, rng)
         ks, sks = metrics.ks_uniform(u)
         ez = (q[:, i5] - y) / sd[ent]
-        row = {"config_id": cfg, "model": model, "mask": Path(mask).stem, "n_points": len(y), "n_gaps": int(sub.groupby(["entity", "onset"]).ngroups),
+        row = {"config_id": cfg, "model": model, "mask": Path(mask).stem, "n_points": len(y), "n_gaps": int(sub.groupby(["entity", "onset"]).ngroups), "n_nan_gaps": n_nan_gaps,
                "signed_err_z": float(ez.mean()), "pit_ks": ks, "pit_signed_ks": sks,
                "cov80": metrics.coverage(q, y, taus), "share_above_q90": float(np.mean(y > q[:, i9]))}
         if meta["mechanism"] == "M2a":  # B1: tilt by the true pi (CPU, from saved grids)
@@ -474,14 +494,38 @@ def main():
     out_dir, save_slim = Path(a.out_dir).resolve(), a.save_slim and Path(a.save_slim).resolve()
     os.chdir(ROOT)  # dataset and mask paths in the parts and units are relative to the repo root
     if slims:
-        df = pd.concat([pd.read_parquet(f) for f in slims], ignore_index=True)
+        tbl = pa.concat_tables([pq.read_table(f) for f in slims], promote_options="default")
     else:
-        df = load_parts(out_dir, a.run_id)
+        tbl = load_parts_arrow(out_dir, a.run_id)
     if save_slim:  # written before any statistics, so a later failure still leaves the rows
-        df.to_parquet(save_slim, index=False, compression="zstd")
-        print(f"slim rows: {len(df)} -> {save_slim}", flush=True)
+        pq.write_table(tbl, save_slim, compression="zstd")
+        print(f"slim rows: {tbl.num_rows} -> {save_slim}", flush=True)
     rng = np.random.default_rng(0)
     dest.mkdir(parents=True, exist_ok=True)
+    # One dataset at a time: every statistic is within a dataset, and pandas holds each row's quantiles and strings
+    # as Python objects (R015: 10.1M moirai2 rows were killed for memory; the Arrow table is ~4x smaller).
+    sets = sorted({c.split("|")[1] for c in pc.unique(tbl["config_id"]).to_pylist()})
+    out = {}
+    for ds in sets:
+        df = tbl.filter(pc.match_substring(tbl["config_id"], f"|{ds}|")).to_pandas()
+        print(f"{ds}: {len(df)} rows", flush=True)
+        for name, tab in _tables(df, taus, rng, units):
+            out.setdefault(name, []).append(tab)
+        del df
+    pd.set_option("display.width", 250)
+    names = ["tfc", "tfc_pooled", "tfc_contrast", "tfc_tail", "tnow", "tnow_pooled"]
+    tabs = {n: pd.concat([t for t in out.get(n, []) if len(t)], ignore_index=True) if any(len(t) for t in out.get(n, []))
+            else pd.DataFrame() for n in names}
+    for name in names:
+        tabs[name].to_csv(dest / f"{name}.csv", index=False)
+        print(f"== {name}")
+        print(tabs[name].round(4).to_string(index=False))
+    (dest / "summary.json").write_text(json.dumps({"n_tfc_rows": len(tabs["tfc"]), "n_tnow_rows": len(tabs["tnow"]),
+                                                   "datasets": sets}))
+
+
+def _tables(df, taus, rng, units):
+    """All tables of one dataset's rows."""
     d_fc, d_now = df[df.config_id.str.startswith("tfc")], df[df.config_id.str.startswith("tnow")]
     if len(d_fc) and units:  # window geometry (dataset path, L, H) comes from the units file
         geo = {u["config_id"]: (u["payload"]["dataset"], u["payload"]["L"], u["payload"]["H"])
@@ -517,12 +561,7 @@ def main():
         d_now = d_now.assign(zpre=zpre)
     tnow, pts = tnow_table(d_now, taus, rng)
     tnow_p = tnow_pooled(pts, rng) if len(pts) else pd.DataFrame()
-    pd.set_option("display.width", 250)
-    for name, tab in [("tfc", tfc), ("tfc_pooled", tfc_p), ("tfc_contrast", tfc_c), ("tfc_tail", tfc_t), ("tnow", tnow), ("tnow_pooled", tnow_p)]:
-        tab.to_csv(dest / f"{name}.csv", index=False)
-        print(f"== {name}")
-        print(tab.round(4).to_string(index=False))
-    (dest / "summary.json").write_text(json.dumps({"n_tfc_rows": len(tfc), "n_tnow_rows": len(tnow)}))
+    return [("tfc", tfc), ("tfc_pooled", tfc_p), ("tfc_contrast", tfc_c), ("tfc_tail", tfc_t), ("tnow", tnow), ("tnow_pooled", tnow_p)]
 
 
 if __name__ == "__main__":
