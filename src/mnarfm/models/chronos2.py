@@ -5,6 +5,12 @@ nan-std over recorded points (chronos_bolt.py:95); after patching, missing point
 mask is used. The oracle hook wraps ``model.instance_norm.forward`` so the *context* call (the one
 with ``loc_scale=None``) uses the supplied statistics; calls that already pass loc_scale (future
 covariates, targets) are untouched.
+
+**Not a linear standardisation for Chronos-2** [verified 2026-12-10: amazon/chronos-2 config.json has
+``use_arcsinh: true``; chronos_bolt.py:119, 133]: the context enters as arcsinh((x - loc) / scale) and
+forecasts leave as sinh(y) * scale + loc. Swapping (loc, scale) changes the shape of the input, and sinh
+amplifies upward extrapolation, so the oracle arms are not L7's linear loc/scale intervention here
+(plan.md §19 2026-12-10; R015: OS-scale +4,128% on D1). Chronos-Bolt keeps use_arcsinh=False.
 """
 
 from __future__ import annotations
