@@ -9,13 +9,13 @@
 | Project codename | `mnarfm` (was `blindpeak` until 2026-12-03, when the scope widened from peaks to all MNAR; §19) |
 | Paper title (working) | *When Missingness Is Information: Diagnosing and Correcting MNAR in Time-Series Foundation Models* |
 | Alternative title | *The Missingness Blind Spot of Time-Series Foundation Models* |
-| Proposed method | **TILT**: a training-free selection tilt of any frozen TSFM's predictive distribution (§6) |
+| Proposed method | **Undecided (Pushkar, 2026-12-12).** Chosen after G2b and the S0–S3 revisions; TILT (§6) is one candidate, not the plan. Nothing in S4 is fixed |
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
 | Current stage | **S3 closed 2026-12-10 (R010, R014, R015; 12 sets, 8 models) → G2b review gate (Pushkar).** H1 holds as frozen at 8 of 12 (dataset dependence unexplained); H2 direction 12 of 12, slope fails as frozen; H3 holds; H4 fails; E1 rankings stable. S0 **passed** (R004), S1 **passed** (R007), S2 **done** (R005, R006), G2a **done** (R009). Full scorecard: [Status at a glance](#status-at-a-glance-read-this-first) |
 | Execution horizon | **S0 → S1 → S2 → G2a → S3 (Tier B now; Tier R as each builder lands, D1 first) → G2b → S4.** H1–H7 pass marks are frozen; G2b chooses the framing and the fix before any S4 data are seen |
 | Last updated | 2026-12-10 (R015 closed: 25/25 kernels, ≈ 75 session-h; predictions 1–9 scored; S3 closed; Chronos-2 arcsinh norm found, its OS rows ruled out as H4 evidence) |
-| Next action | **G2b with Pushkar** (§11.1): (1) Q11 — H1 framing: it clears the frozen bar but the out-of-sample explanation failed (8 of 12); (2) H2's slope estimator (frozen OLS fails on one B1 breakdown; Theil–Sen 1.66, trimmed 1.28); (3) H4 rejected — drop normalisation contamination as a cause, keep T-now bias + tail as the core; (4) Q13 smoother, Q15, Q16 (PIT-based control on D1); (5) Sundial window options, Chronos-3 small only; (6) optional: re-aggregate R014's D1 tables for `tfc_tail` (H3 on D1 with 6 models). Note: A4's GPU quota is exhausted until 2026-12-12. |
+| Next action | **G2b with Pushkar** (§11.1, §11.2): approve or cut the S0–S3 revisions R1–R10 (§11.2: D0 decomposition, selection-strength sweep, causal baselines, real-gap triangulation, empirical durations, H3 factorial, leakage test, statistics, theory text, H4 wording) before any method choice; then Q11 (H1 framing), H2's slope estimator, Q13, Q15, Q16 (PIT control on D1), Sundial windows. **The method is undecided** (§19 2026-12-12). GPU quotas reset 2026-12-12. |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -483,8 +483,8 @@ missing.
 | M2a | Self-masking | Memoryless stochastic self-masking, up / down / polar | `P(r_t=0 \| y_t) = σ(a + b·ỹ_t)` (ỹ standardised; quadratic in ỹ for polar) | saturation, high-value dropout | TSFM prior (T4); lag shadow (T7a) |
 | M2b | Self-masking | Triggered outage + repair time | onset hazard `σ(a + b·ỹ_t)` while recording; duration geometric/log-normal, independent of y | gauge destroyed at the flood peak; turbine storm shutdown | TSFM prior; pre-onset value (T7a) |
 | M2c | Self-masking with memory | Stress accumulation | onset hazard depends on `y_t` **and** recent *true* values (exceedances in the last k steps) | damage after long high flow | TSFM prior (if the prior is right); external shadow; **not** the lag (T7b) |
-| M3 | Latent | Latent-state blackout | onset depends on a hidden regime `s_t` correlated with y (as in Sunesh et al.) | traffic incidents, storms | not identified in general → Γ-bounds (T6) |
-| M4 | Cross-channel | Colluder structure | `r_t^j` depends on `y_t^k` of another channel that can also be missing | anemometer fails in high wind while the gust channel also drops | not identified by the graph (Nabi Thm 1); TSFM prior / external shadow |
+| M3 | Latent | Latent-state blackout | onset depends on a hidden regime `s_t` correlated with y (as in Sunesh et al.) | traffic incidents, storms | not identified in general: a shared latent cause is a colluding path `X ↔ R` (Nabi et al. 2020, Lemma 3) → Γ-bounds (T6) |
+| M4 | Cross-channel | Cross-channel self-censoring (**not** a colluder: Nabi's colluder is `X_k(1) → R_j ← R_k`, an edge from the other channel's indicator; corrected 2026-12-12) | `r_t^j` depends on `y_t^k` of another channel that can also be missing, plus self-masking | anemometer fails in high wind while the gust channel also drops | not identified non-parametrically because of the self-censoring edge (Nabi Thm 1–2; Mohan & Pearl Thm 3); without self-masking and without R→R edges it would be identified. **Never run** (no S3 config) |
 | M5 | Informative sampling | Observe-when-abnormal | `P(r_t=1)` increases with `\|y_t − normal\|` (the missing values are the *normal* ones) | clinical labs, inspections | TSFM prior; lag |
 | M-real | Real | Recorded real-world gaps | D1–D7 (§9.3) | — | case by case |
 
@@ -1188,6 +1188,52 @@ This reads the numbers only; the choice is Pushkar's.
 
 ---
 
+### 11.2 G2b proposal: S0–S3 revisions before any method choice (proposed 2026-12-12; needs Pushkar's approval)
+
+Source: an external review (Codex, 2026-12-12), checked against the local PDFs by four Sonnet readers and spot-checked by Claude (one claim per paper against the PDF text). **Rule:** the frozen H1–H7 verdicts stand as scored. Every test below is a **new** hypothesis or exploration (H8+, E5+), with its prediction written before its run and scored only on runs it was not designed from. The method is undecided (§19 2026-12-12); R1–R3 decide what kind of fix the problem needs.
+
+**The review's claims, checked** (`direct-observation` = read in the PDF or code):
+
+| Claim | Verdict |
+|---|---|
+| Toye et al. (CHIL 2025): MNAR gaps triggered by abnormal values, durations from native gaps | correct; empirical durations for MAR/NMAR only (MCAR is pointwise), thresholds fixed, only the rate varies, no tail metric |
+| Mohan & Pearl "JASA 2021" | local PDF is arXiv 1801.03583v2 (2019); JASA [to verify]. Self-masking is not recoverable non-parametrically (Thm 3); X ⫫ R_X is untestable (Thm 4) |
+| SensorFault-Bench (NeurIPS 2026) | arXiv v2 with a NeurIPS 2026 E&D footer (acceptance [to verify], secondary until then). Its missing-data fault is **one synchronised gap, forward-filled** (no NaN, no mask); severity = gap fraction only; endpoints "standardized … rather than estimated from field prevalence" |
+| McVittie & Murphy "Environmetrics 2025" | **unsupported**: arXiv 2506.15970v1, no venue printed. Its MNAR is deterministic top-k removal per block |
+| Le Naour et al. TMLR 2026 | correct; **no MNAR at all**; imputation is bidirectional, so it does not cover our causal T-now |
+| TS-ICL | PDF prints no venue (§4.6 holds a separate verification). Excludes **TimesFM 2.5 and Moirai 2.0 for fev-bench leakage (10%, 28%)** [direct-observation p.7] |
+| DMM (Cai et al., IJCAI 2025) | venue correct; its "MNAR" is **lagged** dependence (x_{t−1} → c_t), not current-value self-masking; the "mismatch" is between its own two variants |
+| GINA | correct: Yahoo! R3's random test set is a randomised probe; the sensor analogue is a redundant reference sensor or audit readings |
+| NeuMiss Prop 2.2 | correct, but the mask is a **Gaussian bump**, not logistic, and the target is regression Y; usable as an exact D0 oracle only for that mask |
+| Nabi et al.: M4 is not a colluder | **correct** (colluder = `X_k(1) → R_j ← R_k`); M4 is unidentified anyway through its self-censoring edge. §5.2 corrected |
+| The review's T1 decomposition (signed error = full-law prediction error + selection term) | algebra correct (our T1, sign convention differs); not printed in any of these papers in covariance form; it is an exact Bayes identity (cite Heckman 1979, Rubin 1976), not a novel theorem |
+
+**What the review missed.**
+- **Pretraining leakage fits H1's pattern.** H1 holds on all seven Tier R sets (D1–D7, built from raw sources, recent test periods) and D12, and fails on D8–D11, the public benchmarks. Two of our six core models have documented fev-bench leakage (above). Memorised benchmark series can fill in hidden values and shrink the gap. This is **post hoc**: a new hypothesis to test on fresh in-domain data (R7), not a rescoring of H1. (Chronos-2's report lists LargeST, California traffic, in pretraining; whether ETT/Weather/Exchange/PEMS-BAY are in any model's corpus is [to verify] per model.)
+- **The input-side oracle arms are confounded for every model** (§19 2026-12-12); H4 fails on the clean OS-out arm (5 of 28 cells).
+- **H2's direction is implied by T1 for any gap-blind predictor**, so 12 of 12 is expected, not a TSFM flaw by itself. The publishable content is the size: TSFM bias is 1.3–1.7× the T1 term (§20 R015). R1 says where the excess comes from.
+- **The simple causal baselines never ran** (§4.6 lists them as "always run"), so "is it TSFM-specific?" has no answer yet.
+- **Shadow columns give a method-free route to real-world evidence** (Miao et al.; Chen et al. 2026): D3's astronomical tide prediction is the strongest candidate (observed during outages, exogenous); same-station pressure (D4) is unusable (lost in the same outage); D5's neighbours hold only for turbine-specific faults. Wording: "triangulation", never "validation" (exclusion is untestable).
+
+**Proposals** (cost in Kaggle session-h; CPU on Actions or Kaggle CPU):
+
+| ID | Change | Attack it closes | Redo / rerun | Cost | Prediction to freeze before the run |
+|---|---|---|---|---|---|
+| R1 | **D0 decomposition.** TSFMs on simulated AR(1), AR(p), GARCH-t under M2a-up at several b, against exact oracles: (i) full-history conditional (pure T1 term), (ii) Kalman filter on the recorded history treating gaps as MAR (selection + selected history), (iii) the MNAR-aware oracle (Monte-Carlo reweighting by the known π; NeuMiss eq. 5 for a Gaussian-bump mask) | "H2 is a tautology"; "fundamental TSFM limitation, or predictable selection?" | new GPU run on D0; CPU oracles | ≈ 3–5 | TSFM bias / T1 term ≈ Kalman-gap-blind bias / T1 term (within ±20%) on AR(1): the excess is selection through the recorded history, not model failure |
+| R2 | **Selection-strength sweep** b ∈ {0, 0.5, 1, 1.5, 3} at m = 30% (and 10%), M2a-up, T-fc + T-now, 6 core models, 4 sets (2 where H1 holds, 2 where it fails) | "rate and strength are confounded"; "the H1 threshold is arbitrary" | new masks (Actions) + GPU | ≈ 25–35 | \|Δ\| rises monotonically in b at fixed m for ≥ 5 of 6 models; b = 0 equals M0 within noise (an exact check) |
+| R3 | **Causal classical baselines:** LOCF, seasonal naive, AR/Kalman (ignorable) on T-now and T-fc; linear interpolation as the two-sided reference | "is it TSFM-specific?" | CPU on existing masks | 0 GPU | classical gap-blind predictors show the same T-now sign (T1 forces it); the TSFM-vs-Kalman size is the finding |
+| R4 | **Real-gap triangulation** (method-free part of §9.3 / E4): native gap-duration distributions per set; D3 tide-shadow test (relevance, odds-ratio slope → empirical b range; Chen-style bounds against a sensitivity radius Λ); D5 outage onsets vs neighbour wind, split by status code (turbine-specific vs farm-wide); D7 LO/HI from instrument documentation; D2 after its null-reason codes | "synthetic MNAR is unrealistic" | CPU | 0 GPU | none frozen: descriptive; reported as triangulation with stated, untestable assumptions |
+| R5 | **Empirical durations:** M0b and M2b at 30% with durations drawn from each set's native gaps (Toye's protocol) beside geometric(24) | "24 steps everywhere: 24 s on SKAB, 24 days on Exchange" | masks (Actions) + GPU | ≈ 10–15 | M2b's H1 sign unchanged on ≥ 5 of 7 Tier R sets |
+| R6 | **H3 factorial:** {MAE, 0.1/0.5/0.9 pinball, coverage} × {all, non-extreme, extreme windows}, n_extreme per entity; D1 with all six models (re-aggregate R014) | "H3 changes metric and population at once" | re-aggregation from existing slims | 0 GPU | the extreme-window excess holds within each metric (pinball-0.9 extreme vs all; MAE extreme vs all) |
+| R7 | **Leakage:** a (model × dataset) leakage-flag table from model cards and papers; fresh in-domain replicates (a newer Caltrans PeMS period or district for D11, fresh 2025 weather stations for D9, recent FX for D10; ETT has no fresh twin) | "D8–D11 failures are memorisation"; "zero-shot is not zero-shot" | builders (Actions) + GPU | ≈ 10–20 | on fresh in-domain data, H1 resolves > 0 for ≥ 4 of 6 models |
+| R8 | **Statistics:** random-effects pooled estimate across sets for H1–H3 with prediction intervals; clean error beside every degradation (Windmann's Taori caveat); ratio-of-means stated | "counting rules hide effect size"; multiplicity | analysis only | 0 | — |
+| R9 | **Theory text:** an m-graph per mechanism with its identification status (Nabi Thm 1–2, Lemma 3; Mohan & Pearl Thm 3–6); every T and L typed as identity / theorem under stated assumptions / approximation / model property / empirical hypothesis; T1's "more pretraining cannot remove it" → "no predictor that targets p(y\|h) and ignores R can remove it"; no claim that any real dataset is MNAR (untestable) | "over-claimed theory" | text only | 0 | — |
+| R10 | **H4:** report "fails on the clean OS-out arm"; OS-in confounded; drop normalisation contamination as a cause | "the oracle arm was mis-designed" | text only | 0 | — |
+
+Totals: ≈ 50–75 GPU session-h (about 1.5–2 days on six accounts after the 2026-12-12 quota reset) plus CPU work. **Not redone:** S3's H1–H3 runs, the matched-target design, the primary masks and every frozen verdict; the revisions add evidence beside them.
+
+Pruned reading (≈ 8–10 h, the parts that change a decision): Mohan & Pearl §2, Thm 3–6; Nabi et al. Thm 1–2, Lemma 3; Toye §3.2, App. B.1; NeuMiss Prop 2.2, App. A.4; Miao et al. Assumption 1, Condition 1; Chen et al. §3; Windmann App. E.
+
 ## 12. Compute, storage, where to run
 
 ### 12.1 Resources
@@ -1716,6 +1762,9 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-08 | **H1 predictions for D2–D7 are pre-registered (§20 R015) before any Tier R data exist**, domain-reasoned. Two model-free predictors were tried first and failed retrodiction on the known sets (variability ratio; a classical AR forecaster's H1), logged as a negative result. | Without out-of-sample predictions the informative-regime reading of H1 is post hoc (G2b Q11) | Claude |
 | 2026-12-10 | **Aggregation runs one dataset at a time over an Arrow table; T-now gaps with NaN forecasts are dropped and counted (`n_nan_gaps`)** | Moirai's 10.1M R015 rows were killed for memory; every statistic is within a dataset, so sharding is exact (verified on TS-ICL). TS-ICL returns whole-gap NaN on 1.9% of T-now gaps | Claude |
 | 2026-12-10 | **Chronos-2's oracle-scale rows (OS-in, OS-out, OS-scale; R005, R010, R014, R015) are not evidence for L7 or H4; H4 is scored on Moirai 2.0 and TiRex** | The released `amazon/chronos-2` uses an arcsinh InstanceNorm (`use_arcsinh: true`): swapping loc/scale changes the input's shape, not only its scale, and sinh amplifies extrapolation (R015: OS-scale +4,128% on D1 at a median scale ratio 0.96). Moirai and TiRex standardise linearly | Claude |
+| 2026-12-12 | **Correction to the row above: the input-side oracle arms (OS-in, OS-scale) are confounded for every model, not only Chronos-2; OS-out is the clean arm, and H4 fails on it too** | L7's algebra holds for any g (`sinh∘net∘arcsinh` is just a nonlinear g). OS-in feeds the network recorded points standardised with full-data statistics, so the observed context no longer has mean 0 / std 1: an input distribution never seen in pretraining. arcsinh/sinh only makes the damage explode for Chronos-2. OS-out keeps the input and re-denormalises the output: share ≥ 30% in 5 of 28 gap > 0 cells (D3 for all three models; Moirai on D4, D12) | Claude |
+| 2026-12-12 | **The method is undecided** (header "Proposed method"). S4 starts only after G2b settles the S0–S3 revisions; TILT stays a candidate | Pushkar: "the method is to be decided yet, so don't fix it or go with the current one" | Pushkar |
+| 2026-12-12 | **M4 renamed "cross-channel self-censoring" (not a colluder); M3's non-identification cited to Nabi Lemma 3 (colluding path X ↔ R)** | Nabi et al. 2020 Thm 1 defines a colluder as `X_k(1) → R_j ← R_k`; our M4 has no R→R edge. M4 never ran, so no result changes | Claude |
 | 2026-12-10 | **H2's slope verdict stays the frozen OLS rule (fails, 0.37); Theil–Sen (1.66) and the fit without B1 breakdowns (1.28) are reported beside it; the estimator for the paper is chosen at G2b** | One B1 tilted mean (+17.4σ, π → 1 at 50% masking) breaks the OLS fit; changing the estimator after seeing the data would be post hoc | Claude (proposes); Pushkar (G2b) |
 | 2026-12-10 | **R015 prediction 4 is scored against §2's H3 (MAE over all windows), not its own wording (MAE on extreme windows)** | Drafting slip in the pre-registration; the statistic computed and the hypothesis both use all windows | Claude |
 
