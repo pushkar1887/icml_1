@@ -39,7 +39,8 @@ if len(slims) != n_units:
 
 units = ",".join(f"{DST}/{u}" for u in UNITS.split(","))
 cmd = [sys.executable, f"{DST}/scripts/aggregate.py", "--from-slim", ",".join(slims), "--run-id", RUN_ID,
-       "--dest", str(OUT / "tables"), "--units", units]
+       "--dest", str(OUT / "tables"), "--units", units,
+       "--exclude-gaps", f"{DST}/results/tables/round1/tsicl_failed_gaps.csv"]
 print("+", " ".join(cmd), flush=True)
 with open(OUT / "aggregate.txt", "w") as log:
     r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)

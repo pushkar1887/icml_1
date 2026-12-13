@@ -108,7 +108,7 @@ def test_hmatched_delta_removes_the_history_confound(n_ent):
 
     a, b = arm(4000, 1.2, "M0c"), arm(4000, 0.0, "M0")
     d_raw, *_ = agg.delta_mean_ci(a, b, rng)
-    d, lo, hi, _ = agg.delta_hmatched_ci(a, b, rng, B=400)
+    d, lo, hi, *_ = agg.delta_hmatched_ci(a, b, rng, B=400)
     assert d_raw < -0.3
     assert abs(d) < 0.05 and lo <= 0 <= hi
 
@@ -136,9 +136,9 @@ def test_delta_vs_m0_recovers_a_known_shift(n_ent):
         return pd.DataFrame({"entity": ent, "onset": rng.integers(0, 200, 4000), "mask": mask,
                              "ez": offset + shift + rng.normal(0, 1, 4000)})
 
-    d, lo, hi, kind = agg.delta_mean_ci(arm(-0.2, "a"), arm(0.0, "b"), rng)
-    assert kind == ("entity-paired" if n_ent >= 20 else "gap-independent")
-    assert lo < -0.2 < hi and hi < 0 and abs(d + 0.2) < 0.1
+    d, lo, hi, kind, p = agg.delta_mean_ci(arm(-0.2, "a"), arm(0.0, "b"), rng)
+    assert kind == "entity-cluster"  # paired by the dataset's resampling unit (resample.Cells)
+    assert lo < -0.2 < hi and hi < 0 and abs(d + 0.2) < 0.1 and p < 0.05
 
 
 def test_chronos3_classes_define_predict():
@@ -164,7 +164,11 @@ def test_tfc_tail_flags_a_tail_only_loss():
                 bump = 2.0 if (arm == "B0-mnar" and ext) else 1.0
                 rows.append({"config_id": "tfc|dX|M2a-up_m30_s0|m", "mask": "masks/dX/M2a-up_m30_s0.parquet",
                              "model": "m", "arm": arm, "entity": e, "origin": o, "extreme": ext,
+                             "ext_up": ext, "ext_lo": False, "pl_0.10": 1.0,
                              "pl_0.50": 1.0 * (1.1 if bump > 1 else 1.0), "pl_0.90": 1.0 * bump})
     t = agg.tfc_tail(pd.DataFrame(rows), [0.1, 0.5, 0.9], rng, B=200)
     r = t.iloc[0]
     assert r.n_extreme == 120 and abs(r.rel_pl90_ext - 1.0) < 1e-9 and r.rel_mae_all < 0.02 and r.H3_holds
+    # H3v2 (same scoring rule): 0.9 pinball rises on upper-extreme windows only
+    assert abs(r["rel_pl_0.90_upper"] - 1.0) < 1e-9 and abs(r["rel_pl_0.90_ordinary"]) < 1e-9
+    assert r.H3v2_up_lo > 0 and r.H3_contrast_lo > 0

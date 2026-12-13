@@ -27,9 +27,44 @@ from mnarfm import io, masks  # noqa: E402
 GRID_KEYS = ("datasets", "mechanisms", "rates", "seeds")
 
 
+# Defaults of every generating parameter (masks.py signatures). A mask id names each parameter that differs from
+# its default, so every distinct mask has a distinct id, and the S3 ids (all defaults) are unchanged. Before
+# 2026-12-13 the id carried only name/direction/side, and make_masks skips existing files, so a b-sweep would
+# have silently reused the b = 1.5 masks (plan.md §11.2 R20).
+ID_DEFAULTS = {
+    "b": {"M2a": 1.5, "M2b": 1.5, "M0c": 1.5, "M5": 1.5, "M2c": 1.0, "M3": 3.0, "M4": 1.5},
+    "link": "logistic", "mean_dur": 24, "dur": "geometric", "calib": "retro",
+    "c": 2.0, "k": 24, "thr": 1.0, "corr": 0.6, "persistence": 0.95, "smooth": 24,
+}
+ID_ORDER = ("link", "b", "dur", "mean_dur", "calib", "c", "k", "thr", "corr", "persistence", "smooth")
+
+
+def _fmt(v) -> str:
+    """0.5 -> '0p5', 3.0 -> '3', 'inf' / inf -> 'inf'; strings pass through."""
+    if isinstance(v, str):
+        return v
+    if v == float("inf"):
+        return "inf"
+    return (f"{float(v):g}").replace(".", "p").replace("-", "m")
+
+
 def mask_id(mech: dict, m: float, seed: int) -> str:
     tag = mech["name"] + (f"-{mech['direction']}" if "direction" in mech else "") + (f"-{mech['side']}" if "side" in mech else "")
-    return f"{tag}_m{int(round(m * 100)):02d}_s{seed}"
+    extra = []
+    for k in ID_ORDER:
+        if k not in mech:
+            continue
+        d = ID_DEFAULTS[k].get(mech["name"]) if isinstance(ID_DEFAULTS[k], dict) else ID_DEFAULTS[k]
+        if d is None or mech[k] != d:
+            if k in ("link", "dur", "calib"):  # named choices: the value itself (probit, empirical, prosp)
+                extra.append(_fmt(mech[k]))
+            else:  # numbers: a short key and the value (b0p5, dur96, c3)
+                extra.append(("dur" if k == "mean_dur" else k) + _fmt(mech[k]))
+    known = {"name", "direction", "side", *ID_ORDER}
+    unknown = sorted(set(mech) - known)
+    if unknown:  # a parameter the id cannot name would make two different masks share a file
+        raise ValueError(f"mask_id: parameters {unknown} are not encoded in the id; add them to ID_ORDER")
+    return "_".join([tag, *extra, f"m{int(round(m * 100)):02d}", f"s{seed}"])
 
 
 def mech_params(mech: dict) -> dict:

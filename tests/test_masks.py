@@ -174,3 +174,40 @@ def test_bisect_widens_the_bracket_for_heavy_tails():
     assert rate(-40.0) > 0.1
     a = _bisect(rate, 0.1)
     assert abs(rate(a) - 0.1) < 1e-3 and a < -40.0
+
+
+def test_mask_ids_name_every_generating_parameter():
+    """R20: distinct generating parameters give distinct ids; all-default parameters keep the S3 id."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from make_masks import mask_id
+
+    assert mask_id({"name": "M2a", "direction": "up"}, 0.3, 0) == "M2a-up_m30_s0"
+    assert mask_id({"name": "M2a", "direction": "up", "b": 1.5}, 0.3, 0) == "M2a-up_m30_s0"  # default b
+    ids = {mask_id({"name": "M2a", "direction": "up", "b": b}, 0.3, 0) for b in (0.0, 0.5, 1.0, 1.5, 3.0)}
+    assert len(ids) == 5
+    assert mask_id({"name": "M0b", "mean_dur": 96}, 0.3, 1) == "M0b_dur96_m30_s1"
+    import pytest
+    with pytest.raises(ValueError):
+        mask_id({"name": "M2a", "direction": "up", "slope_typo": 2}, 0.3, 0)
+
+
+def test_strength_sweep_shares_random_numbers_across_b():
+    """L21: M2a masks for different b use the same uniforms u_t, so r_t = 0 iff u_t < p_t(b) for every b;
+    b = 0 is MCAR at the calibrated rate, and differences between strengths are not mask noise."""
+    import numpy as np
+    from scipy.special import expit
+    from mnarfm import masks
+
+    rng = np.random.default_rng(3)
+    ys = [np.cumsum(rng.normal(size=2000)) for _ in range(4)]
+    for b in (0.0, 1.5):
+        out = masks.m2a_self_masking(ys, 0.3, 7, direction="up", b=b)
+        a = out[0].params["a"]
+        for i, (y, mk) in enumerate(zip(ys, out)):
+            z = masks.standardise(y)
+            u = masks.rng_for(7, "M2a-up", i).random(z.size)
+            assert np.array_equal(~mk.recorded, u < expit(a + b * z))
+    m0 = masks.m2a_self_masking(ys, 0.3, 7, direction="up", b=0.0)
+    assert abs(np.mean([(~mk.recorded).mean() for mk in m0]) - 0.3) < 0.02
