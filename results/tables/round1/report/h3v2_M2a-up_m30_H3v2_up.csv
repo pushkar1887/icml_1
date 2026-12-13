@@ -1,0 +1,13 @@
+dataset,n_models,with_p,pass_models,verdict,missing
+d01_camelsh,5,4,3,undetermined,chronos2
+d02_aqs,6,5,5,pass,chronos2
+d03_coops,6,5,5,pass,chronos2
+d04_wind,6,5,5,pass,chronos2
+d05_penmanshiel,6,5,5,pass,chronos2
+d06_sepsis,6,5,5,pass,chronos2
+d07_cgm,6,5,5,pass,chronos2
+d08_ett,5,4,4,pass,chronos2
+d09_weather,5,4,2,fail,chronos2
+d10_finance,5,4,1,fail,chronos2
+d11_pemsbay,5,4,2,fail,chronos2
+d12_skab,5,4,4,pass,chronos2
