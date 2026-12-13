@@ -1,0 +1,12 @@
+dataset,models,upper,lower,both,verdict
+d01_camelsh,4,3,0,0,fail
+d02_aqs,5,5,3,3,undetermined
+d03_coops,5,5,5,5,pass
+d05_penmanshiel,5,5,5,5,pass
+d06_sepsis,5,5,5,5,pass
+d07_cgm,5,5,5,5,pass
+d08_ett,4,4,4,4,pass
+d09_weather,4,1,4,1,fail
+d10_finance,4,0,0,0,fail
+d11_pemsbay,4,0,4,0,fail
+d12_skab,4,4,0,0,fail

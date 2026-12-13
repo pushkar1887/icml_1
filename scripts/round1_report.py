@@ -48,11 +48,12 @@ def read(name):
     return d.drop_duplicates(key, keep="last")
 
 
-def holm_count(d, mech, est, p, sign, need):
+def holm_count(d, mech, est, p, sign, need, per_model=False):
     """Per dataset: models whose effect has the predicted sign and Holm-adjusted p < 0.05 (family: the core models
     of that dataset and mechanism that have p-values). Models still on S3 tables (no p-value) are counted as
     missing: a set passes if the available models already reach ``need``, fails if it cannot reach it even with
-    every missing model passing, and is undetermined otherwise."""
+    every missing model passing, and is undetermined otherwise. ``per_model`` returns one row per
+    (dataset, model with a p-value) with its pass flag instead (for joint verdicts across two tests)."""
     rows = []
     for ds in SETS:
         x = d[(d.dataset == ds) & (d.mechanism == mech) & d.model.isin(SIX)]
@@ -63,7 +64,12 @@ def holm_count(d, mech, est, p, sign, need):
         ok = 0
         if len(have):
             adj = holm(have[p].to_numpy())
-            ok = int(((np.sign(have[est].to_numpy()) == sign) & (adj < 0.05)).sum())
+            flags = (np.sign(have[est].to_numpy()) == sign) & (adj < 0.05)
+            ok = int(flags.sum())
+            if per_model:
+                rows += [{"dataset": ds, "model": m, "pass": bool(f)} for m, f in zip(have.model, flags)]
+        if per_model:
+            continue
         verdict = "pass" if ok >= need else ("fail" if ok + n_miss < need else "undetermined")
         rows.append({"dataset": ds, "n_models": len(x), "with_p": len(have), "pass_models": ok, "verdict": verdict,
                      "missing": ",".join(sorted(set(x.model) - set(have.model)))})
@@ -137,6 +143,18 @@ def main():
         r = pd.DataFrame(res)
         r.to_csv(OUT / "h2c_regression.csv", index=False)
         say("H2C: measured shift on the T1 selection term of the model's own distribution (Theil-Sen, cell bootstrap)", r.round(3))
+        # the pooled slope is not a per-dataset multiplier: slopes per dataset and per direction (mean vs mean)
+        b = a.dropna(subset=["B1_mean_shift_z", "meas_mean"]).assign(direction=lambda x: x.mech.str.extract(r"M2a-(\w+)_")[0])
+        per = []
+        for key in ("dataset", "direction"):
+            for k, g in b.groupby(key):
+                if len(g) >= 10 and g.B1_mean_shift_z.std() > 0:
+                    s = theilslopes(g.meas_mean.to_numpy(), g.B1_mean_shift_z.to_numpy())
+                    per.append({"by": key, "group": k, "n_points": len(g), "n_models": g.model.nunique(),
+                                "theil_sen": s[0], "ts_lo_95": s[2], "ts_hi_95": s[3]})
+        per = pd.DataFrame(per)
+        per.to_csv(OUT / "h2c_slopes_by_group.csv", index=False)
+        say("H2C slopes per dataset and per direction (Theil-Sen, its own 95% interval; points within a cell are not independent)", per.round(2))
         worst = a.reindex(a.B1_mean_shift_z.abs().sort_values(ascending=False).index).head(6)
         say("largest predicted mean shifts (outlier check)",
             worst[["dataset", "model", "mask", "B1_mean_shift_z", "meas_mean", "B1_median_shift_z", "meas_med",
@@ -155,6 +173,26 @@ def main():
         if f"{cal}_p" in tt:
             rows[-1]["calibration_thresholds"] = tally(holm_count(tt, mech, cal, f"{cal}_p", 1, 4))
     say("H3v2 (same scoring rule, hidden tail vs ordinary windows; >= 4 of 6 models, Holm; >= 8 of 12 sets)", pd.DataFrame(rows))
+    # polar must hurt both tails in the same model: joint verdict per (dataset, model), then >= 4 models per set
+    if {"H3v2_up_p", "H3v2_down_p"} <= set(tt.columns):
+        up = holm_count(tt, "M2a-polar_m30", "H3v2_up", "H3v2_up_p", 1, 4, per_model=True)
+        dn = holm_count(tt, "M2a-polar_m30", "H3v2_down", "H3v2_down_p", 1, 4, per_model=True)
+        j = up.merge(dn, on=["dataset", "model"], suffixes=("_up", "_down"))
+        j["joint"] = j.pass_up & j.pass_down
+        v = j.groupby("dataset").agg(models=("model", "size"), upper=("pass_up", "sum"), lower=("pass_down", "sum"),
+                                     both=("joint", "sum")).reset_index()
+        v["verdict"] = np.where(v.both >= 4, "pass", np.where(v.both + (6 - v.models) >= 4, "undetermined", "fail"))
+        v.to_csv(OUT / "h3v2_polar_joint.csv", index=False)
+        say(f"H3v2 polar, joint (same model passes upper AND lower, Holm per tail): {tally(v)}", v)
+    # windows that are both upper- and lower-extreme were counted in both strata (aggregate.py before the fix)
+    if {"n_upper", "n_lower", "n_ordinary", "n_all"} <= set(tt.columns):
+        w = tt[tt.mechanism.eq("M2a-up_m30") & ~tt.dataset.str.contains(":", na=False)].groupby("dataset").first()
+        w = w.assign(both=w.n_upper + w.n_lower + w.n_ordinary - w.n_all)
+        w = w.assign(upper_share=w.n_upper / w.n_all, lower_share=w.n_lower / w.n_all,
+                     both_of_upper=w.both / w.n_upper.where(w.n_upper > 0))
+        w[["n_all", "n_upper", "n_lower", "both", "upper_share", "lower_share", "both_of_upper"]].to_csv(OUT / "h3v2_strata_audit.csv")
+        say("H3v2 strata audit: share of windows called extreme, and windows in both strata",
+            w[["n_all", "n_upper", "n_lower", "both", "upper_share", "lower_share", "both_of_upper"]].round(3).reset_index())
 
     # ---- D. R18 three-point strength curve with corrected CIs ---------------------------------------------
     rows = []
@@ -173,7 +211,9 @@ def main():
                 rows.append(row)
     c = pd.DataFrame(rows)
     c.to_csv(OUT / "strength_curve_3pt_corrected.csv", index=False)
-    s = (c.dropna(subset=["tnow_b1.5", "tnow_binf"]).assign(rise=lambda x: x.tnow_binf.abs() > x["tnow_b1.5"].abs())
+    # count the 12 main sets only: subgroup rows (d07_cgm:test, d08_ett:ETTh1, ...) overlap their parent set
+    s = (c[c.dataset.isin(SETS)].dropna(subset=["tnow_b1.5", "tnow_binf"])
+         .assign(rise=lambda x: x.tnow_binf.abs() > x["tnow_b1.5"].abs())
          .groupby(["direction", "rate"]).agg(cells=("rise", "size"), tnow_abs_rises=("rise", "sum"),
                                              med_tnow_b15=("tnow_b1.5", lambda v: v.abs().median()),
                                              med_tnow_binf=("tnow_binf", lambda v: v.abs().median())))

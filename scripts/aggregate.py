@@ -268,7 +268,7 @@ def _rate(mech: str) -> str:
     return mech.split("_", 1)[1] if "_" in mech else ""
 
 
-POPS = ("all", "ordinary", "upper", "lower")
+POPS = ("all", "ordinary", "upper", "lower", "both")
 
 
 def tfc_tail(df, taus, rng, B=B_BOOT):
@@ -287,7 +287,8 @@ def tfc_tail(df, taus, rng, B=B_BOOT):
     for (mech, model), sub in d.groupby(["mech", "model"]):
         if set(sub.arm) != {"B0-mnar", "B0-m0"}:
             continue
-        vals = cols + [c for c in ("ext_up", "ext_lo", "ext_up_cal", "ext_lo_cal", "extreme", "cov80", "signed_err") if c in sub]
+        vals = cols + [c for c in ("ext_up", "ext_lo", "ext_up_cal", "ext_lo_cal", "ext_up_w", "ext_lo_w", "extreme",
+                                   "cov80", "signed_err") if c in sub]
         w = sub.pivot_table(index=["mask", "entity", "origin"], columns="arm", values=vals, aggfunc="first")
         w = w.dropna(subset=[(c, a) for c in cols for a in ("B0-mnar", "B0-m0")])
         if len(w) < 20:
@@ -299,7 +300,10 @@ def tfc_tail(df, taus, rng, B=B_BOOT):
         A["wql"], Bm["wql"] = sum(A[c] for c in cols), sum(Bm[c] for c in cols)
         up = w[("ext_up", "B0-mnar")].to_numpy().astype(bool)
         lo_ = w[("ext_lo", "B0-mnar")].to_numpy().astype(bool)
-        pops = {"all": np.ones(len(w), bool), "upper": up, "lower": lo_, "ordinary": ~(up | lo_)}
+        # strata are exclusive (§7.1: windows with both extremes are reported apart; before 2026-12-13 they entered
+        # both tails — 31% of D12's and 60% of D6's extreme windows)
+        pops = {"all": np.ones(len(w), bool), "upper": up & ~lo_, "lower": lo_ & ~up, "both": up & lo_,
+                "ordinary": ~(up | lo_)}
         cells = _cells(ent, org)
         draw = cells.draw(B, rng)
         row = {"dataset": CTX["ds"], "mechanism": mech, "model": model, "n_windows": len(w), "ci": _ci_label(),
@@ -321,18 +325,24 @@ def tfc_tail(df, taus, rng, B=B_BOOT):
                 est = row[k1] - row[k0]
                 row[f"H3v2_{name}"] = est
                 row[f"H3v2_{name}_lo"], row[f"H3v2_{name}_hi"], row[f"H3v2_{name}_p"] = resample.ci_p(est, boots[k1] - boots[k0])
-        if ("ext_up_cal", "B0-mnar") in w:  # sensitivity: calibration-period thresholds (the frozen H3v2 wording)
-            uc = w[("ext_up_cal", "B0-mnar")].to_numpy().astype(bool)
-            lc = w[("ext_lo_cal", "B0-mnar")].to_numpy().astype(bool)
-            oc = ~(uc | lc)
-            row.update(n_upper_cal=int(uc.sum()), n_lower_cal=int(lc.sum()))
-            for name, m, ext in (("up", "pl_0.90", uc), ("down", "pl_0.10", lc)):
+        # sensitivity "_cal": calibration-period thresholds (the frozen H3v2 wording); "_w": window-level events with a
+        # fixed ~5% share (H3v3 primary). Exclusive strata in both; "_w" is named H3v3_*, "_cal" stays H3v2_*_cal.
+        for suf, tag in (("_cal", "H3v2_{}_cal"), ("_w", "H3v3_{}")):
+            if (f"ext_up{suf}", "B0-mnar") not in w:
+                continue
+            us = w[(f"ext_up{suf}", "B0-mnar")].to_numpy().astype(bool)
+            ls = w[(f"ext_lo{suf}", "B0-mnar")].to_numpy().astype(bool)
+            oc = ~(us | ls)
+            row.update({f"n_upper{suf}": int((us & ~ls).sum()), f"n_lower{suf}": int((ls & ~us).sum()),
+                        f"n_both{suf}": int((us & ls).sum())})
+            for name, m, ext in (("up", "pl_0.90", us & ~ls), ("down", "pl_0.10", ls & ~us)):
                 if ext.sum() >= 20 and oc.sum() >= 20:
                     b1 = cells.apply(draw, A[m] * ext) / cells.apply(draw, Bm[m] * ext) - 1
                     b0 = cells.apply(draw, A[m] * oc) / cells.apply(draw, Bm[m] * oc) - 1
                     est = (A[m][ext].sum() / Bm[m][ext].sum() - 1) - (A[m][oc].sum() / Bm[m][oc].sum() - 1)
-                    row[f"H3v2_{name}_cal"] = float(est)
-                    row[f"H3v2_{name}_cal_lo"], row[f"H3v2_{name}_cal_hi"], row[f"H3v2_{name}_cal_p"] = resample.ci_p(est, b1 - b0)
+                    k = tag.format(name)
+                    row[k] = float(est)
+                    row[k + "_lo"], row[k + "_hi"], row[k + "_p"] = resample.ci_p(est, b1 - b0)
         for c in ("cov80", "signed_err"):  # point summaries by population (no CI)
             if (c, "B0-mnar") in w:
                 for pop, msk in pops.items():
@@ -631,7 +641,8 @@ def _tail_flags(d_fc):
     series it marks most windows "extreme" (D3: 4,105 of 5,000 windows above a 2005-era q0.99 after sea-level rise;
     D2: 2,210 below a 2017-22 q0.01 as PM2.5 fell), so the primary moved to the scored span (§19 2026-12-13,
     found on Chronos-3 small before any core model was scored)."""
-    cols = {k: pd.Series(False, index=d_fc.index) for k in ("ext_up", "ext_lo", "ext_up_cal", "ext_lo_cal")}
+    keys = ("ext_up", "ext_lo", "ext_up_cal", "ext_lo_cal", "ext_up_w", "ext_lo_w")
+    cols = {k: pd.Series(False, index=d_fc.index) for k in keys}
     for ds_path, g in d_fc.groupby("dataset_path"):
         ys = io.load_series(ds_path)
         L, H = int(g.L.iloc[0]), int(g.H.iloc[0])
@@ -646,16 +657,23 @@ def _tail_flags(d_fc):
             pre = y[: max(0, int(o_e.min()) - L)]
             pre = pre[np.isfinite(pre)]
             cal = pre if pre.size >= 500 else y[np.isfinite(y)]
-            thr[e] = (np.quantile(tg, 0.99), np.quantile(tg, 0.01), np.quantile(cal, 0.99), np.quantile(cal, 0.01))
+            # window-level events (H3v3, 2026-12-13): the window's max (min) is in the entity's top (bottom) 5% of
+            # window maxima (minima) over its scored origins, so the extreme share stays ~5% whatever H is (the
+            # point rule marked 30% of D12's 60-step windows). Strict inequalities: at a floor (wind 0) no lower
+            # event exists and the lower-tail test is reported as not applicable.
+            wmax = np.array([np.nanmax(y[o : o + H]) for o in o_e])
+            wmin = np.array([np.nanmin(y[o : o + H]) for o in o_e])
+            thr[e] = (np.quantile(tg, 0.99), np.quantile(tg, 0.01), np.quantile(cal, 0.99), np.quantile(cal, 0.01),
+                      np.nanquantile(wmax, 0.95), np.nanquantile(wmin, 0.05))
         cache = {}
         vals = {k: [] for k in cols}
         for e, o in zip(ent, org):
             if (e, o) not in cache:
                 t = ys[e][o : o + H]
                 hi, lo = np.nanmax(t), np.nanmin(t)
-                u, l, uc, lc = thr[e]
-                cache[(e, o)] = (bool(hi > u), bool(lo < l), bool(hi > uc), bool(lo < lc))
-            for k, v in zip(("ext_up", "ext_lo", "ext_up_cal", "ext_lo_cal"), cache[(e, o)]):
+                u, l, uc, lc, uw, lw = thr[e]
+                cache[(e, o)] = (bool(hi > u), bool(lo < l), bool(hi > uc), bool(lo < lc), bool(hi > uw), bool(lo < lw))
+            for k, v in zip(keys, cache[(e, o)]):
                 vals[k].append(v)
         for k in cols:
             cols[k].loc[g.index] = vals[k]

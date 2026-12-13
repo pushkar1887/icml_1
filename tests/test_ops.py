@@ -172,3 +172,26 @@ def test_tfc_tail_flags_a_tail_only_loss():
     # H3v2 (same scoring rule): 0.9 pinball rises on upper-extreme windows only
     assert abs(r["rel_pl_0.90_upper"] - 1.0) < 1e-9 and abs(r["rel_pl_0.90_ordinary"]) < 1e-9
     assert r.H3v2_up_lo > 0 and r.H3_contrast_lo > 0
+
+
+def test_tfc_tail_strata_are_exclusive():
+    """§7.1: a window with both an upper and a lower extreme is its own stratum ("both"), in neither tail; the
+    window-level flags (_w) give the H3v3 contrast on exclusive strata too."""
+    import pandas as pd
+
+    agg, rng = _aggregate(), np.random.default_rng(0)
+    rows = []
+    for e in range(30):
+        for o in range(40):
+            up, lo = o < 4, 2 <= o < 6  # o in {2, 3}: both extremes
+            for arm in ("B0-mnar", "B0-m0"):
+                bump = 3.0 if (arm == "B0-mnar" and up and lo) else 1.0  # only mixed windows get worse
+                rows.append({"config_id": "tfc|dX|M2a-polar_m30_s0|m", "mask": "masks/dX/M2a-polar_m30_s0.parquet",
+                             "model": "m", "arm": arm, "entity": e, "origin": o, "extreme": up,
+                             "ext_up": up, "ext_lo": lo, "ext_up_w": up, "ext_lo_w": lo,
+                             "pl_0.10": bump, "pl_0.50": 1.0, "pl_0.90": bump})
+    r = agg.tfc_tail(pd.DataFrame(rows), [0.1, 0.5, 0.9], rng, B=200).iloc[0]
+    assert (r.n_upper, r.n_lower, r.n_both, r.n_ordinary) == (60, 60, 60, 1020)
+    assert abs(r["rel_pl_0.90_upper"]) < 1e-9 and abs(r["rel_pl_0.10_lower"]) < 1e-9  # mixed windows excluded
+    assert abs(r["rel_pl_0.90_both"] - 2.0) < 1e-9
+    assert abs(r.H3v3_up) < 1e-9 and abs(r.H3v3_down) < 1e-9 and r.n_both_w == 60
