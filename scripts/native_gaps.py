@@ -98,8 +98,8 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
     with pd.option_context("display.width", 200, "display.max_columns", 20):
-        print(df[["dataset", "period", "raw_missing_share", "n_gaps", "median", "p90", "p99", "longest",
-                  "single_point_share"]].to_string(index=False))
+        cols = ["dataset", "period", "raw_missing_share", "n_gaps", "median", "p90", "p99", "longest", "single_point_share"]
+        print(df.reindex(columns=cols).to_string(index=False))  # a set with no native gap has no duration columns
 
 
 if __name__ == "__main__":

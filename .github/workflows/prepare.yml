@@ -88,7 +88,7 @@ jobs:
           git add "data/processed/$VERSION" "results/$VERSION/tables/S0"
           git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} data (run ${{ github.run_id }})"
           for i in 1 2 3 4 5 6; do
-            git pull --rebase origin main
+            git pull --rebase --autostash origin main  # an in-session rebuild (D8, D10) may touch a tracked json
             if git push; then break; fi
             if [ "$i" = 6 ]; then exit 1; fi
             sleep $((i * 3))
@@ -154,7 +154,7 @@ jobs:
           git add "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"
           git diff --cached --quiet || git commit -m "prepare: masks and units via ${{ inputs.config }} (run ${{ github.run_id }})"
           for i in 1 2 3 4 5 6; do
-            git pull --rebase origin main
+            git pull --rebase --autostash origin main  # an in-session rebuild (D8, D10) may touch a tracked json
             if git push; then break; fi
             if [ "$i" = 6 ]; then exit 1; fi
             sleep $((i * 3))

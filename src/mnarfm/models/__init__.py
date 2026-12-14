@@ -24,6 +24,13 @@ REGISTRY = {
     "ar-kalman": ("mnarfm.models.classical", "ARKalman"),  # kwarg p=2 or "aic"
     "linear-interp": ("mnarfm.models.classical", "LinearInterp"),
     "tabpfn-ts": ("mnarfm.models.tabpfn_ts", "TabPFNTS"),  # secondary (preprint); needs TABPFN_TOKEN on Kaggle
+    # trained controls (plan.md §7.4, R15): loaded from a trained checkpoint, model_kwargs {"checkpoint": dir}
+    "saits": ("mnarfm.controls.saits", "SAITS"),
+    "brits": ("mnarfm.controls.brits", "BRITS"),
+    "csdi": ("mnarfm.controls.csdi", "CSDI"),
+    "grud": ("mnarfm.controls.grud", "GRUD"),
+    "dmm": ("mnarfm.controls.dmm", "DMM"),
+    "ctf": ("mnarfm.controls.ctf", "ChannelTokenFormer"),
 }
 
 

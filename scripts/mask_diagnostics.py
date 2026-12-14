@@ -55,6 +55,13 @@ def _load_series(dpath: str):
     return _SERIES[dpath]
 
 
+def _l17(prm: dict, pooled: float, m: float) -> bool:
+    """L17 as masks.l17_check: the Poisson-binomial law for pointwise masks (expected_m, sd_m stored), else 0.5 pp."""
+    if "expected_m" in prm:
+        return bool(abs(prm["expected_m"] - m) < 1e-3 and abs(pooled - prm["expected_m"]) <= 4 * prm["sd_m"] + 1e-12)
+    return bool(abs(pooled - m) < 0.005)
+
+
 def _runs(miss: np.ndarray) -> np.ndarray:
     d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
     return np.flatnonzero(d == -1) - np.flatnonzero(d == 1)
@@ -179,7 +186,7 @@ def diagnose(cfg: dict, ds: str, mech: dict, m: float, seed: int) -> dict:
     row = {"dataset": ds, "mask_id": mid, "mechanism": mech["name"], "direction": mech.get("direction", mech.get("side", "")),
            "b": mech.get("b", ""), "dur": mech.get("dur", ""), "calib": mech.get("calib", "retro"), "m": m, "seed": seed,
            "realised_m": pooled, "m_p05": float(np.quantile(per_ent, 0.05)), "m_p95": float(np.quantile(per_ent, 0.95)),
-           "l17_pass": "" if prosp else bool(abs(pooled - m) < 0.005),
+           "l17_pass": "" if prosp else _l17(meta.get("params", {}), pooled, m),
            "calib_rate": meta.get("params", {}).get("calib_rate", "")}
     row["l21_mismatch"] = l21_mismatch(meta, ys_span, recs_span)
     runs = np.concatenate([_runs(h) for h in hidden]) if hidden else np.zeros(0, int)

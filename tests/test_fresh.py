@@ -1,12 +1,103 @@
 """Q18 and H13 checks for frozen cohorts and fresh calendar periods."""
 
 import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from zipfile import ZipFile
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from mnarfm import io
 from mnarfm.data import d02_holdout, d03_holdout, d04_holdout, d09_fresh, d10_fx_fresh, d11_fresh
+from mnarfm.windows import split_bounds
+
+
+BASE = Path(__file__).resolve().parents[1] / "data" / "processed" / "v1"
+
+
+@pytest.fixture(autouse=True)
+def offline_dev_environment(monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail("builder fixtures must not download from the network")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    monkeypatch.setattr(urllib.request, "urlretrieve", fail)
+    # The CI workflow installs only [dev], so a new holdout cannot inherit either
+    # of these dependencies merely because a developer happened to have them.
+    monkeypatch.setitem(sys.modules, "h5py", None)
+    monkeypatch.setitem(sys.modules, "py7zr", None)
+
+
+def _assert_partition(splits, n):
+    a, b = splits["calibration"], splits["val"]
+    c = splits["test"]
+    assert a[0] == 0 and a[1] == b[0] and b[1] == c[0] and c[1] == n
+    assert all(lo < hi for lo, hi in (a, b, c))
+
+
+def _assert_roundtrip(tmp_path, series, meta):
+    n = len(series[0])
+    assert all(len(y) == n for y in series)
+    assert len(series) == len(meta["entities"])
+    _assert_partition(meta["split_index"], n)
+    lo, hi = split_bounds({"index": meta["split_index"]["test"]}, n)
+    assert any(np.isfinite(y[lo:hi]).any() for y in series)
+    out = tmp_path / f"{meta['name']}.parquet"
+    io.save_series(series, out, meta)
+    receipt = json.loads(out.with_suffix(".json").read_bytes())
+    assert receipt["values_sha256"] == io.values_sha256(io.load_series(out))
+    assert receipt["spec_sha256"] == io.spec_sha256(receipt)
+    assert receipt["spec_sha256"] != io.spec_sha256({**receipt, "entities": receipt["entities"][::-1]})
+
+
+@pytest.mark.parametrize("number", range(13))
+def test_archived_cohort_metadata_and_split_bounds(number):
+    paths = [p for p in BASE.glob(f"d{number:02d}_*.json") if not p.stem.endswith("_shadow")]
+    assert len(paths) == 1
+    path = paths[0]
+    meta = json.loads(path.read_bytes())
+    lengths = meta["lengths"]
+    assert meta["name"] == path.stem and len(lengths) == meta["n_entities"]
+    assert min(lengths) > 0 and re.fullmatch(r"[0-9a-f]{64}", meta["values_sha256"])
+    ids = meta.get("entities")
+    if ids is not None:
+        assert len(ids) == len(set(ids)) == len(lengths)
+    if number == 0:
+        n = lengths[0]
+        _assert_partition({p: split_bounds(fractions, n) for p, fractions in meta["split"].items()}, n)
+    elif number in (6, 7):
+        roles = [sid for cohort in meta["entity_split"].values() for sid in cohort]
+        assert len(roles) == len(set(roles)) and set(roles) == set(ids)
+    elif number in (8, 10):
+        groups = set()
+        for sid, n in zip(ids, lengths):
+            group = sid.split("/")[0]
+            groups.add(group)
+            _assert_partition(meta["split_index"][group], n)
+        assert groups == ({"ETTh1", "ETTm1"} if number == 8 else {"exchange", "stock"})
+        if number == 8:
+            assert meta["freq"] == {"ETTh1": "1h", "ETTm1": "15min"}
+    elif number == 12:
+        assert len(meta["roles"]) == len(ids)
+        assert {"calibration", "test"} == {r["role"] for r in meta["roles"]}
+        for sid, role in zip(ids, meta["roles"]):
+            assert (role["role"] == "test") == sid.startswith("valve1/")
+    else:
+        n = lengths[0]
+        assert set(lengths) == {n}
+        if number == 1:
+            holdout = meta["split_index"]["post_release"]
+            start = pd.Timestamp(meta["start"])
+            assert start + pd.Timedelta(hours=holdout[0]) == pd.Timestamp("2025-11-01")
+            assert start + pd.Timedelta(hours=holdout[1]) == pd.Timestamp("2026-11-01")
+            assert meta["split_index"]["test"][1] < holdout[0] < holdout[1] == n
+            n = meta["split_index"]["test"][1]
+        _assert_partition(meta["split_index"], n)
 
 
 def _reference(tmp_path, name, entities, **kw):
@@ -87,3 +178,112 @@ def test_fx_quote_conversion_and_missing_days(tmp_path):
 def test_d11_fails_closed_without_authorized_input(tmp_path):
     with pytest.raises(FileNotFoundError, match="authorized Caltrans PeMS"):
         d11_fresh.build(tmp_path / "raw" / "d11_fresh")
+
+
+def test_fresh_aqs_build_uses_committed_panel_and_source_receipt(tmp_path):
+    ids = ["06-001-0009-88101-3", "06-001-0009-88101-4"]
+    _reference(tmp_path, "d02_aqs", ids, stamp="hour start", units="ug/m3")
+    raw_dir = tmp_path / "raw" / "d02_aqs_holdout"
+    cache = raw_dir / "ca" / "hourly_88101_2026_CA.csv.gz"
+    cache.parent.mkdir(parents=True)
+    rows = pd.DataFrame([
+        {"County Code": "001", "Site Num": "0009", "POC": poc, "Parameter Code": "88101",
+         "Date GMT": date, "Time GMT": "01:00", "Sample Measurement": pm25,
+         "Units of Measure": "Micrograms/cubic meter (LC)", "Qualifier": "", "Method Code": "736",
+         "Date of Last Change": "2026-05-01"}
+        for poc, date, pm25 in [(3, "2026-01-01", 5), (4, "2026-02-01", 25), (3, "2026-03-01", 15)]
+    ])
+    rows.to_csv(cache, index=False)
+    cache.with_suffix("").with_suffix(".json").write_text('{"n_rows_file": 3}')
+    series, meta = d02_holdout.build(raw_dir)
+    assert meta["entities"] == ids
+    assert meta["source_file_sha256"] == io.file_sha256(cache)
+    _assert_roundtrip(tmp_path, series, meta)
+
+
+def test_coops_shadow_uses_the_same_test_geometry(tmp_path):
+    _reference(tmp_path, "d03_coops", ["1000", "1001"], stamp="hourly", units="m")
+    raw = tmp_path / "raw" / "d03_coops_holdout"
+
+    def get(url):
+        query = parse_qs(urlparse(url).query)
+        product = query["product"][0]
+        assert product in ("hourly_height", "predictions")
+        if product == "predictions":
+            assert query["interval"] == ["h"]
+        key = "predictions" if product == "predictions" else "data"
+        return {key: [{"t": "2026-11-30 00:00", "v": "1.25", "f": "0,0"}]}
+
+    y, main = d03_holdout.build(raw, _get=get)
+    x, shadow = d03_holdout.build_shadow(raw, _get=get)
+    assert all(main[k] == shadow[k] for k in ("entities", "start", "end", "split_index"))
+    _assert_roundtrip(tmp_path, y, main)
+    _assert_roundtrip(tmp_path, x, shadow)
+
+
+def test_fresh_wind_builder_and_pressure_share_the_same_grid(tmp_path):
+    ids = ["USW00003937", "USW00003938"]
+    _reference(tmp_path, "d04_wind", ids, stamp="hourly observation", units="m/s")
+    rows = pd.DataFrame([{"DATE": "2026-11-30T00:00:00", "wind_speed": 11, "wind_speed_Quality_Code": "1",
+                          "ELEVATION": 10, "sea_level_pressure": 1001, "station_level_pressure": 1000}])
+    blob = rows.to_parquet(index=False)
+
+    def get(url):
+        assert "access/by-year/" in url
+        return blob if url.endswith("GHCNh_USW00003937_2026.parquet") else None
+
+    raw = tmp_path / "raw" / "d04_wind_holdout"
+    series, meta = d04_holdout.build(raw, _get=get)
+    shadow_series, shadow = d04_holdout.build_shadow(raw, _get=get)
+    assert meta["entities"] == shadow["entities"] == ids
+    assert meta["split_index"] == shadow["split_index"]
+    assert not np.isfinite(series[1]).any()
+    assert sum(np.isfinite(shadow_series[0])) == 1
+    _assert_roundtrip(tmp_path, series, meta)
+    _assert_roundtrip(tmp_path, shadow_series, shadow)
+
+
+def test_fresh_weather_build_reads_annual_archive(tmp_path):
+    cols = [f"sensor {i}" for i in range(21)]
+    _reference(tmp_path, "d09_weather", cols)
+    raw = tmp_path / "raw" / "d09_weather_2025"
+    raw.mkdir(parents=True)
+    path = raw / "mpi_roof_2025.zip"
+    df = pd.DataFrame({"time": ["01.11.2025 00:00:00"], **{c: [i] for i, c in enumerate(cols)}})
+    with ZipFile(path, "w") as archive:
+        archive.writestr("mpi_roof_2025.csv", df.to_csv(index=False))
+    series, meta = d09_fresh.build(raw)
+    assert meta["entities"] == cols
+    assert meta["source_file_sha256"] == io.file_sha256(path)
+    _assert_roundtrip(tmp_path, series, meta)
+
+
+def test_fresh_fx_fixture_releases_and_split_boundaries(tmp_path, monkeypatch):
+    def fetch(url, dest):
+        code = parse_qs(urlparse(url).query)["id"][0]
+        pd.DataFrame({"observation_date": ["2023-01-02", "2025-07-01", "2025-11-03", "2026-11-30"],
+                      code: [2, 2, 2, 4]}).to_csv(dest, index=False)
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", fetch)
+    series, meta = d10_fx_fresh.build(tmp_path / "raw" / "d10_fx_fresh")
+    assert meta["test_dates"] == ["2025-11-03", "2026-11-30"]
+    assert len(meta["source_file_sha256"]) == 8
+    assert series[0].tolist() == [0.5, 0.5, 0.5, 0.25]  # AUD reciprocal
+    assert series[2].tolist() == [2, 2, 2, 4]  # CAD quoted per USD
+    _assert_roundtrip(tmp_path, series, meta)
+
+
+def test_fresh_pems_local_input_preserves_sensor_identity(tmp_path):
+    ids = ["400005", "400003"]
+    _reference(tmp_path, "d11_pemsbay", ids)
+    raw = tmp_path / "raw" / "d11_fresh"
+    raw.mkdir(parents=True)
+    manifest = raw / "source.json"
+    manifest.write_text(json.dumps({"source": "test only", "licence": "fixture", "units": "mph"}))
+    path = raw / "pemsbay_speed_5min.csv"
+    path.write_text("timestamp,400003,400005\n2026-11-29T20:00:00-08:00,0,43\n")
+    series, meta = d11_fresh.build(raw)
+    assert meta["entities"] == ids
+    assert series[0][np.isfinite(series[0])].tolist() == [43]
+    assert not np.isfinite(series[1]).any()
+    _assert_roundtrip(tmp_path, series, meta)

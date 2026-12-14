@@ -77,6 +77,26 @@ def contexts(dataset: str, L: int, n: int, nan_share: float, seed: int = 0) -> n
     return np.stack(out)
 
 
+def panel_contexts(dataset: str, L: int, n: int, n_ch: int, nan_share: float, seed: int = 5):
+    """(n, n_ch, L) panels: n_ch random entities over the same steps (None if entities do not share one time axis),
+    20% of points NaN at random per channel."""
+    ys = io.load_series(dataset)
+    if len({len(y) for y in ys}) != 1 or len(ys) < n_ch:
+        return None
+    rng = np.random.default_rng(seed)
+    T = len(ys[0])
+    out = []
+    while len(out) < n:
+        o = int(rng.integers(L, T))
+        ch = rng.choice(len(ys), n_ch, replace=False)
+        x = np.stack([np.asarray(ys[c][o - L : o], float) for c in ch])
+        if not np.isfinite(x).all():
+            continue
+        x[rng.random(x.shape) < nan_share] = np.nan
+        out.append(x)
+    return np.stack(out)
+
+
 def scaled_dev(qa: np.ndarray, qb: np.ndarray, s: np.ndarray) -> float:
     return float(np.max(np.abs(qa - qb) / s[:, None, None]))
 
@@ -375,6 +395,44 @@ def main():
         return {"windows": a.n_speed, "seconds": round(dt, 3), "windows_per_s": round(a.n_speed / dt, 1), "pass": True}
 
     check("speed", speed)
+    # MC / MV input paths (plan.md §2.3, V2 S0): checked on real weights for the models that declare them.
+    # Predicted (written before running): mc_differs True (the covariates reach the network); mc_batch_order and
+    # mv_batch_order within max(1e-5, 3 nu) (one group per window); mv_ci_equals_u exact (it *is* the U path);
+    # mv_c1_equals_u within max(1e-5, 3 nu) (a one-channel joint panel is the univariate forecast).
+    if m.supports_covariates or m.supports_multivariate:
+        P = panel_contexts(u["dataset"], L, min(a.n, 32), n_ch=4, nan_share=0.2)
+        if P is None:
+            c["mcmv"] = {"pass": None, "note": "dataset entities do not share one time axis"}
+        else:
+            tgt, cov = P[:, 0], P[:, 1:]
+            st = m.own_loc_scale(tgt)[:, 1]
+            q_u = m.predict_quantiles(tgt, H, taus)
+            thr = max(1e-5, 3 * nu)
+            if m.supports_covariates:
+                def mc():
+                    q_mc = m.predict_quantiles(tgt, H, taus, covariates=cov)
+                    q_rev = m.predict_quantiles(tgt[::-1].copy(), H, taus, covariates=cov[::-1].copy())[::-1]
+                    return {"shape": list(q_mc.shape), "finite": bool(np.isfinite(q_mc).all()),
+                            "differs_from_U": scaled_dev(q_mc, q_u, st), "batch_order_dev": scaled_dev(q_rev, q_mc, st),
+                            "threshold": thr, "pass": bool(np.isfinite(q_mc).all() and scaled_dev(q_mc, q_u, st) > 1e-6
+                                                          and scaled_dev(q_rev, q_mc, st) < thr)}
+                check("mc", mc)
+            if m.supports_multivariate:
+                def mv():
+                    q_j = m.predict_quantiles_mv(P, H, taus, joint=True)
+                    q_ci = m.predict_quantiles_mv(P, H, taus, joint=False)
+                    q_rev = m.predict_quantiles_mv(P[::-1].copy(), H, taus, joint=True)[::-1]
+                    q_c1 = m.predict_quantiles_mv(P[:, :1], H, taus, joint=True)[:, 0]
+                    sp = np.stack([m.own_loc_scale(P[:, k])[:, 1] for k in range(P.shape[1])], 1)
+                    dev = lambda a_, b_: float(np.max(np.abs(a_ - b_) / sp[:, :, None, None]))  # noqa: E731
+                    out = {"shape": list(q_j.shape), "finite": bool(np.isfinite(q_j).all()),
+                           "joint_vs_ci": dev(q_j, q_ci), "batch_order_dev": dev(q_rev, q_j),
+                           "ci_equals_u": scaled_dev(q_ci[:, 0], q_u, st), "c1_equals_u": scaled_dev(q_c1, q_u, st),
+                           "threshold": thr}
+                    out["pass"] = bool(out["finite"] and out["batch_order_dev"] < thr and out["ci_equals_u"] < thr
+                                       and out["c1_equals_u"] < thr)
+                    return out
+                check("mv", mv)
     if name == "sundial":
         check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus))
     if name == "chronos3":

@@ -498,3 +498,28 @@ def test_mask_ids_name_durations_and_calibration():
     assert mask_id({"name": "M0b", "mean_dur": 96}, 0.3, 1) == "M0b_dur96_m30_s1"
     assert mask_id({"name": "M0c", "calib": "prosp"}, 0.1, 2) == "M0c_prosp_m10_s2"
     assert mask_id({"name": "M2a", "direction": "up", "calib": "retro"}, 0.3, 0) == "M2a-up_m30_s0"
+
+
+def test_l17_law_for_pointwise_masks_on_a_small_pool():
+    """2026-12-15 (R018, D10): the realised count of a pointwise mask is Poisson-binomial; L17 checks it against
+    that law (expected rate = m, realised within 4 sd), so a small pool's binomial noise is not a calibration failure."""
+    ys = [_ar1(6000, seed=s) for s in range(14)]  # D10-sized pool (84k points)
+    for b in (1.0, 1.5, float("inf")):
+        ms = masks.make_masks(ys, "M2a", 0.3, seed=1, direction="balanced", b=b)
+        ok, rule = masks.l17_check(ms, 0.3)
+        assert ok, (b, rule, _pooled_rate(ms))
+        assert abs(ms[0].params["expected_m"] - 0.3) < 1e-3
+    bad = masks.make_masks(ys, "M2a", 0.3, seed=1, direction="up")
+    for mk in bad:
+        mk.params["expected_m"] = 0.31  # a miscalibrated intercept is still caught
+    assert not masks.l17_check(bad, 0.3)[0]
+
+
+def test_m2b_infinite_strength_meets_the_rate_on_tied_data():
+    """2026-12-15 fix: on discrete drivers the b = inf trigger randomises at the crossing atom (the smallest
+    triggering value), so the rate holds (R018 D9: the largest value was used and no onset ever fired)."""
+    rng = np.random.default_rng(3)
+    ys = [np.round(_ar1(20_000, seed=s), 0) + rng.integers(0, 2, 20_000) * 0 for s in range(4)]  # heavy ties
+    for direction in ("up", "down", "two-sided"):
+        ms = masks.make_masks(ys, "M2b", 0.3, seed=0, direction=direction, b="inf")
+        assert abs(_pooled_rate(ms) - 0.3) < 0.005, (direction, _pooled_rate(ms))

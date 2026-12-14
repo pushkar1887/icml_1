@@ -209,7 +209,8 @@ def main():
                         elif mech["name"] == "M0c-chain":  # §5.2 stress-only, never a rate-matched control
                             flag = f"  [stress only: L17 pass={abs(pooled - m) < 0.005}]"
                         else:
-                            flag = "" if abs(pooled - m) < 0.005 else "  [L17 FAIL]"
+                            ok, rule = masks.l17_check(mk, m)
+                            flag = "" if ok else f"  [L17 FAIL: {rule}]"
                         print(f"{ds} {mid}: pooled realised m = {pooled:.4f}{flag} ({time.time() - t0:.0f} s, "
                               f"{path.stat().st_size / 1e6:.1f} MB)", flush=True)
 

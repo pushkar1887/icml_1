@@ -31,7 +31,7 @@ MBB = {"d05_penmanshiel", "d08_ett", "d09_weather", "d10_finance"}
 
 
 # V2 copies of a set keep its resampling rule: Tier R temporal holdouts and the H13 fresh-period replicates (§9.2)
-ALIASES = {"d02_aqs_holdout": "d02_aqs", "d03_coops_holdout": "d03_coops", "d04_wind_holdout": "d04_wind",
+ALIASES = {"d01_camelsh_post": "d01_camelsh", "d02_aqs_holdout": "d02_aqs", "d03_coops_holdout": "d03_coops", "d04_wind_holdout": "d04_wind",
            "d09_weather_2025": "d09_weather", "d10_fx_fresh": "d10_finance", "d11_fresh": "d11_pemsbay"}
 
 

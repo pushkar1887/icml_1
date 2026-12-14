@@ -148,13 +148,26 @@ def _pointwise(ys, m, seed, name, p_miss_fn, frozen=None) -> list[Mask]:
     else:
         pool = np.concatenate([z[np.isfinite(z)] for z in zs])
         a = _bisect(lambda a_: float(np.mean(p_miss_fn(a_, pool))), m)
-    out = []
+    out, ps = [], []
     for i, (y, z) in enumerate(zip(ys, zs)):
         elig = np.isfinite(z)
         u = rng_for(seed, name, i).random(z.size)
         miss = np.zeros(z.size, bool)
-        miss[elig] = u[elig] < p_miss_fn(a, z[elig])
+        p = p_miss_fn(a, z[elig])
+        ps.append(np.broadcast_to(p, z[elig].shape))
+        miss[elig] = u[elig] < p
         out.append(Mask(~miss & elig, elig, name, m, {"a": a}))
+    return _with_law(out, ps)
+
+
+def _with_law(out: list[Mask], ps: list) -> list[Mask]:
+    """Store the exact law of the pooled realised rate (L17): K ~ PoissonBinomial(p_t), so m̂ has mean Σp/n and sd
+    √(Σp(1−p))/n. ``expected_m`` and ``sd_m`` let the rate check use the law instead of a flat tolerance."""
+    p = np.concatenate([np.asarray(x, float).ravel() for x in ps]) if ps else np.zeros(0)
+    n = max(p.size, 1)
+    law = {"expected_m": float(p.sum() / n), "sd_m": float(np.sqrt((p * (1 - p)).sum()) / n)}
+    for mk in out:
+        mk.params.update(law)
     return out
 
 
@@ -185,18 +198,22 @@ def _threshold_masks(ys, zs, m, seed, stream, name, score_fns, rates, frozen=Non
     else:
         pool = np.concatenate([z[np.isfinite(z)] for z in zs])
         cuts = [_tail_threshold(fn(pool), r) for fn, r in zip(score_fns, rates)]
-    out = []
+    out, ps = [], []
     for i, z in enumerate(zs):
         elig = np.isfinite(z)
         u = rng_for(seed, stream, i).random(z.size)
         miss = np.zeros(z.size, bool)
+        pk = np.zeros(int(elig.sum()))
         for fn, (t, p) in zip(score_fns, cuts):
             sz = fn(np.where(elig, z, 0.0))
             miss |= elig & ((sz > t) | ((sz == t) & (u < p)))
+            se = sz[elig]
+            pk = np.maximum(pk, np.where(se > t, 1.0, np.where(se == t, p, 0.0)))
+        ps.append(pk)
         params = {"b": float("inf"), **{f"threshold_{k}": t for k, (t, _) in enumerate(cuts)},
                   **{f"p_tie_{k}": p for k, (_, p) in enumerate(cuts)}}
         out.append(Mask(~miss & elig, elig, name, m, params))
-    return out
+    return _with_law(out, ps)
 
 
 def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic", frozen=None):
@@ -233,15 +250,30 @@ def _balanced(ys, m, seed, b, f, stream, frozen=None) -> list[Mask]:
         pool = np.concatenate([z[np.isfinite(z)] for z in zs])
         a1 = _bisect(lambda a_: float(np.mean(f(a_ + b * pool))), m / 2)
         a2 = _bisect(lambda a_: float(np.mean(f(a_ - b * pool))), m / 2)
-    out = []
+    out, ps = [], []
     for i, z in enumerate(zs):
         elig = np.isfinite(z)
         u = rng_for(seed, stream, i).random(z.size)
         miss = np.zeros(z.size, bool)
         ze = z[elig]
-        miss[elig] = u[elig] < np.minimum(1.0, f(a1 + b * ze) + f(a2 - b * ze))
+        p = np.minimum(1.0, f(a1 + b * ze) + f(a2 - b * ze))
+        ps.append(p)
+        miss[elig] = u[elig] < p
         out.append(Mask(~miss & elig, elig, stream, m, {"a1": a1, "a2": a2, "b": b}))
-    return out
+    return _with_law(out, ps)
+
+
+def l17_check(masks_: list[Mask], m: float, tol: float = 0.005, z: float = 4.0) -> tuple[bool, str]:
+    """L17 (plan.md §5.4). Pointwise mechanisms carry their exact law: the expected pooled rate must equal m (within
+    0.1 pp) and the realised rate must lie within ``z`` sd of it (Poisson-binomial). Outage mechanisms are calibrated
+    on the realised rate itself: |m̂ − m| < ``tol``. Returns (pass, rule)."""
+    n = sum(int(x.eligible.sum()) for x in masks_)
+    mh = sum(int((~x.recorded & x.eligible).sum()) for x in masks_) / n if n else float("nan")
+    prm = masks_[0].params
+    if "expected_m" in prm:
+        e, sd = prm["expected_m"], prm["sd_m"]
+        return bool(abs(e - m) < 1e-3 and abs(mh - e) <= z * sd + 1e-12), f"poisson-binomial (E {e:.4f}, sd {sd:.4f})"
+    return bool(abs(mh - m) < tol), f"|m-hat - m| < {tol}"
 
 
 def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic", frozen=None):
@@ -462,7 +494,8 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
                     lo = mid
                 else:
                     hi = mid
-            a = -max(float(np.max(d[d > -hi], initial=-np.inf)) for _, _, _, d in crn)
+            # the atom being crossed: the smallest driver value that triggers at a = hi (2026-12-15 fix: was max)
+            a = -min(float(np.min(d[d > -hi], initial=np.inf)) for _, _, _, d in crn)
             def at_tie(prob):
                 nonlocal p_tie
                 p_tie = prob

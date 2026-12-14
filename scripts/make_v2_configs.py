@@ -128,6 +128,26 @@ def count(cfg: dict) -> int:
     return sum(len(b["mechanisms"]) * len(b["rates"]) * len(b["seeds"]) for b in cfg["blocks"])
 
 
+# H13 (plan.md §2.4, §9.2; Q18): Tier R temporal holdouts and the Tier B fresh-period replicates. Each is its own
+# dataset file, masked on the whole holdout with the endpoints' mechanisms (H2a/H2b, H1a, H3): the primary grid at
+# V2's confirmatory b = 1, seeds 0-4, m 30% and 10%. Windows score the whole holdout (the models never saw it).
+HOLDOUTS = {"d01_camelsh_post": "d01_camelsh", "d02_aqs_holdout": "d02_aqs", "d03_coops_holdout": "d03_coops",
+            "d04_wind_holdout": "d04_wind", "d09_weather_2025": "d09_weather", "d10_fx_fresh": "d10_finance"}
+
+
+def holdout_config(ds: str) -> dict:
+    parent = HOLDOUTS[ds]
+    mechs = ([{"name": "M0"}, {"name": "M0b"}] + [m2a(d, 1.0) for d in DIRS] + [m2a("balanced", 1.0)]
+             + [m2b(t, 1.0) for t in TRIG])
+    cfg = config(parent, "", [{"mechanisms": mechs, "rates": [0.3, 0.1], "seeds": [0, 1, 2, 3, 4]}])
+    cfg = {k: v for k, v in cfg.items() if k not in ("mask_span", "calib_span", "dur_span", "dur_pool_max",
+                                                        "dur_entity_prefix", "diagnostic_views")}
+    cfg.update(run_id=f"R018_masks_{ds}", datasets=[ds], mask_release=[ds], split=[0.0, 1.0],
+               L=_per(L, parent), H=_per(H, parent), stride=_per(H, parent), n_windows=5000)
+    cfg["blocks"] = [{**b, "datasets": [ds]} for b in cfg["blocks"]]
+    return cfg
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     total = 0
@@ -142,6 +162,12 @@ def main():
             (OUT / name).write_text(header + yaml.safe_dump(cfg, sort_keys=False, width=120), encoding="utf-8")
             total += count(cfg)
             print(f"{name}: {count(cfg)} masks", file=sys.stderr)
+    for ds in HOLDOUTS:
+        cfg = holdout_config(ds)
+        name = f"S0_masks_{ds}.yaml"
+        (OUT / name).write_text(header + yaml.safe_dump(cfg, sort_keys=False, width=120), encoding="utf-8")
+        total += count(cfg)
+        print(f"{name}: {count(cfg)} masks", file=sys.stderr)
     print(f"total {total} masks", file=sys.stderr)
 
 
