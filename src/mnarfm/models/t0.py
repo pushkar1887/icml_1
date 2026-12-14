@@ -68,13 +68,34 @@ no ``torch.compile`` (grep over t0/ finds none outside the MLX runtime). On sm_7
 mask runs on the memory-efficient or math backend. ``predict`` runs under ``torch.inference_mode``
 (model.py:156). Nothing is sampled, so the forecast is deterministic. Since 0.6.1 forecasts no longer
 depend on how inputs are batched (CHANGELOG.md, 0.6.1).
+
+Input modes (plan.md §2.3; V2 S0). Both are native [verified in code]; the checks are in the tests with a fake model,
+the network itself has not been run on this path [to verify on the GPU, see the smoke check in the report].
+* **MV, joint targets**: ``predict`` takes ``[B, V, T]`` ("multivariate, jointly forecast", forecaster.py:109-160) and
+  returns ``[B, V, horizon, Q]``. ``TimeSeries.from_array`` gives every sample its own group id (``sample_ids`` repeated
+  V times, data.py:127-128); the per-patch group mask lets only rows with the same group id attend to one another
+  (mask.py:build_attention_masks), so the V channels of a window are forecast jointly and windows never interact.
+  Normalisation is per row (``CausalScaler`` runs on every row, scaler.py:100-125), so every channel has its own
+  running statistics. No cap on V in the code (grep over t0/ finds none); the group mask is ``(patches, V_batch,
+  V_batch)`` over all rows of a call, so a call is chunked to ``batch_size`` rows.
+* **MC, past-only covariates**: the variate role ``HISTORICAL`` (types.py) is a past-only covariate: it is withheld
+  over the forecast region like a target and is not a returned row (rollout.py:prepare_rollout_buffer;
+  ``VariateType.HISTORICAL`` has its own type embedding, patch_encoder.py:79-80, and is scaled causally like a target,
+  scaler.py:112-115). The array API can only make TARGET rows (``from_array`` of ``[B, V, T]``), so MC builds a
+  ``TimeSeries`` by hand: per window one TARGET row and C HISTORICAL rows, one group id, NaN -> MISSING mask and raw 0
+  (as ``from_array`` does), width = L (no future columns), ``predict(ts, horizon, context_length=L)``; the output is
+  ``[N, H, Q]`` in window order (README "Batched inference"). This is **not** the README's covariate recipe, which is
+  ``future_covariates`` (known-future); those are never passed. ``trim_leading_missing`` trims every row of a window at
+  the *target's* first observation (forecaster.py:_trim_leading_missing), so covariate values before it are dropped.
+  A covariate row with no recorded point is a row of MISSING cells (scaler loc 0, scale clamp), like an all-NaN target.
+  ``loc_scale`` is refused (as in the U path).
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .base import Forecaster, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, select_levels, set_deterministic
 
 _GAMMA_LEVELS = (0.01, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
                  0.8, 0.85, 0.9, 0.95, 0.99)  # config.json of t0-gamma
@@ -91,6 +112,8 @@ class T0(Forecaster):
     )
     native_levels = _GAMMA_LEVELS
     supports_loc_scale = False
+    supports_covariates = True  # MC: HISTORICAL rows (past-only covariates)
+    supports_multivariate = True  # MV: [B, V, T] groups
 
     def __init__(
         self,
@@ -160,7 +183,8 @@ class T0(Forecaster):
         scale = np.sqrt(var + sc.eps) if sc.eps_mode == "variance_offset" else np.maximum(np.sqrt(var), sc.eps)
         return np.stack([loc, scale], axis=-1)
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None):
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+        cov = check_covariates(self, contexts, covariates)
         if loc_scale is not None:
             raise NotImplementedError(
                 "t0 normalises each step with causal running statistics (scaler.py:32-53); one (loc, scale) "
@@ -175,6 +199,8 @@ class T0(Forecaster):
         n = len(x)
         if n == 0:
             return np.zeros((0, H, len(taus)), np.float32)
+        if cov is not None and cov.shape[1] > 0:
+            return self._predict_mc(x, cov.astype(np.float32), H, taus, batch_size or self.batch_size)
         bs = batch_size or self.batch_size
         out = []
         for i in range(0, n, bs):
@@ -182,5 +208,65 @@ class T0(Forecaster):
             q = f.quantiles.float().cpu().numpy()  # (B, H, K), K = len(native_levels)
             if q.shape != (len(x[i : i + bs]), H, len(self.native_levels)):
                 raise RuntimeError(f"unexpected t0 output shape {q.shape}")
+            out.append(q)
+        return select_levels(np.concatenate(out).astype(np.float32, copy=False), self.native_levels, taus)
+
+    def _timeseries_mc(self, x: np.ndarray, cov: np.ndarray):
+        """(m, L) targets + (m, C, L) past-only covariates -> one ``TimeSeries``: per window a TARGET row and C
+        HISTORICAL rows sharing a group id, width L (the forecast region is added by ``predict``)."""
+        from t0 import MaskType, TimeSeries, VariateType  # absolute import: the PyPI package, not this module
+
+        m, length = x.shape
+        c = cov.shape[1]
+        rows = np.concatenate([x[:, None, :], cov], axis=1).reshape(m * (c + 1), length)
+        nan = np.isnan(rows)
+        mask = np.where(nan, int(MaskType.MISSING), int(MaskType.VALID)).astype(np.int8)
+        values = np.where(nan, 0.0, rows).astype(np.float32)  # from_array puts 0 on NaN cells (data.py:124)
+        group = np.repeat(np.arange(m, dtype=np.int64), c + 1)
+        kind = np.tile(np.array([int(VariateType.TARGET)] + [int(VariateType.HISTORICAL)] * c, np.int64), m)
+
+        def tensor(a):
+            return self.torch.as_tensor(a, device=self.device)
+
+        return TimeSeries(variates=tensor(values), mask=tensor(mask),
+                          group_ids=tensor(np.repeat(group[:, None], length, axis=1)),
+                          variate_type=tensor(np.repeat(kind[:, None], length, axis=1)))
+
+    def _predict_mc(self, x: np.ndarray, cov: np.ndarray, H: int, taus, bs: int) -> np.ndarray:
+        select_levels(np.zeros((1, len(self.native_levels))), self.native_levels, taus)
+        n, length = x.shape
+        per = max(1, bs // (cov.shape[1] + 1))
+        out = []
+        for i in range(0, n, per):
+            ts = self._timeseries_mc(x[i : i + per], cov[i : i + per])
+            f = self.model.predict(ts, horizon=H, quantile_levels=self.native_levels, context_length=length,
+                                   **self._flags)
+            q = f.quantiles.float().cpu().numpy()  # (m, H, K): target rows only, in window order
+            if q.shape != (len(x[i : i + per]), H, len(self.native_levels)):
+                raise RuntimeError(f"unexpected t0 MC output shape {q.shape}")
+            out.append(q)
+        return select_levels(np.concatenate(out).astype(np.float32, copy=False), self.native_levels, taus)
+
+    def predict_quantiles_mv(self, panels, H, taus, batch_size=None, joint: bool = True):
+        """(N, C, L) -> (N, C, H, K). ``joint=True``: ``predict`` on ``[B, V, T]``, the V channels of a window form one
+        group; ``joint=False``: the channel-independent reference."""
+        if not joint:
+            return super().predict_quantiles_mv(panels, H, taus, batch_size=batch_size)
+        x = np.asarray(panels, np.float32)
+        if x.ndim != 3:
+            raise ValueError(f"panels must be (N, C, L), got {x.shape}")
+        if H < 1:
+            raise ValueError(f"H must be >= 1, got {H}")
+        select_levels(np.zeros((1, len(self.native_levels))), self.native_levels, taus)  # fail before computing
+        n, c, _ = x.shape
+        if n == 0:
+            return np.zeros((0, c, H, len(taus)), np.float32)
+        per = max(1, (batch_size or self.batch_size) // c)
+        out = []
+        for i in range(0, n, per):
+            f = self.model.predict(x[i : i + per], horizon=H, quantile_levels=self.native_levels, **self._flags)
+            q = f.quantiles.float().cpu().numpy()  # (m, C, H, K)
+            if q.shape != (len(x[i : i + per]), c, H, len(self.native_levels)):
+                raise RuntimeError(f"unexpected t0 MV output shape {q.shape}")
             out.append(q)
         return select_levels(np.concatenate(out).astype(np.float32, copy=False), self.native_levels, taus)

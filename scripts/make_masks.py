@@ -126,11 +126,22 @@ def calib_slices(cfg: dict, ds: str, ys_full) -> list:
 
 
 def duration_pool(cfg: dict, ds: str, ys_full):
-    """Native gap lengths on ``dur_span`` (for ``dur: empirical``), and the span used."""
+    """Native gap lengths on ``dur_span`` (for ``dur: empirical``) and a record of the rule. ``dur_pool_max: {dataset:
+    n}`` keeps only native gaps shorter than n steps (V2: the context length L, so an outage never spans a whole
+    context by construction; the excluded share is recorded; plan.md §5.2, §19 2026-12-14)."""
     spec = (cfg.get("dur_span") or {}).get(ds)
     if spec is None:
         raise ValueError(f"{ds}: a mechanism with dur: empirical needs dur_span[{ds!r}] (a split name, 'all' or [a, b])")
-    return masks.native_gap_lengths(period_slices(cfg, ds, ys_full, spec)), spec
+    pool = masks.native_gap_lengths(period_slices(cfg, ds, ys_full, spec))
+    cap = (cfg.get("dur_pool_max") or {}).get(ds)
+    rule = {"dur_span": spec, "native_gaps": int(pool.size)}
+    if cap is not None:
+        keep = pool < int(cap)
+        rule.update(dur_pool_max=int(cap), excluded_share=float(1 - keep.mean()) if pool.size else 0.0)
+        pool = pool[keep]
+    if pool.size == 0:
+        raise ValueError(f"{ds}: no native gaps on {spec!r} (below dur_pool_max); empirical durations are undefined here")
+    return pool, rule
 
 
 def main():
@@ -164,7 +175,7 @@ def main():
                             params["calib_ys"] = calib_slices(cfg, ds, ys_full)
                             extra["calib_span"] = cfg["calib_span"][ds]
                         if params.get("dur") == "empirical":
-                            params["dur_pool"], extra["dur_span"] = duration_pool(cfg, ds, ys_full)
+                            params["dur_pool"], extra["dur_pool_rule"] = duration_pool(cfg, ds, ys_full)
                         mk = masks.make_masks(ys, mech["name"], m, seed=seed, **params)
                         io.save_mask(mk, ys, path, {"dataset": ds, "mechanism": mech["name"], "m": m, "seed": seed,
                                                     **mech_params(mech), **extra}, offset=0 if span is None else span[0])

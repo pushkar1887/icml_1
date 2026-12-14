@@ -76,10 +76,17 @@ def main():
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--L", default="{}", help='JSON map dataset -> L, e.g. \'{"d10_finance": 256}\' (default 512)')
+    ap.add_argument("--datasets", nargs="*", default=None, help="only these dataset names (default: every json)")
     a = ap.parse_args()
     Ls = json.loads(a.L)
     rows = []
+    out = Path(a.out)
+    if out.exists() and a.datasets:  # one table for the campaign: replace these datasets' rows, keep the others
+        old = pd.read_csv(out)
+        rows = old[~old["dataset"].isin(a.datasets)].to_dict("records")
     for j in sorted(Path(a.data_dir).glob("*.json")):
+        if a.datasets is not None and j.stem not in a.datasets:
+            continue
         p = j.with_suffix(".parquet")
         if not p.exists() and not j.exists():
             continue
@@ -88,7 +95,6 @@ def main():
         except FileNotFoundError as e:  # a release-only file that cannot be fetched here
             print(f"{j.stem}: skipped ({e})", file=sys.stderr)
     df = pd.DataFrame(rows)
-    out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
     with pd.option_context("display.width", 200, "display.max_columns", 20):

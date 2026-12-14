@@ -37,6 +37,35 @@ observed point is refused by upstream (utils/data_adapter.py:149); here its outp
 Horizons above ``max_target_length`` (672 in the dummy checkpoint; the real value is [to verify] on first load,
 see ``describe()``) use upstream's deterministic roll-out (pipeline.py:1073), which refits the scaler on the
 extended context; the oracle hook is refused there.
+
+Input modes (plan.md §2.3; V2 S0). Upstream = third_party/ts-icl @ 349f3ea.
+* **MV: not joint** [verified]. A multivariate target ``(batch, T, V)`` is turned into V independent series in the
+  batch dimension ("channel independence --> channel in batch dim", utils/data_adapter.py:141, _check_input_dim), so
+  TS-ICL has no joint multivariate path. ``supports_multivariate`` stays False; ``predict_quantiles_mv`` is the base
+  channel-independent reference.
+* **MC, past-only covariates: supported through the model's own covariate forecast** [verified]. The forecaster
+  takes covariates of length L (past-only) or L + H (known future). A past-only covariate reaches the network only
+  if ``allow_covar_forecast=True``: the pipeline then forecasts the covariates over the horizon with the same
+  forecaster (median, pipeline.py:411-420) and feeds that forecast as the "known future" covariate. Without it
+  ``covar_t`` is None and the covariates are silently dropped (pipeline.py:1368: ``if covar_c is not None and covar_t
+  is not None``). The upstream notebook's past-only recipe is exactly this (notebooks/get_started_forecasting.ipynb,
+  cell 1.4: ``allow_covar_forecast = True``, ``batch_size = 1``). MC here is therefore a *plug-in forecast of the
+  covariates*, not true past-only conditioning; real future values are never passed. Consequences, all [verified]:
+  (1) covariates are kept only at the time points where the target is recorded (task_utils.py:88, :101,
+  ``covariates[idx][..., ~is_missing_mask, :]``), so covariate values at steps where the target is missing are not
+  seen by the network in the context pass, although the covariate forecast uses the full covariate history;
+  (2) a covariate row with no recorded point is refused upstream (utils/data_adapter.py:141-149), so such rows are
+  dropped here (no information; if all are dropped the call is the U path); (3) NaN in a covariate is read as
+  missing: ``mask_covar = series_covar.isnan().sum(0) == 0`` (model/encoder/perceiver.py:561, _pad), where the sum runs over
+  the **batch** dimension, so a covariate cell counts as recorded only if no window of the batch is NaN there. To keep
+  windows independent, a window whose covariates contain any NaN is forecast alone (batch of one); windows whose
+  covariates are fully recorded are grouped by their number of recorded target points, as in the U path, which
+  leaves no padding (task_utils.py) and no shared mask. Within one window the covariate forecast is still one batch
+  of C rows, so covariates with different numbers of recorded points are padded by upstream (seeded) duplication of
+  random recorded points (task_utils.py; utils.py:complete_nans) -- a within-window effect, documented not removed.
+  Not supported with MC: ``loc_scale``, ``causal_mode="impute"``, and H > ``max_target_length`` (upstream's roll-out
+  with past-only covariates, pipeline.py:1049-1117, is not verified). Covariates are z-scored by their own
+  statistics on the forecast span (CustomStandardScaler(dim=-2), pipeline.py:1369), target as before. Max covariates: none in code.
 """
 
 from __future__ import annotations
@@ -47,7 +76,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, select_levels, set_deterministic
 
 HF_REPO = "taharnbl/TS-ICL"
 HF_REVISION = "19c94031439fb31f36ce395088ee50a6762d3774"  # repo sha seen 2026-12-05 (lastModified 2026-07-07)
@@ -84,6 +113,8 @@ class TsIcl(Forecaster):
                     "the fixed grid (task_utils.py:41-99); observed-moment z-norm (pipeline.py:1363)")
     native_levels = NATIVE_LEVELS
     supports_loc_scale = True
+    supports_covariates = True  # MC: past-only covariates via upstream's allow_covar_forecast (see module docstring)
+    supports_retrospective = True  # impute_quantiles: two-sided T-now track
 
     def __init__(self, device: str = "cuda", model_path: str | None = None, revision: str = HF_REVISION,
                  batch_size: int = 32, causal_mode: str = "forecast", expected_sha256: str | None = CKPT_SHA256):
@@ -127,7 +158,9 @@ class TsIcl(Forecaster):
         return {**super().describe(), "hf_repo": HF_REPO, "revision": self.revision, "ckpt": CKPT_FILE,
                 "sha256": CKPT_SHA256, "tsicl_version": version, "causal_mode": self.causal_mode,
                 "max_context_length": self.max_context_length, "max_target_length": self.max_target_length,
-                "point_estimator": "unused (quantiles only)", "denormalize": True, "replace_by_gt": False}
+                "point_estimator": "unused (quantiles only)", "denormalize": True, "replace_by_gt": False,
+                "covariates": "past-only via allow_covar_forecast=True (the model's own median forecast of the "
+                              "covariates is the 'known future'); channel-independent for multivariate targets"}
 
     def own_loc_scale(self, contexts) -> np.ndarray:
         # upstream keeps the last max_context_length steps of the look-back (pipeline.py:381)
@@ -191,7 +224,56 @@ class TsIcl(Forecaster):
                     out[r] = self._call(x[r], kind, H, levels)
         return out
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None):
+    def _call_mc(self, xb: np.ndarray, cb: np.ndarray, H, levels) -> np.ndarray:
+        """Forecaster on B windows with C past-only covariates each, forecast by the model itself -> (B, H, K)."""
+        _, q = self.model.forecast(inputs=xb, covars=cb[..., None], prediction_length=H, batch_size=len(xb),
+                                   quantile_levels=levels, device=self.device, denormalize=True,
+                                   allow_covar_forecast=True, squeeze_output=False)
+        return _np(q)[:, 0]  # (B, 1, H, K) -> (B, H, K)
+
+    def _run_mc(self, x: np.ndarray, cov: np.ndarray, H, levels, bs: int) -> np.ndarray:
+        if np.isinf(x).any() or np.isinf(cov).any():
+            raise ValueError("contexts and covariates must be finite or NaN; +-inf is not a missing marker")
+        out = np.full((len(x), H, len(levels)), np.nan, np.float32)
+        n_obs = (~np.isnan(x)).sum(axis=1)
+        keep = (~np.isnan(cov)).any(axis=2)  # (N, C): covariate rows with at least one recorded point
+        clean = ~np.isnan(cov).any(axis=(1, 2))  # windows whose covariates are fully recorded
+        groups: dict = {}
+        for i in range(len(x)):
+            if n_obs[i] == 0:
+                continue  # no recorded target point: upstream refuses it, the row stays NaN (as in the U path)
+            if not keep[i].any():
+                groups.setdefault(("U", int(n_obs[i])), []).append(i)  # nothing to condition on
+            elif clean[i]:
+                groups.setdefault(("C", int(n_obs[i])), []).append(i)
+            else:
+                groups[("S", i)] = [i]  # NaN in a covariate: batch of one (perceiver.py:561 sums over the batch)
+        for key, rows in groups.items():
+            rows = np.asarray(rows)
+            if key[0] == "U":
+                for j in range(0, len(rows), bs):
+                    r = rows[j : j + bs]
+                    out[r] = self._call(x[r], "forecast", H, levels)
+                continue
+            for j in range(0, len(rows), bs):
+                r = rows[j : j + bs]
+                out[r] = self._call_mc(x[r], cov[r][:, keep[r[0]]] if key[0] == "S" else cov[r], H, levels)
+        return out
+
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+        cov = check_covariates(self, contexts, covariates)
+        if cov is not None and cov.shape[1] > 0:
+            if loc_scale is not None:
+                raise NotImplementedError("loc_scale with covariates is not defined (the oracle hooks the target scaler "
+                                          "only)")
+            if self.causal_mode != "forecast":
+                raise NotImplementedError("covariates are wired for causal_mode='forecast' only")
+            if H <= 0:
+                raise ValueError("H must be positive")
+            if H > self.max_target_length:
+                raise NotImplementedError("covariates with the roll-out (H > max_target_length) are not verified")
+            return self._run_mc(np.asarray(contexts, np.float32), cov.astype(np.float32), H, self._levels(taus),
+                                batch_size or self.batch_size)
         bs = batch_size or self.batch_size
         x = np.asarray(contexts, np.float32)
         levels = self._levels(taus)

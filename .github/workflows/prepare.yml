@@ -47,6 +47,11 @@ jobs:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" --out "data/processed/$VERSION" ${{ inputs.flags }}; done
+      - name: Native gap statistics (plan.md §5.2 durations; R4, R5)
+        run: |
+          python scripts/native_gaps.py --data-dir "data/processed/$VERSION" --out "results/$VERSION/tables/S0/native_gaps.csv" \
+            --datasets $(for d in ${{ inputs.datasets }}; do echo "$d"; [ -f "data/processed/$VERSION/${d}_shadow.json" ] && echo "${d}_shadow"; done) \
+            --L '{"d06_sepsis": 48, "d07_cgm": 288, "d10_finance": 256, "d10_fx_fresh": 256, "d12_skab": 600}'
       - name: Publish large processed files as release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +66,7 @@ jobs:
           find data/processed -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/processed
+          git add data/processed results
           git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} data (run ${{ github.run_id }})"
           git pull --rebase origin main
           git push
@@ -72,6 +77,12 @@ jobs:
       - name: Fail on a rate-calibration violation
         if: inputs.config != 'none' && inputs.config != ''
         run: "! grep -q 'L17 FAIL' masks_log.txt"
+      - name: Mask diagnostics (L17, L21, empty contexts, tail shares; the S0 gate)
+        if: inputs.config != 'none' && inputs.config != ''
+        shell: bash
+        run: |
+          RUN=$(python -c "import yaml; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
+          python scripts/mask_diagnostics.py --config "${{ inputs.config }}" --out "results/$VERSION/tables/S0/mask_diagnostics_${RUN}.csv" | tail -40
       - name: Build units
         if: inputs.config != 'none' && inputs.config != ''
         run: |
@@ -117,7 +128,7 @@ jobs:
           find data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/masks units
+          git add data/masks units results
           git diff --cached --quiet || git commit -m "prepare: masks and units via ${{ inputs.config }} (run ${{ github.run_id }})"
           git pull --rebase origin main
           git push

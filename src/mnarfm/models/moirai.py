@@ -36,6 +36,33 @@ the 4 predicted tokens as *recorded* points, so the model's own statistic change
 ``oracle_scope="first"`` (default) replaces only the first call (the context-only statistic), so the
 identity test ``loc_scale = own_loc_scale(x)`` is exact for every H; ``"all"`` replaces every call, the
 purist oracle, for which identity holds only when H <= 64.
+
+Input modes (plan.md §2.3; V2 S0). Upstream = third_party/uni2ts @ cfd46d4, ``model/moirai2``. Both modes go through
+``Moirai2Forecast.forward`` with ``target_dim`` / ``past_feat_dynamic_real_dim`` > 0; they exist in the code but
+upstream says "have not tested on multivariate data" (forecast.py:1001, ``_format_preds``) and ``predict`` is
+univariate only (forecast.py:437-446), and the training of the released checkpoint on multivariate or covariate data is
+[to verify] in the paper (arXiv 2511.11698). Both are therefore implemented for ``entry="transform"`` only and for
+H <= num_predict_token * patch_size (64): the recursion for longer horizons (forecast.py:316-428) is untested upstream
+with several variates.
+* **MC, past-only covariates** [verified in code]: ``past_feat_dynamic_real`` (B, L, C) with its observed mask
+  ``past_observed_feat_dynamic_real`` (forecast.py:207-222; ``_convert`` appends them as extra variates with
+  ``prediction_mask`` False and **no** future tokens, forecast.py:917-984). Nothing about the future is needed or
+  passed. The covariate tokens carry the sample id of the window, a variate id of their own and the target's time
+  ids (``_generate_time_id`` uses the target's observed mask only), so they enter attention at the patches they
+  cover. Each covariate is scaled by its own recorded points (PackedStdScaler groups by ``(sample_id, variate_id)``,
+  packed_scaler.py:84-95). NaN in a covariate follows the target's missing path: causal-mean fill by the same gluonts
+  transform, observed mask taken before filling.
+* **MV, joint targets** [verified in code]: ``target_dim = C``; the C channels of a window are C variates of one
+  packed sequence (variate ids ``0..C-1``, one sample id), attention is causal in ``time_id`` and unrestricted across
+  variates (``packed_causal_attention_mask(sample_id, time_id)``, module.py:156; variate identity enters through
+  ``BinaryAttentionBias``), so the channels of a window attend to each other and windows never do (the window is the
+  batch row). Output ``(B, K, H, C)`` (forecast.py:1002-1017). Per-channel normalisation: yes, the scaler is per
+  ``(sample_id, variate_id)``. Max channels: no cap in the code (attention is ``(C * tokens)^2`` per window; rotary
+  max_len bounds ``time_id``, not the sequence).
+* The missing path of MC/MV is the U path's: each channel row goes through the one-channel default transform
+  (``CausalMeanValueImputation``), because the multivariate default transform would use gluonts' default fill (not
+  verified) and the audit must not change the fill rule between input modes. ``loc_scale`` is refused with
+  covariates (one pair per window; the scaler is per variate).
 """
 
 from __future__ import annotations
@@ -44,7 +71,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, select_levels, set_deterministic
 
 
 class Moirai2(Forecaster):
@@ -54,6 +81,8 @@ class Moirai2(Forecaster):
                     "observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))")
     native_levels = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale = True
+    supports_covariates = True  # MC: past_feat_dynamic_real (entry="transform", H <= 64)
+    supports_multivariate = True  # MV: target_dim = C, one packed sequence per window
     # PackedStdScaler defaults as shipped (packed_scaler.py; module.py:78). __init__ re-reads them from the loaded
     # scaler; the class values let own_loc_scale run without weights (aggregate.py's OS-out arm, on the CPU)
     _correction = 1
@@ -166,7 +195,86 @@ class Moirai2(Forecaster):
                      past_is_pad=torch.zeros(past.shape[:2], dtype=torch.bool, device=dev))
         return out.detach().float().cpu().numpy()
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None):
+    # ---- MC / MV ----------------------------------------------------------------------------------
+    def _joint_forecaster(self, L: int, H: int, target_dim: int, past_dim: int):
+        key = (L, H, target_dim, past_dim)
+        if key not in self._fc:
+            from uni2ts.model.moirai2 import Moirai2Forecast
+
+            fc = Moirai2Forecast(prediction_length=H, target_dim=target_dim, feat_dynamic_real_dim=0,
+                                 past_feat_dynamic_real_dim=past_dim, context_length=L, module=self.module)
+            self._fc[key] = fc.to(self.device)
+        return self._fc[key]
+
+    def _fill_rows(self, fc1, rows: np.ndarray):
+        """(M, L) float32 rows -> (values (M, L), observed (M, L)) through the one-channel default transform, i.e. the
+        U path's fill (causal mean) and its observed mask (taken before filling)."""
+        entries = list(fc1.get_default_transform()(iter([{"target": row} for row in rows.copy()]), is_train=False))
+        vals = np.stack([e["target"][0] for e in entries]).astype(np.float32)
+        obs = np.stack([e["observed_target"][0] for e in entries]).astype(bool)
+        return vals, obs
+
+    def _forward_joint(self, targets: np.ndarray, past: np.ndarray | None, H: int, bs: int) -> np.ndarray:
+        """targets (N, Ct, L), past-only covariates (N, Cp, L) or None -> (N, K, H, Ct). One batch row per window."""
+        torch = self.torch
+        if self.entry != "transform":
+            raise NotImplementedError("MC / MV are implemented for entry='transform' only (predict() is univariate)")
+        if H > int(self.module.num_predict_token) * self.patch_size:
+            raise NotImplementedError("MC / MV with the recursive decode (H > num_predict_token * patch_size) are "
+                                      "untested upstream")
+        n, ct, L = targets.shape
+        cp = 0 if past is None else past.shape[1]
+        fc = self._joint_forecaster(L, int(H), ct, cp)
+        fc1 = self._forecaster(L, int(H))  # one-channel forecaster: only its transform is used
+        per = max(1, bs // (ct + cp))
+        dev = fc.device
+        out = []
+        for i in range(0, n, per):
+            t = targets[i : i + per]
+            m = len(t)
+            tv, to = self._fill_rows(fc1, np.ascontiguousarray(t.reshape(m * ct, L), dtype=np.float32))
+            kw = dict(past_target=torch.as_tensor(tv.reshape(m, ct, L).transpose(0, 2, 1).copy(),
+                                                  dtype=torch.float32, device=dev),
+                      past_observed_target=torch.as_tensor(to.reshape(m, ct, L).transpose(0, 2, 1).copy(),
+                                                           dtype=torch.bool, device=dev),
+                      past_is_pad=torch.zeros((m, L), dtype=torch.bool, device=dev))
+            if cp:
+                c = past[i : i + per]
+                cv, co = self._fill_rows(fc1, np.ascontiguousarray(c.reshape(m * cp, L), dtype=np.float32))
+                kw["past_feat_dynamic_real"] = torch.as_tensor(cv.reshape(m, cp, L).transpose(0, 2, 1).copy(),
+                                                               dtype=torch.float32, device=dev)
+                kw["past_observed_feat_dynamic_real"] = torch.as_tensor(co.reshape(m, cp, L).transpose(0, 2, 1).copy(),
+                                                                        dtype=torch.bool, device=dev)
+            with torch.no_grad():
+                q = fc(**kw).detach().float().cpu().numpy()
+            q = np.asarray(q, np.float32)
+            if q.ndim == 3:  # forward squeezes a single target variate: (B, K, H)
+                q = q[..., None]
+            if q.shape != (m, len(self.native_levels), H, ct):
+                raise RuntimeError(f"unexpected Moirai2 joint output shape {q.shape}")
+            out.append(q)
+        return np.concatenate(out)
+
+    def predict_quantiles_mv(self, panels, H, taus, batch_size=None, joint: bool = True):
+        """(N, C, L) -> (N, C, H, K). ``joint=True``: the C channels of a window are variates of one packed sequence
+        (they attend to each other, windows never do); ``joint=False``: the channel-independent reference."""
+        if not joint:
+            return super().predict_quantiles_mv(panels, H, taus, batch_size=batch_size)
+        x = np.array(panels, dtype=np.float32, copy=True)
+        if x.ndim != 3:
+            raise ValueError(f"panels must be (N, C, L), got {x.shape}")
+        q = self._forward_joint(x, None, int(H), batch_size or self.batch_size)  # (N, K, H, C)
+        return select_levels(q.transpose(0, 3, 2, 1), self.native_levels, taus)
+
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+        cov = check_covariates(self, contexts, covariates)
+        if cov is not None and cov.shape[1] > 0:
+            if loc_scale is not None:
+                raise NotImplementedError("loc_scale with covariates is not defined (the scaler is per variate)")
+            x = np.array(contexts, dtype=np.float32, copy=True)
+            q = self._forward_joint(x[:, None, :], np.array(cov, dtype=np.float32), int(H),
+                                    batch_size or self.batch_size)  # (N, K, H, 1)
+            return select_levels(q[..., 0].transpose(0, 2, 1), self.native_levels, taus)
         bs = batch_size or self.batch_size
         x = np.array(contexts, dtype=np.float32, copy=True)  # never let upstream mutate the caller's array
         fc = self._forecaster(x.shape[1], int(H))

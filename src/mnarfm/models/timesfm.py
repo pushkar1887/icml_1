@@ -40,6 +40,19 @@ Config choices (all exposed as arguments and written to ``describe()``):
                                      affine-equivariant in general, but it is inactive when the
                                      forecast stays >= 0, as on our positive-valued datasets.
 fp32 only, no ``torch.compile`` (``torch_compile=False``, :280-285, :300-304), no TF32.
+
+Input modes (plan.md §2.3; V2 S0): **neither MC nor MV is supported**; ``supports_covariates`` and
+``supports_multivariate`` stay False and ``predict_quantiles(..., covariates=...)`` raises.
+* MC [verified]: the only covariate path is ``forecast_with_covariates`` (timesfm_2p5_base.py:202-448), an in-context
+  *linear regression* (``xreg_lib.BatchedInContextXRegLinear``, ridge) fitted on the context and applied to the
+  covariates over the horizon; the foundation model itself sees no covariate. Dynamic covariates must span context +
+  horizon (the horizon is read as ``len(covariate) - len(input)``, :281-291; the future part is ``covariate_value[
+  input_len:]``, :331). With past-only covariates ``test_len = 0``, the adjustment is sliced to nothing
+  (``output[-max_horizon:][:test_len]``, :379, :426) and no forecast is returned. It also needs
+  ``return_backcast=True`` in the forecast config (:244-246), which this wrapper does not set. Past-only MC is
+  therefore not defined, and future covariate values are never fed.
+* MV [verified]: ``forecast(horizon, inputs: list[np.ndarray])`` takes independent 1-d series (:157-200); there is no
+  channel axis and no group. ``predict_quantiles_mv`` is the base channel-independent reference.
 """
 
 from __future__ import annotations
@@ -48,7 +61,7 @@ import math
 
 import numpy as np
 
-from .base import Forecaster, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, select_levels, set_deterministic
 
 _PATCH = 32  # input patch length (timesfm_2p5_base.py:91)
 _OUT_PATCH = 128  # output patch length (timesfm_2p5_base.py:92)
@@ -143,7 +156,8 @@ class TimesFM25(Forecaster):
         )
         return d
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None):
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+        check_covariates(self, contexts, covariates)  # raises: no past-only covariate path (module docstring)
         if loc_scale is not None:
             raise NotImplementedError(
                 "TimesFM 2.5 has no replaceable observed-moment scaler (causal running stats, "

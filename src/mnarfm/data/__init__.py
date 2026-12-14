@@ -6,6 +6,7 @@ import re
 
 BUILDERS = {
     "d00_synthetic": "mnarfm.data.d00_synthetic",
+    "d00_var": "mnarfm.data.d00_var",  # H12's panel with a known answer (V2 S0)
     "d01_camelsh": "mnarfm.data.d01_camelsh",
     "d02_aqs": "mnarfm.data.d02_aqs",
     "d03_coops": "mnarfm.data.d03_coops",
