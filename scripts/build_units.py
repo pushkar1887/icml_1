@@ -26,6 +26,18 @@ split, n_windows (``all`` keeps every eligible window), tnow_onsets. Optional ke
   so that no evaluated sample depends on the run ID.
 * ``unit_refs: true``: windows and onsets go to one shared file per run (``<units_dir>/<run_id>_windows.json``,
   ``<units_dir>/<run_id>_onsets.json``; ``units_dir`` defaults to ``units``, v2 configs set ``units/v2``) and units point into them; S3 batch 2 has ~8k units per model.
+V2 keys (plan.md §2.3, §7.1; S0 2026-12-14):
+* ``panels: {dataset: spec}`` — the channels an MC/MV unit reads besides its target: ``{kind: group}`` (the other
+  entities whose name shares the prefix before the last "/", or the whole set when names have none: D5, D9, D12's
+  file, D8's resolution), ``{kind: nearest, k: 7, period: calibration}`` (the k entities most correlated with the
+  target on that period, D11), ``{kind: shadow, file: d03_coops_shadow}`` (the same entity in a covariate file, D3).
+  ``cov_shift: {dataset: steps}`` sets the time-misaligned control (default 4·L).
+* T-fc arms with a ``+`` (``B0-mnar+rec`` ...) get ``payload["covariates"]``; a block with ``mode: MV`` builds MV units
+  (``payload["panel"]``, arms ``MV-full`` / ``MV-m0`` / ``MV-mnar`` [+ ``-ci``]).
+* ``tnow_arms: {tag: [arm, ...]}`` (default ``[mnar]``): fixed-target histories (H4d) and MC arms for T-now.
+* ``tasks`` may include ``tnow_retro`` (the two-sided track; ``retro_after`` steps after the gap, default H).
+* ``model_kwargs: {model: {kwarg: value or {dataset: value}}}``: constructor arguments (e.g. seasonal-naive's season,
+  a trained control's checkpoint).
 ``--parts N`` writes N unit files (``<out stem>_p1.json`` ...) with balanced cost, for slow models that
 are split across Kaggle accounts.
 """
@@ -95,6 +107,47 @@ def entity_filter(cfg, ds, meta_path):
     return keep
 
 
+def _prefix(name: str) -> str:
+    return name.rsplit("/", 1)[0] if "/" in name else ""
+
+
+def panel_map(cfg, ds, ys, meta_path) -> dict | None:
+    """{"file": covariate series path or None, "of": {entity: [channels]}} for the dataset's panel spec, or None."""
+    spec = (cfg.get("panels") or {}).get(ds)
+    if spec is None:
+        return None
+    meta = json.loads(Path(meta_path).read_text(encoding="utf-8"))
+    names = [str(n) for n in (meta.get("entity_names") or meta.get("entities") or range(len(ys)))]
+    kind = spec["kind"]
+    if kind == "group":
+        of = {str(e): [c for c in range(len(ys)) if c != e and _prefix(names[c]) == _prefix(names[e])] for e in range(len(ys))}
+        return {"file": None, "of": of}
+    if kind == "shadow":
+        f = str(Path(cfg["data_dir"]) / f"{spec['file']}.parquet")
+        ensure(f)
+        return {"file": f, "of": {str(e): [e] for e in range(len(ys))}}
+    if kind == "nearest":
+        k = int(spec.get("k", 7))
+        lo, hi = json.loads(Path(meta_path).read_text(encoding="utf-8"))["split_index"][spec.get("period", "calibration")]
+        X = np.stack([np.asarray(y[lo:hi], float) for y in ys])
+        X = (X - np.nanmean(X, axis=1, keepdims=True)) / np.nanstd(X, axis=1, keepdims=True)
+        ok = np.isfinite(X)
+        Z = np.where(ok, X, 0.0)
+        corr = (Z @ Z.T) / np.maximum(ok.astype(float) @ ok.T.astype(float), 1.0)
+        np.fill_diagonal(corr, -np.inf)
+        return {"file": None, "of": {str(e): [int(c) for c in np.argsort(-corr[e], kind="stable")[:k]] for e in range(len(ys))}}
+    raise ValueError(f"{ds}: panel kind {kind!r}: group, nearest or shadow")
+
+
+def _restrict(pm: dict, entities) -> dict:
+    return {**{k: v for k, v in pm.items() if k != "of"}, "of": {str(e): pm["of"][str(e)] for e in sorted(set(entities))}}
+
+
+def model_kwargs(cfg, model, ds) -> dict | None:
+    kw = (cfg.get("model_kwargs") or {}).get(model)
+    return None if not kw else {k: per_ds(v, ds) for k, v in kw.items()}
+
+
 def tfc_arms(cfg, tag, seed, model):
     arms = (cfg.get("arms") or {}).get(tag)
     if arms is None:
@@ -113,7 +166,7 @@ def _model_blocks(cfg, model):
     for blk in blocks(cfg):
         if "models" in blk and model not in blk["models"]:
             continue
-        tasks = [t for t in blk.get("tasks", ["tfc", "tnow"]) if t in allowed]
+        tasks = [t for t in blk.get("tasks", ["tfc", "tnow"]) if t in allowed]  # tnow_retro only where model_tasks names it
         if tasks:
             top = {k: v for k, v in cfg.items() if k != "blocks"}  # b4_seeds, arms_drop, ... unless the block sets them
             out.append(({**top, **blk, "arms": {**(cfg.get("arms") or {}), **(blk.get("arms") or {})}}, tasks))
@@ -121,6 +174,7 @@ def _model_blocks(cfg, model):
 
 
 SEED_KEYS = ("window_seed", "gap_seed", "unit_seed")
+TASK_OF = {"tfc": "tfc", "tfcmc": "tfc", "tfcmv": "tfc", "tnow": "tnow", "tnowmc": "tnow", "tnowretro": "tnow_retro"}
 
 
 def check_seeds(cfg):
@@ -148,6 +202,9 @@ def build(cfg, model, refs=None):
         L, H = per_ds(cfg["L"], ds), per_ds(cfg["H"], ds)
         common = {"model": model, "L": L, "H": H, "taus": cfg["taus"],
                   **({"seed_key": cfg["unit_seed"]} if "unit_seed" in cfg else {})}
+        mkw = model_kwargs(cfg, model, ds)
+        if mkw:
+            common["model_kwargs"] = mkw
         dpath = f"{cfg['data_dir']}/{ds}.parquet"
         ensure(dpath)
         ys = io.load_series(dpath)
@@ -159,8 +216,14 @@ def build(cfg, model, refs=None):
         wins = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
                               seed=cfg.get("window_seed", run), entities=ents)
         wl = [[w.entity, w.origin] for w in wins]
+        pm = panel_map(cfg, ds, ys, meta_path)
+        if pm is not None:
+            pm["shift"] = int(per_ds(cfg.get("cov_shift", {"default": 4 * L}), ds))
+        wl_panel = [w for w in wl if pm is not None and pm["of"][str(w[0])]]  # MC/MV: targets with partner channels
         if use_refs:
             refs.setdefault("windows", {})[ds] = wl
+            if pm is not None:
+                refs["windows"][f"{ds}#panel"] = wl_panel
         print(f"{ds}: {len(wl)} T-fc windows", file=sys.stderr)
         for blk, tasks in mblocks:
             if ds not in blk["datasets"]:
@@ -173,32 +236,63 @@ def build(cfg, model, refs=None):
                             continue
                         tag = mid.rsplit("_m", 1)[0]
                         mpath = f"{cfg['mask_dir']}/{ds}/{mid}.parquet"
-                        if "tfc" in tasks and mech["name"] != "M0":
+                        mv = blk.get("mode") == "MV"
+
+                        def emit(kind, items, ref_file, ref_key, payload_extra, n_arms, ents_of):
+                            for k in range(0, len(items), n_shard):
+                                chunk = items[k : k + n_shard]
+                                it = {"ref": ref_file, "key": ref_key, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
+                                key = "windows" if kind.startswith("tfc") else "onsets"
+                                payload = {**common, "task": TASK_OF[kind], "dataset": dpath, "mask": mpath, key: it,
+                                           **payload_extra(chunk)}
+                                units.append({"run_id": run, "config_id": f"{kind}|{ds}|{mid}|{model}",
+                                              "shard_id": k // n_shard, "cost": len(chunk) * n_arms / 100, "payload": payload})
+
+                        if "tfc" in tasks and (mech["name"] != "M0" or mv):
                             arms = tfc_arms(blk, tag, seed, model)
-                            for k in range(0, len(wl), n_shard):
-                                chunk = wl[k : k + n_shard]
-                                win = {"ref": wref, "key": ds, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
-                                payload = {**common, "task": "tfc", "dataset": dpath, "mask": mpath, "windows": win}
-                                if arms is not None:
-                                    payload["arms"] = arms
-                                units.append({"run_id": run, "config_id": f"tfc|{ds}|{mid}|{model}",
-                                              "shard_id": k // n_shard, "cost": len(chunk) * len(arms or [0] * 6) / 100,
-                                              "payload": payload})
-                        if "tnow" not in tasks:
+                            if mv:
+                                if pm is None:
+                                    raise ValueError(f"{ds}: MV units need panels[{ds!r}] in the config")
+                                mv_arms = arms or ["MV-full", "MV-m0", "MV-mnar"]
+                                emit("tfcmv", wl_panel, wref, f"{ds}#panel",
+                                     lambda ch: {"arms": mv_arms, "mode": "MV", "panel": _restrict(pm, [e for e, _ in ch])},
+                                     len(mv_arms), None)
+                            else:
+                                plain = None if arms is None else [a for a in arms if "+" not in a]
+                                mc = [] if arms is None else [a for a in arms if "+" in a]
+                                if mc and pm is None:
+                                    raise ValueError(f"{ds}: MC arms need panels[{ds!r}] in the config")
+                                if plain is None or plain:
+                                    emit("tfc", wl, wref, ds, lambda ch: {} if plain is None else {"arms": plain},
+                                         len(plain or [0] * 6), None)
+                                if mc:
+                                    emit("tfcmc", wl_panel, wref, f"{ds}#panel",
+                                         lambda ch: {"arms": mc, "covariates": _restrict(pm, [e for e, _ in ch])}, len(mc), None)
+                        if "tnow" not in tasks and "tnow_retro" not in tasks:
                             continue
                         ensure_mask(mpath)
                         rec = io.load_mask(mpath, ys)
                         ons = gap_onsets(rec, ys, L, split, per_ds(cfg["tnow_onsets"], ds), seed=(cfg.get("gap_seed", run), mid),
                                          entities=ents, ctx_lo=0 if span is None else span[0])
+                        t_arms = (blk.get("tnow_arms") or {}).get(tag)
+                        t_plain = None if t_arms is None else [a for a in t_arms if "+" not in a]
+                        t_mc = [] if t_arms is None else [a for a in t_arms if "+" in a]
+                        if t_mc and pm is None:
+                            raise ValueError(f"{ds}: MC T-now arms need panels[{ds!r}] in the config")
+                        ons_panel = [o for o in ons if pm is not None and pm["of"][str(o[0])]]
                         if use_refs:
                             refs.setdefault("onsets", {})[mpath] = ons
-                        for k in range(0, len(ons), n_shard):
-                            chunk = ons[k : k + n_shard]
-                            on = {"ref": oref, "key": mpath, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
-                            units.append({"run_id": run, "config_id": f"tnow|{ds}|{mid}|{model}",
-                                          "shard_id": k // n_shard, "cost": len(chunk) / 100,
-                                          "payload": {**common, "task": "tnow", "dataset": dpath, "mask": mpath,
-                                                      "onsets": on}})
+                            if t_mc:
+                                refs["onsets"][f"{mpath}#panel"] = ons_panel
+                        if "tnow" in tasks and (t_plain is None or t_plain):
+                            emit("tnow", ons, oref, mpath, lambda ch: {} if t_plain is None else {"arms": t_plain},
+                                 len(t_plain or [0]), None)
+                        if "tnow" in tasks and t_mc:
+                            emit("tnowmc", ons_panel, oref, f"{mpath}#panel",
+                                 lambda ch: {"arms": t_mc, "covariates": _restrict(pm, [e for e, _, _ in ch])}, len(t_mc), None)
+                        if "tnow_retro" in tasks:
+                            ra = int(per_ds(blk.get("retro_after", H), ds))
+                            emit("tnowretro", ons, oref, mpath, lambda ch: {"retro_after": ra}, 1, None)
     keys = [(u["config_id"], u["shard_id"]) for u in units]
     if len(keys) != len(set(keys)):
         raise ValueError(f"{model}: two blocks give the same (config, shard); a mask may appear once per task")

@@ -353,3 +353,137 @@ def test_mask_ids_name_the_new_parameters():
     assert mask_id({"name": "M2a", "direction": "balanced", "b": 1.0}, 0.1, 2) == "M2a-balanced_b1_m10_s2"
     assert mask_id({"name": "M2b", "direction": "two-sided"}, 0.3, 4) == "M2b-two-sided_m30_s4"
     assert mask_id({"name": "M0c-chain"}, 0.3, 0) == "M0c-chain_m30_s0"
+
+
+# --- V2 S0, batch 3 (2026-12-14): durations, prospective calibration, M4, M4b, arm C′ ---------------------------
+def test_native_gap_lengths_are_interior_nan_runs():
+    y = np.array([np.nan, 1, 2, np.nan, np.nan, 3, np.nan, 4, 5, np.nan, np.nan])
+    assert masks.native_gap_lengths([y]).tolist() == [2, 1]  # the leading run and the trailing run are not gaps
+    assert masks.native_gap_lengths([np.arange(5.0)]).size == 0
+
+
+def test_duration_laws_and_truncation():
+    g = masks._durations(np.random.default_rng(0), 1000, "geometric", 24, None, None)
+    np.testing.assert_array_equal(g, np.random.default_rng(0).geometric(1 / 24, size=1000))  # V1's draws unchanged
+    e = masks._durations(np.random.default_rng(0), 1000, "empirical", 24, [3, 50], None)
+    assert set(np.unique(e)) <= {3, 50}
+    t = masks._durations(np.random.default_rng(0), 1000, "empirical", 24, [50], 10)
+    assert (t == 10).all()
+    with pytest.raises(ValueError):
+        masks._durations(np.random.default_rng(0), 10, "empirical", 24, [], None)
+
+
+@pytest.mark.parametrize("mech", ["M0b", "M2b", "M0c"])
+def test_empirical_durations_meet_the_rate(pool, mech):
+    """L17 with durations drawn from a native-gap pool (R5)."""
+    dur_pool = [1, 1, 2, 3, 5, 8, 13, 30]
+    for m in (0.1, 0.3):
+        ms = masks.make_masks(pool, mech, m, seed=2, dur="empirical", dur_pool=dur_pool)
+        assert abs(_pooled_rate(ms) - m) < 0.005, (mech, m, _pooled_rate(ms))
+        assert ms[0].params["dur"] == "empirical" and ms[0].params["dur_pool_n"] == len(dur_pool)
+
+
+def test_empirical_run_lengths_come_from_the_pool():
+    """With a one-value pool, every induced run is a sum of that duration (runs can only abut, never be cut)."""
+    ys = [_ar1(20_000, seed=9)]
+    ms = masks.make_masks(ys, "M0b", 0.05, seed=0, dur="empirical", dur_pool=[7])
+    miss = ms[0].eligible & ~ms[0].recorded
+    d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
+    starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+    lengths = (ends - starts)[ends < miss.size]  # a run cut by the series end is shorter
+    assert lengths.size > 50 and (lengths % 7 == 0).all()
+
+
+@pytest.mark.parametrize("mech,params", [("M2a", {"direction": "up"}), ("M2a", {"direction": "polar", "b": float("inf")}),
+                                         ("M2a", {"direction": "balanced"}), ("M2b", {}), ("M1", {"side": "up"}),
+                                         ("M0c", {})])
+def test_prospective_on_the_same_period_equals_retrospective(pool, mech, params):
+    """Identity check of R21: calibrating on the very series the mask is made on reproduces the retrospective mask."""
+    retro = masks.make_masks(pool, mech, 0.3, seed=4, **params)
+    prosp = masks.make_masks(pool, mech, 0.3, seed=4, calib="prosp", calib_ys=pool, **params)
+    for r, p in zip(retro, prosp):
+        np.testing.assert_array_equal(r.recorded, p.recorded)
+    assert prosp[0].params["calib"] == "prosp" and abs(prosp[0].params["calib_rate"] - _pooled_rate(retro)) < 1e-12
+
+
+def test_prospective_rate_drifts_with_the_level_and_is_reported(pool):
+    """Statistics frozen on an earlier period: a later upward shift hides more under 'up' (the rate is not re-fitted)."""
+    later = [y + 0.5 * y.std() for y in pool]
+    ms = masks.make_masks(later, "M2a", 0.3, seed=5, direction="up", calib="prosp", calib_ys=pool)
+    assert _pooled_rate(ms) > 0.33 and abs(ms[0].params["calib_rate"] - 0.3) < 0.005
+    retro = masks.make_masks(later, "M2a", 0.3, seed=5, direction="up")
+    assert abs(_pooled_rate(retro) - 0.3) < 0.005
+
+
+def test_prospective_falls_back_to_own_statistics_without_calibration_data(pool):
+    cal = [y.copy() for y in pool]
+    cal[0][:] = np.nan  # no calibration-period data for series 0
+    ms = masks.make_masks(pool, "M2a", 0.3, seed=6, direction="up", calib="prosp", calib_ys=cal)
+    assert ms[0].params["n_fallback_stats"] == 1
+    assert 0.2 < ms[0].realised_m < 0.4
+
+
+def test_m4_cross_channel_rate_and_direction():
+    y = _ar1(50_000, seed=3)
+    rec, a = masks.m4_cross_channel(y, 3, 0.3, seed=0, direction="up", b=1.5, key=("e", 0))
+    assert rec.shape == (3, y.size) and np.isfinite(a)
+    hidden = ~rec
+    for c in range(3):
+        assert abs(hidden[c].mean() - 0.3) < 0.01
+        assert y[hidden[c]].mean() > y[~hidden[c]].mean() + 0.5 * y.std()  # driven by the target's high values
+    assert not np.array_equal(hidden[0], hidden[1])  # one uniform per channel and point
+    rec2, _ = masks.m4_cross_channel(y, 3, 0.3, seed=0, direction="up", b=1.5, key=("e", 0))
+    np.testing.assert_array_equal(rec, rec2)
+
+
+def test_same_outage_covariates_m4b():
+    from mnarfm.windows import same_outage_covariates
+
+    hidden = np.zeros(40, bool)
+    hidden[5:9] = hidden[20:30] = True
+    elig = np.ones((3, 40), bool)
+    elig[1, 0] = False
+    full = same_outage_covariates(hidden, elig, 1.0, seed=0, window_key=(0, 1))
+    np.testing.assert_array_equal(full, elig & ~hidden[None, :])
+    np.testing.assert_array_equal(same_outage_covariates(hidden, elig, 0.0, seed=0, window_key=(0, 1)), elig)
+    half = same_outage_covariates(hidden, elig, 0.5, seed=0, window_key=(0, 1))
+    np.testing.assert_array_equal(half, same_outage_covariates(hidden, elig, 0.5, seed=0, window_key=(0, 1)))
+    for c in range(3):  # a covariate goes down for whole runs only
+        for s, e in ((5, 9), (20, 30)):
+            assert half[c, s:e].all() or not half[c, s:e].any()
+
+
+def test_offedge_blocks_keep_runs_and_leave_the_edges():
+    from mnarfm.windows import _runs, matched_blocks_context, offedge_blocks_context
+
+    rng = np.random.default_rng(1)
+    for trial in range(200):
+        L = 64
+        elig = rng.random(L) > 0.05
+        rec = elig.copy()
+        rec[:3] = False  # an edge run at the start
+        rec[L - 5 :] = False  # an outage open at the forecast origin
+        rec[20:26] = False
+        c = matched_blocks_context(rec, elig, seed=0, window_key=(trial,))
+        cp = offedge_blocks_context(rec, elig, seed=0, window_key=(trial,))
+        pos = np.flatnonzero(elig)
+        h_d, h_c, h_cp = [(elig & ~x)[pos] for x in (rec, c, cp)]
+        assert h_d.sum() == h_c.sum() == h_cp.sum()
+        assert sorted(_runs(h_d)) == sorted(_runs(h_cp))
+        assert not h_cp[0] and not h_cp[-1]  # C′: no run touches either edge
+        assert h_c[-1]  # C keeps the open outage at the origin
+        np.testing.assert_array_equal(cp, offedge_blocks_context(rec, elig, seed=0, window_key=(trial,)))
+
+
+def test_mask_ids_name_durations_and_calibration():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from make_masks import mask_id
+
+    assert mask_id({"name": "M2b", "direction": "up", "dur": "empirical"}, 0.3, 0) == "M2b-up_empirical_m30_s0"
+    assert mask_id({"name": "M2b", "dur": "empirical", "dur_max": 96}, 0.3, 0) == "M2b_empirical_dmax96_m30_s0"
+    assert mask_id({"name": "M0b", "mean_dur": 96}, 0.3, 1) == "M0b_dur96_m30_s1"
+    assert mask_id({"name": "M0c", "calib": "prosp"}, 0.1, 2) == "M0c_prosp_m10_s2"
+    assert mask_id({"name": "M2a", "direction": "up", "calib": "retro"}, 0.3, 0) == "M2a-up_m30_s0"

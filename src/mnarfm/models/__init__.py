@@ -18,6 +18,12 @@ REGISTRY = {
     "ts-icl": ("mnarfm.models.tsicl", "TsIcl"),  # imputation FM (NeurIPS 2026), T-now baseline
     "motm": ("mnarfm.models.motm", "MoTM"),  # imputation FM (TMLR 2026): needs the authors' INR checkpoints
     "naive-gaussian": ("mnarfm.models.naive", "NaiveGaussian"),
+    # classical controls (plan.md §7.4, R3): causal track gap-blind; linear-interp = retrospective track only
+    "locf": ("mnarfm.models.classical", "LOCF"),
+    "seasonal-naive": ("mnarfm.models.classical", "SeasonalNaive"),  # kwarg season (steps per cycle)
+    "ar-kalman": ("mnarfm.models.classical", "ARKalman"),  # kwarg p=2 or "aic"
+    "linear-interp": ("mnarfm.models.classical", "LinearInterp"),
+    "tabpfn-ts": ("mnarfm.models.tabpfn_ts", "TabPFNTS"),  # secondary (preprint); needs TABPFN_TOKEN on Kaggle
 }
 
 

@@ -82,6 +82,7 @@ class MoTM(Forecaster):
                     "(dataloader/imputation.py:59-85); observed-moment z-norm, std + 1e-7 (data/scaler.py:49-51)")
     native_levels = (0.5,)  # point model; no distribution in the released code
     supports_loc_scale = True
+    supports_retrospective = True  # impute_quantiles: two-sided T-now track
 
     def __init__(self, device: str = "cuda", checkpoint_dirs=None, repo_path=None, inr_last_layers: int = 2,
                  lambda_ridge_pointwise: float = 1.0, lambda_ridge_block: float = 2.0, batch_size: int = 128):

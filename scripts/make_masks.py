@@ -9,6 +9,11 @@ its own grid (keys missing in a block fall back to the top level). Optional:
   windows are; run starts are stored on the full grid);
 * ``mask_release: [dataset, ...]``: prepare.yml moves these masks to the ``masks-v1`` release (json in git);
 * ``skip_masks: {dataset: [mask_id, ...]}``: masks that cannot meet L17, replaced by another seed.
+* ``calib_span: {dataset: split name}``: the earlier calibration period for mechanisms with ``calib: prosp`` (R21):
+  statistics and intercept are frozen there and applied unchanged to the mask span (plan.md §5.2).
+* ``dur_span: {dataset: split name | "all"}``: where the native-gap pool for ``dur: empirical`` comes from (R5; the
+  calibration period, so the durations are not read from the scored period). ``dur_max`` (a mechanism key, in the id)
+  truncates the durations.
 A mask whose json exists is never remade (a release mask has only its json in git).
 """
 
@@ -33,10 +38,11 @@ GRID_KEYS = ("datasets", "mechanisms", "rates", "seeds")
 # have silently reused the b = 1.5 masks (plan.md §11.2 R20).
 ID_DEFAULTS = {
     "b": {"M2a": 1.5, "M2b": 1.5, "M0c": 1.5, "M0c-chain": 1.5, "M5": 1.5, "M2c": 1.0, "M3": 3.0, "M4": 1.5},
-    "link": "logistic", "mean_dur": 24, "dur": "geometric", "calib": "retro",
+    "link": "logistic", "mean_dur": 24, "dur": "geometric", "dur_max": None, "calib": "retro",
     "c": 2.0, "k": 24, "thr": 1.0, "corr": 0.6, "persistence": 0.95, "smooth": 24,
 }
-ID_ORDER = ("link", "b", "dur", "mean_dur", "calib", "c", "k", "thr", "corr", "persistence", "smooth")
+ID_ORDER = ("link", "b", "dur", "mean_dur", "dur_max", "calib", "c", "k", "thr", "corr", "persistence", "smooth")
+ID_PREFIX = {"mean_dur": "dur", "dur_max": "dmax"}
 
 
 def _fmt(v) -> str:
@@ -59,7 +65,7 @@ def mask_id(mech: dict, m: float, seed: int) -> str:
             if k in ("link", "dur", "calib"):  # named choices: the value itself (probit, empirical, prosp)
                 extra.append(_fmt(mech[k]))
             else:  # numbers: a short key and the value (b0p5, dur96, c3)
-                extra.append(("dur" if k == "mean_dur" else k) + _fmt(mech[k]))
+                extra.append(ID_PREFIX.get(k, k) + _fmt(mech[k]))
     known = {"name", "direction", "side", *ID_ORDER}
     unknown = sorted(set(mech) - known)
     if unknown:  # a parameter the id cannot name would make two different masks share a file
@@ -83,14 +89,48 @@ def skipped(cfg: dict, ds: str) -> set:
     return set((cfg.get("skip_masks") or {}).get(ds, []))
 
 
-def span_of(cfg: dict, ds: str) -> tuple[int, int] | None:
-    """Absolute [start, end) of the dataset's mask span, or None (whole series)."""
-    name = (cfg.get("mask_span") or {}).get(ds)
-    if name is None:
+def _named_span(cfg: dict, ds: str, name) -> tuple[int, int] | None:
+    if name is None or name == "all":
         return None
-    meta = json.loads((Path(cfg["data_dir"]) / f"{ds}.json").read_text())
+    meta = json.loads((Path(cfg["data_dir"]) / f"{ds}.json").read_text(encoding="utf-8"))
+    if name not in (meta.get("split_index") or {}):
+        raise ValueError(f"{ds}: no split {name!r} in its json split_index {sorted(meta.get('split_index') or {})}")
     lo, hi = meta["split_index"][name]
     return int(lo), int(hi)
+
+
+def span_of(cfg: dict, ds: str) -> tuple[int, int] | None:
+    """Absolute [start, end) of the dataset's mask span, or None (whole series)."""
+    return _named_span(cfg, ds, (cfg.get("mask_span") or {}).get(ds))
+
+
+def _slice(ys, span):
+    return ys if span is None else [y[span[0] : span[1]] for y in ys]
+
+
+def period_slices(cfg: dict, ds: str, ys_full, spec) -> list:
+    """Per-series slices of a period: a split name of the dataset's json (absolute indices), ``"all"``, or fractions
+    ``[a, b]`` of each series' own length (sets split by fraction, e.g. D10)."""
+    if isinstance(spec, (list, tuple)):
+        a, b = float(spec[0]), float(spec[1])
+        return [y[int(a * len(y)) : int(b * len(y))] for y in ys_full]
+    return _slice(ys_full, _named_span(cfg, ds, spec))
+
+
+def calib_slices(cfg: dict, ds: str, ys_full) -> list:
+    """The earlier calibration period of every series (``calib_span``), for ``calib: prosp``."""
+    spec = (cfg.get("calib_span") or {}).get(ds)
+    if spec is None:
+        raise ValueError(f"{ds}: a mechanism with calib: prosp needs calib_span[{ds!r}] in the config")
+    return period_slices(cfg, ds, ys_full, spec)
+
+
+def duration_pool(cfg: dict, ds: str, ys_full):
+    """Native gap lengths on ``dur_span`` (for ``dur: empirical``), and the span used."""
+    spec = (cfg.get("dur_span") or {}).get(ds)
+    if spec is None:
+        raise ValueError(f"{ds}: a mechanism with dur: empirical needs dur_span[{ds!r}] (a split name, 'all' or [a, b])")
+    return masks.native_gap_lengths(period_slices(cfg, ds, ys_full, spec)), spec
 
 
 def main():
@@ -113,17 +153,26 @@ def main():
                         if ds not in loaded:
                             dpath = Path(cfg["data_dir"]) / f"{ds}.parquet"
                             ensure(dpath)
-                            ys = io.load_series(dpath)
+                            ys_full = io.load_series(dpath)
                             span = span_of(cfg, ds)
-                            loaded = {ds: (ys if span is None else [y[span[0] : span[1]] for y in ys], span)}
-                        ys, span = loaded[ds]
+                            loaded = {ds: (_slice(ys_full, span), span, ys_full)}
+                        ys, span, ys_full = loaded[ds]
                         t0 = time.time()
-                        mk = masks.make_masks(ys, mech["name"], m, seed=seed, **mech_params(mech))
+                        params = mech_params(mech)
                         extra = {} if span is None else {"span": list(span)}
+                        if params.get("calib", "retro") == "prosp":
+                            params["calib_ys"] = calib_slices(cfg, ds, ys_full)
+                            extra["calib_span"] = cfg["calib_span"][ds]
+                        if params.get("dur") == "empirical":
+                            params["dur_pool"], extra["dur_span"] = duration_pool(cfg, ds, ys_full)
+                        mk = masks.make_masks(ys, mech["name"], m, seed=seed, **params)
                         io.save_mask(mk, ys, path, {"dataset": ds, "mechanism": mech["name"], "m": m, "seed": seed,
                                                     **mech_params(mech), **extra}, offset=0 if span is None else span[0])
                         pooled = sum((~x.recorded & x.eligible).sum() for x in mk) / sum(x.eligible.sum() for x in mk)
-                        flag = "" if abs(pooled - m) < 0.005 else "  [L17 FAIL]"
+                        if params.get("calib", "retro") == "prosp":  # the rate is allowed to drift (R21); reported
+                            flag = f"  [prospective: calibration-period rate {mk[0].params['calib_rate']:.4f}]"
+                        else:
+                            flag = "" if abs(pooled - m) < 0.005 else "  [L17 FAIL]"
                         print(f"{ds} {mid}: pooled realised m = {pooled:.4f}{flag} ({time.time() - t0:.0f} s, "
                               f"{path.stat().st_size / 1e6:.1f} MB)", flush=True)
 

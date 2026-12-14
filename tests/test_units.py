@@ -318,3 +318,81 @@ def test_v2_configs_need_explicit_seeds_and_run_id_no_longer_matters(tmp_path, m
     assert la["windows"] != lb["windows"] or la["onsets"] != lb["onsets"]  # V1 behaviour: the run ID drew them
     assert seed_key({"run_id": "R1", "payload": {"seed_key": "k"}}) == "k"
     assert seed_key({"run_id": "R1", "payload": {}}) == "R1"
+
+
+# --- V2 S0 (2026-12-14): panels, MC/MV units, T-now arms, the two-sided track, model kwargs -----------------------
+@pytest.fixture
+def v2_cfg(tmp_path):
+    from mnarfm import io, masks
+    from make_masks import mask_id
+
+    rng = np.random.default_rng(0)
+    base = np.cumsum(rng.standard_normal(3000))
+    ys = [base + rng.standard_normal(3000) * s for s in (0.1, 0.2, 5.0, 0.3)]
+    names = ["site/a", "site/b", "other/c", "site/d"]
+    data_dir = tmp_path / "data" / "v2"
+    io.save_series(ys, data_dir / "dp.parquet", {"name": "dp", "entity_names": names,
+                                                  "split_index": {"calibration": [0, 1500], "test": [1500, 3000]}})
+    io.save_series(ys, data_dir / "dp_shadow.parquet", {"name": "dp_shadow"})
+    mech = {"name": "M2a", "direction": "up"}
+    mk = masks.make_masks(ys, "M2a", 0.3, seed=0, direction="up")
+    io.save_mask(mk, ys, tmp_path / "masks" / "v2" / "dp" / f"{mask_id(mech, 0.3, 0)}.parquet",
+                 {"mechanism": "M2a", "direction": "up", "m": 0.3, "seed": 0})
+    return {"run_id": "TV2", "data_dir": str(data_dir), "mask_dir": str(tmp_path / "masks" / "v2"), "shard_size": 50,
+            "L": 128, "H": 12, "taus": TAUS, "split": [0.5, 1.0], "stride": 12, "n_windows": 40, "tnow_onsets": 30,
+            "window_seed": 1, "gap_seed": 2, "unit_seed": 3, "datasets": ["dp"], "mechanisms": [mech], "rates": [0.3],
+            "seeds": [0]}
+
+
+def test_panel_kinds(v2_cfg):
+    from build_units import panel_map
+    from mnarfm import io
+
+    ds = Path(v2_cfg["data_dir"]) / "dp.parquet"
+    ys = io.load_series(ds)
+    grp = panel_map({**v2_cfg, "panels": {"dp": {"kind": "group"}}}, "dp", ys, ds.with_suffix(".json"))
+    assert grp["of"]["0"] == [1, 3] and grp["of"]["2"] == []  # "other/c" has no partner
+    near = panel_map({**v2_cfg, "panels": {"dp": {"kind": "nearest", "k": 2}}}, "dp", ys, ds.with_suffix(".json"))
+    assert near["of"]["0"] == [1, 3]  # the noisy channel 2 is the least correlated
+    sh = panel_map({**v2_cfg, "panels": {"dp": {"kind": "shadow", "file": "dp_shadow"}}}, "dp", ys, ds.with_suffix(".json"))
+    assert sh["file"].endswith("dp_shadow.parquet") and sh["of"]["3"] == [3]
+
+
+def test_mc_mv_tnow_and_retro_units(v2_cfg):
+    from build_units import build
+
+    cfg = {**v2_cfg, "panels": {"dp": {"kind": "group"}}, "cov_shift": {"default": 256},
+           "model_tasks": {"ts-icl": ["tfc", "tnow", "tnow_retro"]},
+           "model_kwargs": {"ts-icl": {"season": {"dp": 24, "default": 1}}},
+           "blocks": [{"arms": {"M2a-up": ["B0-mnar", "B0-mnar+rec", "B0-offedge"]},
+                       "tnow_arms": {"M2a-up": ["full", "m0", "mnar", "mnar+m4b"]}, "tasks": ["tfc", "tnow", "tnow_retro"]},
+                      {"mode": "MV", "tasks": ["tfc"], "arms": {"M2a-up": ["MV-mnar", "MV-mnar-ci"]}}]}
+    units = build(cfg, "ts-icl")
+    kinds = {u["config_id"].split("|")[0] for u in units}
+    assert kinds == {"tfc", "tfcmc", "tfcmv", "tnow", "tnowmc", "tnowretro"}
+    tfc = [u for u in units if u["config_id"].startswith("tfc|")]
+    assert {a for u in tfc for a in u["payload"]["arms"]} == {"B0-mnar", "B0-offedge"}
+    assert 2 in {e for u in tfc for e, _ in u["payload"]["windows"]}  # U arms keep every target
+    mc = [u for u in units if u["config_id"].startswith("tfcmc|")]
+    assert all(u["payload"]["arms"] == ["B0-mnar+rec"] for u in mc)
+    assert {e for u in mc for e, _ in u["payload"]["windows"]} <= {0, 1, 3}  # entity 2 has no partner channel
+    assert mc[0]["payload"]["covariates"]["shift"] == 256
+    assert tfc[0]["payload"]["model_kwargs"] == {"season": 24}
+    mv = [u for u in units if u["config_id"].startswith("tfcmv|")][0]["payload"]
+    assert mv["mode"] == "MV" and mv["arms"] == ["MV-mnar", "MV-mnar-ci"] and "panel" in mv
+    tnow = [u for u in units if u["config_id"].startswith("tnow|")][0]["payload"]
+    assert tnow["arms"] == ["full", "m0", "mnar"] and "covariates" not in tnow
+    tmc = [u for u in units if u["config_id"].startswith("tnowmc|")][0]["payload"]
+    assert tmc["arms"] == ["mnar+m4b"] and "covariates" in tmc
+    retro = [u for u in units if u["config_id"].startswith("tnowretro|")][0]["payload"]
+    assert retro["task"] == "tnow_retro" and retro["retro_after"] == 12
+    # a model without tnow_retro in model_tasks gets no two-sided units
+    assert not [u for u in build(cfg, "tirex") if "retro" in u["config_id"]]
+
+
+def test_mc_arms_without_panels_are_refused(v2_cfg):
+    from build_units import build
+
+    cfg = {**v2_cfg, "arms": {"M2a-up": ["B0-mnar+rec"]}}
+    with pytest.raises(ValueError, match="panels"):
+        build(cfg, "chronos2")

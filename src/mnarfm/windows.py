@@ -124,6 +124,56 @@ def matched_blocks_context(recorded_ctx: np.ndarray, eligible_ctx: np.ndarray, s
     return rec
 
 
+def offedge_blocks_context(recorded_ctx: np.ndarray, eligible_ctx: np.ndarray, seed, window_key) -> np.ndarray:
+    """Arm C′ (plan.md §7.1): **all** hidden runs of the MNAR context — the edge runs included — placed at uniformly
+    random interior positions (at least one recorded point before each run and after the last), so no run touches
+    either context edge. Same hidden count and multiset of run lengths as C (``matched_blocks_context``); C − C′
+    isolates the loss of the most recent points (an outage still open at the forecast origin) from gap duration.
+    If the runs cannot all fit in the interior (fewer than r + 1 recorded points), C is returned unchanged."""
+    pos = np.flatnonzero(eligible_ctx)
+    hidden = (eligible_ctx & ~recorded_ctx)[pos]
+    n = pos.size
+    if n == 0 or not hidden.any() or hidden.all():
+        return recorded_ctx & eligible_ctx
+    lengths = _runs(hidden)
+    r = lengths.size
+    free = n - int(lengths.sum())
+    if free < r + 1:
+        return matched_blocks_context(recorded_ctx, eligible_ctx, seed, window_key)
+    rng = rng_for(seed, "offedge-blocks", window_key)
+    runs = rng.permutation(lengths)
+    extra = free - (r + 1)
+    slots = np.sort(rng.choice(extra + r, size=r, replace=False))
+    before = slots - np.arange(r)
+    starts = before + np.arange(1, r + 1) + np.concatenate([[0], np.cumsum(runs)[:-1]])
+    rec = eligible_ctx.copy()
+    for s, ln in zip(starts, runs):
+        rec[pos[s : s + ln]] = False
+    return rec
+
+
+def same_outage_covariates(target_hidden_ctx: np.ndarray, cov_eligible: np.ndarray, share: float, seed, window_key) -> np.ndarray:
+    """M4b (plan.md §5.2, H12 arm F): the covariates go down **with the target**. Each hidden run of the target's
+    context takes down each covariate channel with probability ``share`` (1.0 = the whole panel, a full blackout),
+    independently per run and channel. ``target_hidden_ctx`` (L,) flags the target's mechanism-hidden points (raw NaN
+    excluded: a native gap of the target is not an outage of the mask); ``cov_eligible`` (C, L) are the covariates'
+    own raw-finite flags. Returns the covariates' recorded flags
+    (C, L). With the target under M0b this is the MCAR control; under M2b, the value-driven version."""
+    cov_eligible = np.asarray(cov_eligible, bool)
+    out = cov_eligible.copy()
+    miss = np.asarray(target_hidden_ctx, bool)
+    d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
+    starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+    if starts.size == 0:
+        return out
+    rng = rng_for(seed, "M4b", window_key)
+    take = rng.random((cov_eligible.shape[0], starts.size)) < share
+    for c in range(cov_eligible.shape[0]):
+        for k in np.flatnonzero(take[c]):
+            out[c, starts[k] : ends[k]] = False
+    return out
+
+
 def extreme_stratum(y_target: np.ndarray, entity_q99: float) -> bool:
     """Window is 'extreme' if its target contains a value above the entity's q0.99 (plan.md §7.1)."""
     return bool(np.nanmax(y_target) > entity_q99)

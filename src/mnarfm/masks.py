@@ -30,12 +30,35 @@ def rng_for(*keys) -> np.random.Generator:
     return np.random.default_rng(np.random.SeedSequence(int.from_bytes(digest[:16], "little")))
 
 
-def standardise(y: np.ndarray) -> np.ndarray:
-    """ỹ = (y - mean)/std over the finite values of the full series (oracle statistics)."""
+def series_stats(y: np.ndarray) -> tuple[float, float] | None:
+    """(mean, std) over the finite values, or None with fewer than two finite values."""
     y = np.asarray(y, float)
     ok = np.isfinite(y)
-    mu, sd = y[ok].mean(), y[ok].std()
+    if ok.sum() < 2:
+        return None
+    return float(y[ok].mean()), float(y[ok].std())
+
+
+def standardise(y: np.ndarray, stats: tuple[float, float] | None = None) -> np.ndarray:
+    """ỹ = (y - mean)/std. Retrospective (default): the series' own finite values (oracle statistics of the span the
+    mask is made on). Prospective: ``stats`` frozen on an earlier calibration period (plan.md §5.2, R21)."""
+    y = np.asarray(y, float)
+    if stats is None:
+        ok = np.isfinite(y)
+        mu, sd = y[ok].mean(), y[ok].std()
+    else:
+        mu, sd = stats
     return (y - mu) / (sd if sd > 0 else 1.0)
+
+
+def _zs(ys, frozen):
+    """Standardised series; ``frozen["stats"]`` (one (mean, std) per series) replaces the retrospective statistics."""
+    stats = (frozen or {}).get("stats")
+    if stats is None:
+        return [standardise(y) for y in ys]
+    if len(stats) != len(ys):
+        raise ValueError(f"frozen stats for {len(stats)} series, got {len(ys)}")
+    return [standardise(y, st) for y, st in zip(ys, stats)]
 
 
 @dataclass
@@ -116,11 +139,15 @@ def _calibrate(rate_fn, target: float, tol: float = 1e-3) -> float:
 
 
 # --- pointwise mechanisms: M0, M2a, M5 ---------------------------------------------------------
-def _pointwise(ys, m, seed, name, p_miss_fn) -> list[Mask]:
-    """p_miss_fn(a, z) gives P(r=0 | z) for intercept a. Calibrate a on the exact expected rate."""
-    zs = [standardise(y) for y in ys]
-    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
-    a = _bisect(lambda a_: float(np.mean(p_miss_fn(a_, pool))), m)
+def _pointwise(ys, m, seed, name, p_miss_fn, frozen=None) -> list[Mask]:
+    """p_miss_fn(a, z) gives P(r=0 | z) for intercept a. Calibrate a on the exact expected rate, unless ``frozen``
+    carries it (prospective calibration: a and the statistics fixed on an earlier period)."""
+    zs = _zs(ys, frozen)
+    if frozen and "a" in frozen:
+        a = float(frozen["a"])
+    else:
+        pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+        a = _bisect(lambda a_: float(np.mean(p_miss_fn(a_, pool))), m)
     out = []
     for i, (y, z) in enumerate(zip(ys, zs)):
         elig = np.isfinite(z)
@@ -131,9 +158,9 @@ def _pointwise(ys, m, seed, name, p_miss_fn) -> list[Mask]:
     return out
 
 
-def m0_points(ys, m, seed):
+def m0_points(ys, m, seed, frozen=None):
     """M0: MCAR points, r ~ Bernoulli(1 - m) i.i.d."""
-    return _pointwise(ys, m, seed, "M0", lambda a, z: np.full_like(z, expit(a)))
+    return _pointwise(ys, m, seed, "M0", lambda a, z: np.full_like(z, expit(a)), frozen)
 
 
 def _tail_threshold(s_pool: np.ndarray, m: float) -> tuple[float, float]:
@@ -150,11 +177,14 @@ def _tail_threshold(s_pool: np.ndarray, m: float) -> tuple[float, float]:
     return t, p
 
 
-def _threshold_masks(ys, zs, m, seed, stream, name, score_fns, rates) -> list[Mask]:
+def _threshold_masks(ys, zs, m, seed, stream, name, score_fns, rates, frozen=None) -> list[Mask]:
     """b = ∞ for pointwise self-masking: hide s_k(ỹ) above its threshold for each score k (rate rates[k]), on the
     uniforms of ``stream`` (the same as every finite b of that direction: common random numbers, L21)."""
-    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
-    cuts = [_tail_threshold(fn(pool), r) for fn, r in zip(score_fns, rates)]
+    if frozen and "threshold_0" in frozen:
+        cuts = [(float(frozen[f"threshold_{k}"]), float(frozen[f"p_tie_{k}"])) for k in range(len(score_fns))]
+    else:
+        pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+        cuts = [_tail_threshold(fn(pool), r) for fn, r in zip(score_fns, rates)]
     out = []
     for i, z in enumerate(zs):
         elig = np.isfinite(z)
@@ -169,7 +199,7 @@ def _threshold_masks(ys, zs, m, seed, stream, name, score_fns, rates) -> list[Ma
     return out
 
 
-def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic"):
+def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic", frozen=None):
     """M2a: P(r=0 | ỹ) = link(a + b · s(ỹ)), s = ỹ (up), −ỹ (down), ỹ² − 1 (polar).
 
     ``direction="balanced"`` (plan.md §5.2): P(r=0 | ỹ) = min(1, link(a₁ + bỹ) + link(a₂ − bỹ)) with a₁ and a₂ each
@@ -180,26 +210,29 @@ def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic"):
     stream, name = f"M2a-{direction}", f"M2a-{direction}"
     if direction == "balanced":
         if np.isinf(b):
-            zs = [standardise(y) for y in ys]
-            return _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: z, lambda z: -z), (m / 2, m / 2))
-        return _balanced(ys, m, seed, b, LINKS[link], stream)
+            zs = _zs(ys, frozen)
+            return _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: z, lambda z: -z), (m / 2, m / 2), frozen)
+        return _balanced(ys, m, seed, b, LINKS[link], stream, frozen)
     if np.isinf(b):
-        zs = [standardise(y) for y in ys]
-        out = _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: _score(z, direction),), (m,))
+        zs = _zs(ys, frozen)
+        out = _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: _score(z, direction),), (m,), frozen)
         if direction == "polar":  # |ỹ| > c with c² - 1 = threshold
             for mk in out:
                 mk.params["c"] = float(np.sqrt(max(mk.params["threshold_0"] + 1.0, 0.0)))
         return out
     f = LINKS[link]
-    return _pointwise(ys, m, seed, stream, lambda a, z: f(a + b * _score(z, direction)))
+    return _pointwise(ys, m, seed, stream, lambda a, z: f(a + b * _score(z, direction)), frozen)
 
 
-def _balanced(ys, m, seed, b, f, stream) -> list[Mask]:
+def _balanced(ys, m, seed, b, f, stream, frozen=None) -> list[Mask]:
     """Balanced two-tail self-masking: two intercepts, each calibrated to m/2 on the pool (expected rates)."""
-    zs = [standardise(y) for y in ys]
-    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
-    a1 = _bisect(lambda a_: float(np.mean(f(a_ + b * pool))), m / 2)
-    a2 = _bisect(lambda a_: float(np.mean(f(a_ - b * pool))), m / 2)
+    zs = _zs(ys, frozen)
+    if frozen and "a1" in frozen:
+        a1, a2 = float(frozen["a1"]), float(frozen["a2"])
+    else:
+        pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+        a1 = _bisect(lambda a_: float(np.mean(f(a_ + b * pool))), m / 2)
+        a2 = _bisect(lambda a_: float(np.mean(f(a_ - b * pool))), m / 2)
     out = []
     for i, z in enumerate(zs):
         elig = np.isfinite(z)
@@ -211,25 +244,29 @@ def _balanced(ys, m, seed, b, f, stream) -> list[Mask]:
     return out
 
 
-def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic"):
+def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic", frozen=None):
     """M5: values far from normal are recorded more: P(r=0 | ỹ) = link(a - b |ỹ|)."""
     f = LINKS[link]
-    return _pointwise(ys, m, seed, "M5", lambda a, z: f(a - b * np.abs(z)))
+    return _pointwise(ys, m, seed, "M5", lambda a, z: f(a - b * np.abs(z)), frozen)
 
 
 # --- M1: known-threshold censoring -------------------------------------------------------------
-def m1_censor(ys, m, seed, side="up"):
+def m1_censor(ys, m, seed, side="up", frozen=None):
     """M1: r = 0 iff ỹ > U (up), ỹ < L (down), or either (two-sided, m/2 each). Bounds are known.
 
     Each bound is strict or inclusive, whichever puts the pooled rate closer to its target: with an atom at the
     quantile (D9's night-time radiation is 0 for ~47% of its points) the strict bound alone misses m by 2 pp
     (dry run 2026-12-06). Which one was used is stored with the mask (a known bound either way)."""
-    zs = [standardise(y) for y in ys]
-    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
-    side_m = m / 2 if side == "two-sided" else m
-    lo_q, hi_q = np.quantile(pool, side_m), np.quantile(pool, 1 - side_m)
-    lo_incl = abs(np.mean(pool <= lo_q) - side_m) < abs(np.mean(pool < lo_q) - side_m)
-    hi_incl = abs(np.mean(pool >= hi_q) - side_m) < abs(np.mean(pool > hi_q) - side_m)
+    zs = _zs(ys, frozen)
+    if frozen and "lower_z" in frozen:
+        lo_q, hi_q = float(frozen["lower_z"]), float(frozen["upper_z"])
+        lo_incl, hi_incl = bool(frozen["lower_inclusive"]), bool(frozen["upper_inclusive"])
+    else:
+        pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+        side_m = m / 2 if side == "two-sided" else m
+        lo_q, hi_q = np.quantile(pool, side_m), np.quantile(pool, 1 - side_m)
+        lo_incl = abs(np.mean(pool <= lo_q) - side_m) < abs(np.mean(pool < lo_q) - side_m)
+        hi_incl = abs(np.mean(pool >= hi_q) - side_m) < abs(np.mean(pool > hi_q) - side_m)
     out = []
     for y, z in zip(ys, zs):
         elig = np.isfinite(z)
@@ -325,22 +362,60 @@ def _outages_lagged_ref(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: n
     return rec
 
 
-def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False, reset=False, rng_name=None):
-    """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); geometric durations.
+def native_gap_lengths(ys) -> np.ndarray:
+    """Lengths of the raw (native) gaps: interior runs of NaN. Runs touching a series' first or last point are left
+    out (the series starts or ends there; e.g. a station that opens later is not an outage)."""
+    out = []
+    for y in ys:
+        miss = ~np.isfinite(np.asarray(y, float))
+        if not miss.any():
+            continue
+        d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
+        starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        keep = (starts > 0) & (ends < miss.size)
+        out.append(ends[keep] - starts[keep])
+    return np.concatenate(out).astype(np.int64) if out else np.zeros(0, np.int64)
+
+
+DURATION_LAWS = ("geometric", "empirical")
+
+
+def _durations(rng, n, dur, mean_dur, dur_pool, dur_max) -> np.ndarray:
+    """One duration per possible onset (drawn after the uniforms, so onsets share common random numbers across
+    duration laws). geometric: mean ``mean_dur``; empirical: i.i.d. draws from ``dur_pool``, the dataset's native gap
+    lengths on its calibration period (Toye et al. 2025, §3.2; plan.md §5.2, R5). ``dur_max`` truncates either law."""
+    if dur == "geometric":
+        d = rng.geometric(1.0 / mean_dur, size=n)
+    elif dur == "empirical":
+        pool = np.asarray(dur_pool if dur_pool is not None else [], np.int64)
+        if pool.size == 0 or pool.min() < 1:
+            raise ValueError("empirical durations need a non-empty pool of native gap lengths (>= 1)")
+        d = rng.choice(pool, size=n)
+    else:
+        raise ValueError(f"duration law {dur!r}: one of {DURATION_LAWS}")
+    return d if dur_max is None else np.minimum(d, int(dur_max))
+
+
+def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False, reset=False, rng_name=None,
+                      dur="geometric", dur_pool=None, dur_max=None, frozen=None):
+    """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); durations geometric (mean ``mean_dur``)
+    or empirical (``dur_pool``), optionally truncated at ``dur_max``.
     ``rng_name`` (default ``name``) names the random stream, so M0c and M0c-chain share their uniforms.
-    ``b = inf``: onset iff the driver exceeds the calibrated threshold −a (the Toye-inspired trigger, R19)."""
+    ``b = inf``: onset iff the driver exceeds the calibrated threshold −a (the Toye-inspired trigger, R19).
+    ``frozen``: prospective calibration (statistics and intercept fixed on an earlier period; the rate is not
+    re-calibrated on these series)."""
     f = LINKS[link]
     b = float(b)
     if np.isinf(b) and lagged:
         raise ValueError(f"{name}: b = inf is not defined for a lagged (MAR-history) driver")
-    zs = [standardise(y) for y in ys]
+    zs = _zs(ys, frozen)
     crn = []
     for i, z in enumerate(zs):
         rng = rng_for(seed, rng_name or name, i)
         u = rng.random(z.size)
-        dur = rng.geometric(1.0 / mean_dur, size=z.size)
+        dur_i = _durations(rng, z.size, dur, mean_dur, dur_pool, dur_max)
         drv = None if lagged else np.nan_to_num(driver_fn(z, rng), nan=-np.inf)
-        crn.append((z, u, dur, drv))
+        crn.append((z, u, dur_i, drv))
 
     def masks_for(a):
         out = []
@@ -364,33 +439,41 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
             n += elig.sum()
         return miss / n
 
-    a = _calibrate(pooled_rate, m)
-    params = {"a": a, "b": b, "mean_dur": mean_dur, **({"reset": reset} if lagged else {})}
+    a = float(frozen["a"]) if frozen and "a" in frozen else _calibrate(pooled_rate, m)
+    params = {"a": a, "b": b, "dur": dur, **({"mean_dur": mean_dur} if dur == "geometric" else {}),
+              **({"dur_max": int(dur_max)} if dur_max is not None else {}), **({"reset": reset} if lagged else {})}
+    if dur == "empirical":
+        pool = np.asarray(dur_pool, np.int64)
+        params.update(dur_pool_n=int(pool.size), dur_pool_median=float(np.median(pool)),
+                      dur_pool_p90=float(np.quantile(pool, 0.9)), dur_pool_max=int(pool.max()))
     return [Mask(rec & np.isfinite(z), np.isfinite(z), name, m, params) for (z, *_), rec in zip(crn, masks_for(a))]
 
 
-def m0b_blocks(ys, m, seed, mean_dur=24):
-    """M0b: MCAR blocks (onset hazard constant), geometric durations; matched rate."""
-    return _outage_mechanism(ys, m, seed, "M0b", lambda z, r: np.zeros_like(z), 0.0, mean_dur, "logistic")
+def m0b_blocks(ys, m, seed, mean_dur=24, dur="geometric", dur_pool=None, dur_max=None, frozen=None):
+    """M0b: MCAR blocks (onset hazard constant), geometric or empirical durations; matched rate."""
+    return _outage_mechanism(ys, m, seed, "M0b", lambda z, r: np.zeros_like(z), 0.0, mean_dur, "logistic",
+                             dur=dur, dur_pool=dur_pool, dur_max=dur_max, frozen=frozen)
 
 
-def m0c_mar_history(ys, m, seed, b=1.5, mean_dur=24):
+def m0c_mar_history(ys, m, seed, b=1.5, mean_dur=24, dur="geometric", dur_pool=None, dur_max=None, frozen=None):
     """M0c (V2 definition, 2026-12-13): onset hazard depends on the last recorded value (MAR, ignorable); after
     an outage the next finite point is recorded and becomes the driver (plan.md §5.2)."""
-    return _outage_mechanism(ys, m, seed, "M0c", None, b, mean_dur, "logistic", lagged=True, reset=True)
+    return _outage_mechanism(ys, m, seed, "M0c", None, b, mean_dur, "logistic", lagged=True, reset=True,
+                             dur=dur, dur_pool=dur_pool, dur_max=dur_max, frozen=frozen)
 
 
-def m0c_chain(ys, m, seed, b=1.5, mean_dur=24):
+def m0c_chain(ys, m, seed, b=1.5, mean_dur=24, dur="geometric", dur_pool=None, dur_max=None, frozen=None):
     """M0c-chain: V1's M0c, kept as a stress test. The value recorded before an outage keeps driving the hazard
     after it, so outages chain on heavy-tailed series (empty contexts). Same random stream as M0c."""
     return _outage_mechanism(ys, m, seed, "M0c-chain", None, b, mean_dur, "logistic", lagged=True, reset=False,
-                             rng_name="M0c")
+                             rng_name="M0c", dur=dur, dur_pool=dur_pool, dur_max=dur_max, frozen=frozen)
 
 
 M2B_TRIGGERS = {"up": "up", "down": "down", "two-sided": "polar"}
 
 
-def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic", direction="up"):
+def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic", direction="up", dur="geometric", dur_pool=None,
+               dur_max=None, frozen=None):
     """M2b: triggered outage. Onset hazard link(a + b · s(ỹ_t)) with s = ỹ (up), −ỹ (down), ỹ² − 1 (two-sided);
     the value at onset is missing; durations are geometric and independent of y (gauge destroyed at the peak,
     then repaired). "up" keeps V1's name and random stream ("M2b"), so its masks equal V1's on the same data."""
@@ -398,10 +481,12 @@ def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic", direction="up")
         raise ValueError(f"M2b direction {direction!r}: one of {sorted(M2B_TRIGGERS)}")
     name = "M2b" if direction == "up" else f"M2b-{direction}"
     score = M2B_TRIGGERS[direction]
-    return _outage_mechanism(ys, m, seed, name, lambda z, r: _score(z, score), b, mean_dur, link)
+    return _outage_mechanism(ys, m, seed, name, lambda z, r: _score(z, score), b, mean_dur, link,
+                             dur=dur, dur_pool=dur_pool, dur_max=dur_max, frozen=frozen)
 
 
-def m2c_stress(ys, m, seed, b=1.0, c=2.0, k=24, thr=1.0, mean_dur=24):
+def m2c_stress(ys, m, seed, b=1.0, c=2.0, k=24, thr=1.0, mean_dur=24, dur="geometric", dur_pool=None, dur_max=None,
+               frozen=None):
     """M2c: onset hazard depends on ỹ_t and on the share of the last k *true* values above thr."""
 
     def driver(z, rng):
@@ -411,10 +496,12 @@ def m2c_stress(ys, m, seed, b=1.0, c=2.0, k=24, thr=1.0, mean_dur=24):
         past = (cs[idx] - cs[np.maximum(idx - k, 0)]) / k
         return z + (c / b) * past
 
-    return _outage_mechanism(ys, m, seed, "M2c", driver, b, mean_dur, "logistic")
+    return _outage_mechanism(ys, m, seed, "M2c", driver, b, mean_dur, "logistic", dur=dur, dur_pool=dur_pool,
+                             dur_max=dur_max, frozen=frozen)
 
 
-def m3_latent(ys, m, seed, b=3.0, corr=0.6, persistence=0.95, smooth=24, mean_dur=24):
+def m3_latent(ys, m, seed, b=3.0, corr=0.6, persistence=0.95, smooth=24, mean_dur=24, dur="geometric",
+              dur_pool=None, dur_max=None, frozen=None):
     """M3: onset hazard depends on a hidden regime s_t correlated with smoothed y (not identified)."""
 
     def driver(z, rng):
@@ -427,7 +514,8 @@ def m3_latent(ys, m, seed, b=3.0, corr=0.6, persistence=0.95, smooth=24, mean_du
         latent = corr * zbar + np.sqrt(1 - corr**2) * eta
         return (latent > 1.0).astype(float)
 
-    return _outage_mechanism(ys, m, seed, "M3", driver, b, mean_dur, "logistic")
+    return _outage_mechanism(ys, m, seed, "M3", driver, b, mean_dur, "logistic", dur=dur, dur_pool=dur_pool,
+                             dur_max=dur_max, frozen=frozen)
 
 
 # --- M4: cross-channel colluder ----------------------------------------------------------------
@@ -446,6 +534,29 @@ def m4_colluder(Y: np.ndarray, m: float, seed, j: int = 0, k: int = 1, b=1.5):
     return {j: Mask(~miss & np.isfinite(zj), np.isfinite(zj), "M4", m, {"a": a, "driver": k}), k: mk}
 
 
+def m4_cross_channel(y_target, n_cov: int, m: float, seed, direction="up", b=1.5, link="logistic", key=(),
+                     stats=None) -> tuple[np.ndarray, float]:
+    """M4 for the MC mode (plan.md §2.3, §5.2): every covariate channel c is hidden at t with probability
+    link(a + b·s(ỹ_t)), driven by the **target's** true value at the same time (s as for M2a), a calibrated so the
+    expected rate over the target's finite points is m; one uniform per covariate channel and point (stream
+    ``(seed, "M4", key, c)``). Returns (recorded (n_cov, T), a). Where the target is a raw NaN the covariates stay
+    recorded. Covariates' own raw NaN are applied by the caller. Not identified non-parametrically when combined with
+    the target's own self-masking (self-censoring edge; plan.md §5.2)."""
+    z = standardise(y_target, stats)
+    f = LINKS[link]
+    fin = np.isfinite(z)
+    if not fin.any():
+        return np.ones((n_cov, z.size), bool), float("nan")
+    sz = _score(z[fin], direction)
+    a = _bisect(lambda a_: float(np.mean(f(a_ + b * sz))), m)
+    p = np.zeros(z.size)
+    p[fin] = f(a + b * sz)
+    rec = np.ones((n_cov, z.size), bool)
+    for c in range(n_cov):
+        rec[c] = ~(rng_for(seed, "M4", key, c).random(z.size) < p)
+    return rec, a
+
+
 MECHANISMS = {
     "M0": m0_points,
     "M0b": m0b_blocks,
@@ -460,6 +571,33 @@ MECHANISMS = {
 }
 
 
-def make_masks(ys, mechanism: str, m: float, seed, **params) -> list[Mask]:
-    """Entry point used by scripts/make_masks.py. ``ys`` is the calibration pool (list of 1-D arrays)."""
-    return MECHANISMS[mechanism](ys, m, seed, **params)
+FROZEN_KEYS = ("a", "a1", "a2", "lower_z", "upper_z", "lower_inclusive", "upper_inclusive", "threshold_0",
+               "threshold_1", "p_tie_0", "p_tie_1")
+
+
+def make_masks(ys, mechanism: str, m: float, seed, calib: str = "retro", calib_ys=None, **params) -> list[Mask]:
+    """Entry point used by scripts/make_masks.py. ``ys``: the series the mask is made on (the mask span).
+
+    ``calib="retro"`` (V1, default): standardisation statistics and intercept from ``ys`` itself, so the pooled rate
+    is controlled (L17). ``calib="prosp"`` (R21): statistics (per series) and intercept are frozen on ``calib_ys``, an
+    earlier calibration period of the same series, and applied unchanged to ``ys``; the realised rate on ``ys`` is
+    allowed to drift and is reported. A series with fewer than two finite calibration values falls back to its own
+    statistics (counted in ``n_fallback_stats``). Same uniforms as the retrospective mask (common random numbers)."""
+    fn = MECHANISMS[mechanism]
+    if calib == "retro":
+        return fn(ys, m, seed, **params)
+    if calib != "prosp":
+        raise ValueError(f"calibration protocol {calib!r}: 'retro' or 'prosp'")
+    if calib_ys is None or len(calib_ys) != len(ys):
+        raise ValueError("prospective calibration needs calib_ys: one earlier-period slice per series")
+    cal_stats = [series_stats(y) for y in calib_ys]
+    stats = [st if st is not None else series_stats(y) or (0.0, 1.0) for st, y in zip(cal_stats, ys)]
+    fit = fn(calib_ys, m, seed, frozen={"stats": stats}, **params)
+    cal_n = sum(int(mk.eligible.sum()) for mk in fit)
+    cal_rate = float(sum(int((mk.eligible & ~mk.recorded).sum()) for mk in fit) / cal_n) if cal_n else float("nan")
+    frozen = {"stats": stats, **{k: v for k, v in fit[0].params.items() if k in FROZEN_KEYS}}
+    out = fn(ys, m, seed, frozen=frozen, **params)
+    for mk in out:
+        mk.params.update(calib="prosp", calib_rate=cal_rate, n_fallback_stats=sum(st is None for st in cal_stats),
+                         stats=[list(st) for st in stats])
+    return out

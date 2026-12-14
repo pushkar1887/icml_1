@@ -1,0 +1,211 @@
+"""Diagnostics for every mask of a config (plan.md §5.2 "Diagnostics for every mask"; the S0 gate, §11).
+
+    python scripts/mask_diagnostics.py --config configs/v2/S0_masks.yaml --out results/v2/tables/S0/mask_diagnostics.csv
+
+One row per (dataset, mask id):
+* **L17 rate:** realised m pooled over the mask span and the per-entity 5th / 95th percentiles; ``l17_pass`` for
+  retrospective masks (|m̂ − m| < 0.005); prospective masks (R21) report their drift instead (``calib_rate`` is the
+  rate on the calibration period, where it is controlled).
+* **L21 coupling** (pointwise mechanisms, any strength including b = ∞): the uniforms are regenerated from the mask's
+  random stream and the stored parameters, and every point must satisfy r_t = 0 ⇔ u_t < p_t(b) (threshold rule at
+  b = ∞, the known bound for M1). ``l21_mismatch`` counts violating points (must be 0); outage masks have no per-point
+  identity (``l21_mismatch`` empty).
+* **Contexts** (the config's scored windows, ``window_seed``, as build_units samples them): share of contexts with no
+  recorded point (> 5% → the mask is a **stress test**, not scored as its mechanism), recorded points per context
+  (mean, 5th percentile), share of contexts whose last point is hidden (an outage open at the origin).
+* **Runs:** number, mean and longest induced run; usable T-now gaps (onset with a full context in the split).
+* **Tails:** share of hidden points with ỹ > 0 and with ỹ < 0 on the span's own standardisation (polar / two-sided /
+  balanced: the realised high / low split; plan.md §2.3).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from mnarfm import io, masks  # noqa: E402
+from mnarfm.data import ensure, ensure_mask  # noqa: E402
+from mnarfm.windows import sample_windows  # noqa: E402
+
+from build_units import entity_filter, gap_onsets, per_ds, resolve_split  # noqa: E402
+from make_masks import blocks, mask_id, skipped, span_of  # noqa: E402
+
+STRESS_EMPTY_SHARE = 0.05
+
+
+def _runs(miss: np.ndarray) -> np.ndarray:
+    d = np.diff(np.concatenate([[0], miss.astype(np.int8), [0]]))
+    return np.flatnonzero(d == -1) - np.flatnonzero(d == 1)
+
+
+def _stream_and_prob(meta: dict):
+    """(random-stream name, function z -> P(r = 0 | z), threshold rule or None) of a pointwise mask, else None."""
+    mech, prm = meta["mechanism"], meta.get("params", {})
+    link = masks.LINKS[meta.get("link", "logistic")]
+    if mech == "M0":
+        a = prm["a"]
+        return "M0", (lambda z: np.full(z.shape, float(masks.expit(a))))
+    if mech == "M5":
+        a, b = prm["a"], float(meta.get("b", 1.5))
+        return "M5", (lambda z: link(a - b * np.abs(z)))
+    if mech != "M2a":
+        return None
+    d = meta.get("direction", "up")
+    b = float(meta.get("b", 1.5))
+    stream = f"M2a-{d}"
+    if np.isinf(b):
+        k = 2 if d == "balanced" else 1
+        fns = (lambda z: z, lambda z: -z) if d == "balanced" else ((lambda z: masks._score(z, d)),)
+        cuts = [(prm[f"threshold_{i}"], prm[f"p_tie_{i}"]) for i in range(k)]
+        return stream, ("threshold", fns, cuts)
+    if d == "balanced":
+        a1, a2 = prm["a1"], prm["a2"]
+        return stream, (lambda z: np.minimum(1.0, link(a1 + b * z) + link(a2 - b * z)))
+    a = prm["a"]
+    return stream, (lambda z: link(a + b * masks._score(z, d)))
+
+
+def l21_mismatch(meta: dict, ys_span, recs_span) -> int | None:
+    """Points where the stored mask disagrees with r = 0 ⇔ u < p(b) on regenerated uniforms (None: not pointwise)."""
+    if meta["mechanism"] == "M1":
+        lo, hi = meta["params"]["lower_z"], meta["params"]["upper_z"]
+        side = meta.get("side", "up")
+        bad = 0
+        for y, rec in zip(ys_span, recs_span):
+            z = masks.standardise(y)
+            el = np.isfinite(z)
+            with np.errstate(invalid="ignore"):
+                below = (z <= lo) if meta["params"]["lower_inclusive"] else (z < lo)
+                above = (z >= hi) if meta["params"]["upper_inclusive"] else (z > hi)
+            miss = {"up": above, "down": below, "two-sided": above | below}[side]
+            bad += int(((~rec & el) != (miss & el)).sum())
+        return bad
+    spec = _stream_and_prob(meta)
+    if spec is None:
+        return None
+    stream, rule = spec
+    stats = meta["params"].get("stats")
+    bad = 0
+    for i, (y, rec) in enumerate(zip(ys_span, recs_span)):
+        z = masks.standardise(y, None if stats is None else tuple(stats[i]))
+        el = np.isfinite(z)
+        u = masks.rng_for(meta["seed"], stream, i).random(z.size)
+        zz = np.where(el, z, 0.0)
+        if isinstance(rule, tuple):  # b = inf: threshold with a randomised tie
+            _, fns, cuts = rule
+            miss = np.zeros(z.size, bool)
+            for fn, (t, p) in zip(fns, cuts):
+                sz = fn(zz)
+                miss |= (sz > t) | ((sz == t) & (u < p))
+        else:
+            miss = u < rule(zz)
+        bad += int(((~rec & el) != (miss & el)).sum())
+    return bad
+
+
+def diagnose(cfg: dict, ds: str, mech: dict, m: float, seed: int) -> dict:
+    mid = mask_id(mech, m, seed)
+    dpath = f"{cfg['data_dir']}/{ds}.parquet"
+    mpath = f"{cfg['mask_dir']}/{ds}/{mid}.parquet"
+    ensure(dpath)
+    ensure_mask(mpath)
+    ys = io.load_series(dpath)
+    meta = io.load_mask_meta(mpath)
+    recs = io.load_mask(mpath, ys)
+    span = span_of(cfg, ds)
+    lo, hi = (0, None) if span is None else span
+    ys_span = [y[lo:hi] for y in ys]
+    recs_span = [r[lo:hi] for r in recs]
+    elig = [np.isfinite(y) for y in ys_span]
+    hidden = [e & ~r for e, r in zip(elig, recs_span)]
+    n_el = sum(int(e.sum()) for e in elig)
+    per_ent = np.array([h.sum() / e.sum() for h, e in zip(hidden, elig) if e.sum()])
+    pooled = sum(int(h.sum()) for h in hidden) / n_el if n_el else float("nan")
+    prosp = mech.get("calib", "retro") == "prosp"
+    row = {"dataset": ds, "mask_id": mid, "mechanism": mech["name"], "direction": mech.get("direction", mech.get("side", "")),
+           "b": mech.get("b", ""), "dur": mech.get("dur", ""), "calib": mech.get("calib", "retro"), "m": m, "seed": seed,
+           "realised_m": pooled, "m_p05": float(np.quantile(per_ent, 0.05)), "m_p95": float(np.quantile(per_ent, 0.95)),
+           "l17_pass": "" if prosp else bool(abs(pooled - m) < 0.005),
+           "calib_rate": meta.get("params", {}).get("calib_rate", "")}
+    row["l21_mismatch"] = l21_mismatch(meta, ys_span, recs_span)
+    runs = np.concatenate([_runs(h) for h in hidden]) if hidden else np.zeros(0, int)
+    row.update(n_runs=int(runs.size), mean_run=float(runs.mean()) if runs.size else 0.0,
+               longest_run=int(runs.max()) if runs.size else 0)
+    up = lo_ = 0
+    for y, h in zip(ys_span, hidden):
+        z = masks.standardise(y)
+        up += int((h & (z > 0)).sum())
+        lo_ += int((h & (z < 0)).sum())
+    tot = max(up + lo_, 1)
+    row.update(hidden_high_share=up / tot, hidden_low_share=lo_ / tot)
+    # contexts at the scored windows (exactly build_units' sample)
+    L, H = per_ds(cfg["L"], ds), per_ds(cfg["H"], ds)
+    meta_path = Path(dpath).with_suffix(".json")
+    split = resolve_split(cfg, ds, meta_path)
+    ents = entity_filter(cfg, ds, meta_path)
+    nw = per_ds(cfg["n_windows"], ds)
+    wins = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
+                          seed=cfg.get("window_seed", cfg["run_id"]), entities=ents)
+    n_rec, empty, open_at_origin = [], 0, 0
+    for w in wins:
+        e_ctx = np.isfinite(ys[w.entity][w.origin - L : w.origin])
+        r_ctx = recs[w.entity][w.origin - L : w.origin] & e_ctx
+        k = int(r_ctx.sum())
+        n_rec.append(k)
+        empty += k == 0
+        open_at_origin += bool(e_ctx[-1] and not r_ctx[-1])
+    nw_ = max(len(wins), 1)
+    row.update(n_windows=len(wins), empty_context_share=empty / nw_,
+               recorded_per_context_mean=float(np.mean(n_rec)) if n_rec else float("nan"),
+               recorded_per_context_p05=float(np.quantile(n_rec, 0.05)) if n_rec else float("nan"),
+               open_outage_at_origin_share=open_at_origin / nw_)
+    row["stress_test"] = bool(row["empty_context_share"] > STRESS_EMPTY_SHARE)
+    ons = gap_onsets(recs, ys, L, split, cap=10**9, seed=(cfg.get("gap_seed", cfg["run_id"]), mid), entities=ents,
+                     ctx_lo=0 if span is None else span[0])
+    row["usable_gaps"] = len(ons)
+    return row
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    cfg = yaml.safe_load(Path(a.config).read_text(encoding="utf-8"))
+    rows = []
+    for blk in blocks(cfg):
+        for ds in blk["datasets"]:
+            for mech in blk["mechanisms"]:
+                for m in blk["rates"]:
+                    for seed in blk["seeds"]:
+                        if mask_id(mech, m, seed) in skipped(cfg, ds):
+                            continue
+                        r = diagnose({**cfg, **{k: v for k, v in blk.items() if k not in ("datasets", "mechanisms", "rates", "seeds")}},
+                                     ds, mech, m, seed)
+                        rows.append(r)
+                        print(f"{ds} {r['mask_id']}: m̂ {r['realised_m']:.4f} L17 {r['l17_pass']} L21 {r['l21_mismatch']} "
+                              f"empty {r['empty_context_share']:.3f}{' STRESS' if r['stress_test'] else ''} "
+                              f"high/low {r['hidden_high_share']:.2f}/{r['hidden_low_share']:.2f}", flush=True)
+    df = pd.DataFrame(rows)
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out, index=False)
+    bad17 = df[(df["l17_pass"] == False)]  # noqa: E712 (prospective rows hold "")
+    bad21 = df[df["l21_mismatch"].fillna(0).astype(float) > 0]
+    print(f"{len(df)} masks; L17 failures {len(bad17)}; L21 mismatches {len(bad21)}; stress tests {int(df['stress_test'].sum())}")
+    if len(bad17) or len(bad21):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

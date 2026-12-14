@@ -15,24 +15,53 @@ T-fc arms (one forward pass each, same windows, plan.md §6.3 and §11.1 G2 diag
   The oracle statistics always come from the complete context, whether or not B4-full is an arm (R014 bug: without
   a B4-full arm OS-mnar silently used the masked context's own moments, i.e. repeated B0-mnar).
 T-now: forecast-into-gap at gap onsets; every missing point of the gap (up to H steps) is scored.
+
+V2 additions (plan.md §7.1, §2.3, §2.4; S0 2026-12-14):
+  B0-offedge  arm C′: the MNAR context's runs (edge runs included) moved to random interior places (``windows.
+            offedge_blocks_context``); with A = B4-full, B = B0-m0, C = B0-m0b, D = B0-mnar this completes H1's
+            four-arm decomposition (amount B − A, structure C − B, placement D − C, edge C − C′). Under an M0b mask,
+            D vs C is the placebo.
+  MC arms   ``<context>+<covariates>``, context one of B4-full / B0-m0 / B0-mnar (T-fc) or full / m0 / m0b / mnar
+            (T-now), covariates (the panel's other channels, past only; ``payload["covariates"]``):
+              rec    as recorded (raw NaN only)              m4b    in the target's own outages (M4b, H12 arm F)
+              m4     own missingness driven by the target's value (M4: rate m, the mask's direction and b)
+              shuf   each channel's context values permuted in time (R24: shuffled)
+              shift  the channels ``shift`` steps earlier (R24: time-misaligned)
+              irr    synthetic AR(1) channels with each channel's recorded mean, sd and lag-1 autocorrelation and its
+                     raw-NaN pattern: same shape, no information about the target (R24: irrelevant)
+  MV arms   ``MV-full``, ``MV-m0``, ``MV-mnar`` (+ ``-ci``): the whole panel (target + ``payload["panel"]`` channels)
+            under its own masks (each channel's U mask; MV-m0: each channel's matched-count M0), forecast jointly
+            (``-ci``: channel-independent), scored per channel (rows carry ``channel``).
+  T-now arms (``payload["arms"]``, default ``["mnar"]`` = V1): fixed target, different histories (H4d): ``full``,
+            ``m0``, ``m0b``, ``mnar`` contexts before the same gap; MC suffixes as above.
+  tnow_retro the two-sided track (two-sided imputers only): a window [o − L, o + H + R) under the mask, imputed with
+            ``impute_quantiles``; the gap's points are scored (``payload["retro_after"]`` = R, default H).
 """
 
 from __future__ import annotations
 
 import functools
+import json
 
 import numpy as np
 import pandas as pd
 
 from . import io, metrics
-from .windows import apply_mask, matched_blocks_context, matched_m0_context
+from .windows import (apply_mask, matched_blocks_context, matched_m0_context, offedge_blocks_context,
+                      same_outage_covariates)
 
 
 @functools.lru_cache(maxsize=2)
-def _model(name: str, device: str):
+def _model_cached(name: str, device: str, kw: str):
     from .models import get_model
 
-    return get_model(name, device=device)
+    return get_model(name, device=device, **json.loads(kw))
+
+
+def _model(name: str, device: str, kwargs: dict | None = None):
+    """A model by registry name; ``kwargs`` (e.g. a trained control's ``checkpoint``, seasonal-naive's ``season``)
+    are part of the cache key."""
+    return _model_cached(name, device, json.dumps(kwargs or {}, sort_keys=True))
 
 
 @functools.lru_cache(maxsize=4)
@@ -97,20 +126,111 @@ def _window_rows(q, y, taus, base: dict) -> dict:
             "crossing": metrics.crossing_share(q), "q": q.astype(np.float32).ravel().tolist()}
 
 
+# --- MC covariates (plan.md §2.3; H12 with the R24 controls) ------------------------------------------------
+COV_KINDS = ("rec", "m4b", "m4", "shuf", "shift", "irr")
+
+
+def split_arm(arm: str) -> tuple[str, str | None]:
+    """'B0-mnar+m4b' -> ('B0-mnar', 'm4b'); 'B0-mnar' -> ('B0-mnar', None)."""
+    base, _, cov = arm.partition("+")
+    if cov and cov not in COV_KINDS:
+        raise ValueError(f"arm {arm!r}: covariate kind must be one of {COV_KINDS}")
+    return base, (cov or None)
+
+
+@functools.lru_cache(maxsize=16)
+def _m4_mask(mask_path: str, series_path: str, entity: int, n_cov: int, seed_key: str):
+    """M4 covariate mask of one target entity over its whole series, from the mask's own m, direction and b."""
+    from .masks import M2B_TRIGGERS, m4_cross_channel
+
+    meta = io.load_mask_meta(mask_path)
+    d = meta.get("direction")
+    if meta["mechanism"] == "M2b":
+        d = M2B_TRIGGERS[d or "up"]
+    b = float(meta.get("b", 1.5))
+    if d not in ("up", "down", "polar") or not np.isfinite(b):
+        raise ValueError(f"M4 arm needs a finite-strength up/down/polar mask, got {meta['mechanism']} {d} b={b}")
+    y = _series(series_path)[entity]
+    rec, _ = m4_cross_channel(y, n_cov, float(meta["m"]), seed=(json.loads(seed_key), mask_path), direction=d, b=b,
+                              key=(entity,), link=meta.get("link", "logistic"))
+    return rec
+
+
+def _irrelevant(cov: np.ndarray, rng) -> np.ndarray:
+    """Synthetic AR(1) channels with each covariate's recorded mean, sd and lag-1 autocorrelation (R24 'irrelevant')."""
+    out = np.full_like(cov, np.nan)
+    for c, x in enumerate(cov):
+        ok = np.isfinite(x)
+        if ok.sum() < 3:
+            continue
+        mu, sd = float(np.nanmean(x)), float(np.nanstd(x)) or 1.0
+        pair = ok[1:] & ok[:-1]
+        phi = float(np.corrcoef(x[1:][pair], x[:-1][pair])[0, 1]) if pair.sum() > 2 else 0.0
+        phi = float(np.clip(np.nan_to_num(phi), -0.99, 0.99))
+        e = rng.standard_normal(x.size) * np.sqrt(1 - phi**2)
+        z = np.empty(x.size)
+        z[0] = rng.standard_normal()
+        for t in range(1, x.size):
+            z[t] = phi * z[t - 1] + e[t]
+        out[c] = np.where(ok, mu + sd * z, np.nan)
+    return out
+
+
+def covariate_context(p: dict, unit: dict, kind: str, e: int, o: int, target_hidden: np.ndarray, L: int) -> np.ndarray:
+    """(C, L) covariate context of window (e, o) for one covariate condition (past only: steps [o − L, o))."""
+    cv = p["covariates"]
+    src = _series(cv.get("file") or p["dataset"])
+    chans = cv["of"][str(e)]
+    if kind == "shift":
+        sh = int(cv.get("shift", 4 * L))
+        lo, hi = o - L - sh, o - sh
+        if lo < 0:
+            return np.full((len(chans), L), np.nan)
+    else:
+        lo, hi = o - L, o
+    cov = np.stack([src[c][lo:hi] for c in chans]).astype(float)
+    elig = np.isfinite(cov)
+    key = (seed_key(unit), p["mask"])
+    if kind in ("rec", "shift"):
+        return cov
+    if kind == "m4b":
+        return np.where(same_outage_covariates(target_hidden, elig, float(cv.get("m4b_share", 1.0)), key, (e, o)), cov, np.nan)
+    if kind == "m4":
+        rec = _m4_mask(p["mask"], p["dataset"], e, len(chans), json.dumps(seed_key(unit)))[:, o - L : o]
+        return np.where(rec & elig, cov, np.nan)
+    from .masks import rng_for
+
+    rng = rng_for(*key, kind, e, o)
+    if kind == "shuf":
+        return np.stack([x[rng.permutation(L)] for x in cov])
+    return _irrelevant(cov, rng)  # irr
+
+
+def _predict(model, x, H, taus, bs, ls=None, cov=None):
+    if cov is None:
+        return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs)
+    return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs, covariates=cov)
+
+
 def tfc_task(unit: dict, device: str) -> pd.DataFrame:
     p = unit["payload"]
+    if p.get("mode") == "MV":
+        return tfc_mv_task(unit, device)
     ys = _series(p["dataset"])
     recs = _recorded(p["mask"], p["dataset"])
-    model = _model(p["model"], device)
+    model = _model(p["model"], device, p.get("model_kwargs"))
     L, H, taus = p["L"], p["H"], np.asarray(p["taus"], float)
     arms = list(p.get("arms", ["B0-mnar", "B0-m0", "B4-full", "B0LI-mnar", "B0LI-m0", "OS-mnar"]))
     if not model.supports_loc_scale:
         arms = [a for a in arms if not a.startswith("OS-")]
+    if not model.supports_covariates:
+        arms = [a for a in arms if "+" not in a]
+    covs = {a: [] for a in arms if "+" in a}
     ctx = {a: [] for a in arms}
     oracle = any(a.startswith("OS-") for a in arms)
     full = []  # the complete contexts, the source of every oracle statistic
     meta = []
-    blocks = any(a.endswith("-m0b") for a in arms)
+    blocks = any(split_arm(a)[0].endswith("-m0b") for a in arms)
     for e, o in resolve_items(p["windows"], "windows"):
         y = ys[e]
         c = y[o - L : o]
@@ -120,13 +240,18 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
         views = {"B0-mnar": lambda: apply_mask(c, rec), "B0-m0": lambda: apply_mask(c, rec0),
                  "B4-full": lambda: apply_mask(c, elig), "OS-mnar": lambda: apply_mask(c, rec),
                  "OS-scale-mnar": lambda: apply_mask(c, rec),
-                 "B0LI-mnar": lambda: interp_fill(apply_mask(c, rec)), "B0LI-m0": lambda: interp_fill(apply_mask(c, rec0))}
+                 "B0LI-mnar": lambda: interp_fill(apply_mask(c, rec)), "B0LI-m0": lambda: interp_fill(apply_mask(c, rec0)),
+                 "B0-offedge": lambda: apply_mask(c, offedge_blocks_context(rec, elig, seed=(seed_key(unit), p["mask"]),
+                                                                            window_key=(e, o)))}
         if blocks:
             rec_b = matched_blocks_context(rec, elig, seed=(seed_key(unit), p["mask"]), window_key=(e, o))
             views["B0-m0b"] = lambda: apply_mask(c, rec_b)
             views["B0LI-m0b"] = lambda: interp_fill(apply_mask(c, rec_b))
         for a in arms:
-            ctx[a].append(views[a]())
+            base, kind = split_arm(a)
+            ctx[a].append(views[base]())
+            if kind is not None:
+                covs[a].append(covariate_context(p, unit, kind, e, o, elig & ~rec, L))
         if oracle:
             full.append(views["B4-full"]())
         q99 = float(np.nanquantile(y, 0.99))
@@ -141,7 +266,7 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
             ls = model.own_loc_scale(np.stack(full))
             if a == "OS-scale-mnar":  # H4 as worded: the recorded loc, the full-context scale
                 ls = np.stack([model.own_loc_scale(x)[:, 0], ls[:, 1]], axis=-1)
-        q = model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs)
+        q = _predict(model, x, H, taus, bs, ls, np.stack(covs[a]) if a in covs else None)
         for i, m in enumerate(meta):
             base = {"run_id": unit["run_id"], "config_id": unit["config_id"], "arm": a, "model": p["model"],
                     "mask": p["mask"], "entity": m["entity"], "origin": m["origin"],
@@ -150,30 +275,145 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def tnow_task(unit: dict, device: str) -> pd.DataFrame:
-    """Forecast-into-gap: origin = gap onset, context [o-L, o) under the same mask, horizon = gap
-    length (capped at H). Scored on each missing point; stores quantiles for CPU post-processing
-    (PIT, B1 oracle-pi tilt, L11 mass)."""
+def tfc_mv_task(unit: dict, device: str) -> pd.DataFrame:
+    """MV mode (plan.md §2.3): the panel of window (e, o) — e and ``payload["panel"]["of"][e]`` — every channel under its
+    own U mask (MV-mnar), its own matched-count M0 (MV-m0) or full (MV-full), forecast jointly (``-ci``: each channel
+    alone), scored per channel whose target is fully recorded. Identical panels at one origin are forecast once."""
     p = unit["payload"]
     ys = _series(p["dataset"])
     recs = _recorded(p["mask"], p["dataset"])
-    model = _model(p["model"], device)
+    model = _model(p["model"], device, p.get("model_kwargs"))
     L, H, taus = p["L"], p["H"], np.asarray(p["taus"], float)
+    arms = list(p.get("arms", ["MV-full", "MV-m0", "MV-mnar"]))
+    if not model.supports_multivariate:
+        arms = [a for a in arms if a.endswith("-ci")]
+    seen, panels, meta = set(), [], []
+    for e, o in resolve_items(p["windows"], "windows"):
+        chans = [e] + [c for c in p["panel"]["of"][str(e)] if c != e]
+        key = (tuple(sorted(chans)), o)
+        if key in seen:
+            continue
+        seen.add(key)
+        panels.append((chans, o))
+        meta.append({"entity": e, "origin": o})
+    if not panels:
+        return pd.DataFrame()
+    rows = []
+    for a in arms:
+        base = a[:-3] if a.endswith("-ci") else a
+        xs = []
+        for chans, o in panels:
+            x = []
+            for c in chans:
+                ctx = ys[c][o - L : o]
+                el = np.isfinite(ctx)
+                rec = recs[c][o - L : o] & el
+                if base == "MV-m0":
+                    rec = matched_m0_context(rec, el, seed=(seed_key(unit), p["mask"]), window_key=(c, o))
+                elif base == "MV-full":
+                    rec = el
+                x.append(apply_mask(ctx, rec))
+            xs.append(x)
+        sizes = {len(x) for x in xs}
+        q_all = {}
+        for n_ch in sizes:  # panels of one size are batched together
+            idx = [i for i, x in enumerate(xs) if len(x) == n_ch]
+            q = model.predict_quantiles_mv(np.stack([np.stack(xs[i]) for i in idx]), H, taus,
+                                           batch_size=p.get("batch_size"), joint=not a.endswith("-ci"))
+            q_all.update(zip(idx, q))
+        for i, (chans, o) in enumerate(panels):
+            for j, c in enumerate(chans):
+                tgt = ys[c][o : o + H]
+                if not np.isfinite(tgt).all():
+                    continue
+                base_row = {"run_id": unit["run_id"], "config_id": unit["config_id"], "arm": a, "model": p["model"],
+                            "mask": p["mask"], "entity": meta[i]["entity"], "channel": c, "origin": o,
+                            "n_missing_ctx": int((np.isfinite(ys[c][o - L : o]) & ~recs[c][o - L : o]).sum()),
+                            "extreme": False}
+                rows.append(_window_rows(q_all[i][j], tgt, taus, base_row))
+    return pd.DataFrame(rows)
+
+
+def tnow_task(unit: dict, device: str) -> pd.DataFrame:
+    """Forecast-into-gap: origin = gap onset, context [o-L, o) under the same mask, horizon = gap
+    length (capped at H). Scored on each missing point; stores quantiles for CPU post-processing
+    (PIT, B1 oracle-pi tilt, L11 mass).
+
+    ``payload["arms"]`` (default ``["mnar"]``, V1's only arm): the same gap's targets after different contexts —
+    ``full`` (every eligible point), ``m0`` (matched count, random places), ``m0b`` (shape-matched runs), ``mnar``
+    (the mask): H4d, fixed target with different histories. ``+rec`` / ``+m4b`` / ``+m4`` / ``+shuf`` / ``+shift`` /
+    ``+irr`` add covariates (MC mode)."""
+    p = unit["payload"]
+    ys = _series(p["dataset"])
+    recs = _recorded(p["mask"], p["dataset"])
+    model = _model(p["model"], device, p.get("model_kwargs"))
+    L, H, taus = p["L"], p["H"], np.asarray(p["taus"], float)
+    arms = list(p.get("arms", ["mnar"]))
+    if not model.supports_covariates:
+        arms = [a for a in arms if "+" not in a]
+    onsets = resolve_items(p["onsets"], "onsets")
+    rows = []
+    for a in arms:
+        base, kind = split_arm(a)
+        x, cov, meta = [], [], []
+        for e, o, h in onsets:
+            c = ys[e][o - L : o]
+            el = np.isfinite(c)
+            rec = recs[e][o - L : o] & el
+            key = (seed_key(unit), p["mask"])
+            if base == "full":
+                r = el
+            elif base == "m0":
+                r = matched_m0_context(rec, el, seed=key, window_key=("tnow", e, o))
+            elif base == "m0b":
+                r = matched_blocks_context(rec, el, seed=key, window_key=("tnow", e, o))
+            elif base == "mnar":
+                r = rec
+            else:
+                raise ValueError(f"T-now arm {a!r}")
+            x.append(apply_mask(c, r))
+            if kind is not None:
+                cov.append(covariate_context(p, unit, kind, e, o, el & ~rec, L))
+            meta.append((e, o, min(h, H)))
+        q = _predict(model, np.stack(x), H, taus, p.get("batch_size"), cov=np.stack(cov) if cov else None)
+        for i, (e, o, h) in enumerate(meta):
+            for s in range(h):
+                rows.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "model": p["model"],
+                             "mask": p["mask"], "arm": a, "entity": e, "onset": o, "step": s, "t": o + s,
+                             "y": float(ys[e][o + s]), "q": q[i, s].astype(np.float32).tolist()})
+    return pd.DataFrame(rows)
+
+
+def tnow_retro_task(unit: dict, device: str) -> pd.DataFrame:
+    """Two-sided (retrospective) T-now track (plan.md §7.1): the window [o − L, o + H + R) under the mask (NaN past
+    the series end) is imputed by a two-sided model; the gap's points (up to H) are scored. Ranked only against other
+    two-sided methods."""
+    p = unit["payload"]
+    ys = _series(p["dataset"])
+    recs = _recorded(p["mask"], p["dataset"])
+    model = _model(p["model"], device, p.get("model_kwargs"))
+    if not model.supports_retrospective:
+        raise ValueError(f"{p['model']} has no two-sided path; it belongs to the causal track only")
+    L, H, taus = p["L"], p["H"], np.asarray(p["taus"], float)
+    R = int(p.get("retro_after", H))
+    W = L + H + R
     x, meta = [], []
     for e, o, h in resolve_items(p["onsets"], "onsets"):
-        x.append(apply_mask(ys[e][o - L : o], recs[e][o - L : o]))
+        seg = np.full(W, np.nan)
+        y, r = ys[e][o - L : o - L + W], recs[e][o - L : o - L + W]
+        seg[: y.size] = apply_mask(y, r)
+        x.append(seg)
         meta.append((e, o, min(h, H)))
-    q = model.predict_quantiles(np.stack(x), H, taus, batch_size=p.get("batch_size"))
+    q = model.impute_quantiles(np.stack(x), taus, batch_size=p.get("batch_size"))
     rows = []
     for i, (e, o, h) in enumerate(meta):
         for s in range(h):
-            yt = ys[e][o + s]
             rows.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "model": p["model"],
-                         "mask": p["mask"], "entity": e, "onset": o, "step": s, "t": o + s, "y": float(yt),
-                         "q": q[i, s].astype(np.float32).tolist()})
+                         "mask": p["mask"], "arm": "retro", "entity": e, "onset": o, "step": s, "t": o + s,
+                         "y": float(ys[e][o + s]), "q": q[i, L + s].astype(np.float32).tolist()})
     return pd.DataFrame(rows)
 
 
 def dispatch_task(unit: dict, device: str) -> pd.DataFrame:
-    """Route a unit to tfc_task or tnow_task by ``payload["task"]`` (one queue, one model load)."""
-    return {"tfc": tfc_task, "tnow": tnow_task}[unit["payload"]["task"]](unit, device)
+    """Route a unit by ``payload["task"]`` (one queue, one model load): tfc (U, MC, MV), tnow, tnow_retro."""
+    return {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task}[unit["payload"]["task"]](unit, device)
