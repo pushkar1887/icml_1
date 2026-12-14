@@ -42,17 +42,35 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -e .[data]
+      - name: Validate V2 destinations before writing
+        if: inputs.config != 'none' && inputs.config != ''
+        env:
+          CFG: ${{ inputs.config }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, yaml
+          p = pathlib.Path(os.environ['CFG']).resolve()
+          if p.parent != pathlib.Path("configs/v2").resolve():
+              raise SystemExit("expected a V2 config")
+          cfg = yaml.safe_load(p.read_text())
+          for key, value in dict(data_dir='data/processed/v2', mask_dir='data/masks/v2', units_dir='units/v2').items():
+              if cfg.get(key) != value:
+                  raise SystemExit(f"{key} must be {value}")
+          PY
       - name: Build datasets
+        if: inputs.datasets != 'none'
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" --out "data/processed/$VERSION" ${{ inputs.flags }}; done
       - name: Native gap statistics (plan.md §5.2 durations; R4, R5)
+        if: inputs.datasets != 'none'
         run: |
-          python scripts/native_gaps.py --data-dir "data/processed/$VERSION" --out "results/$VERSION/tables/S0/native_gaps.csv" \
+          python scripts/native_gaps.py --data-dir "data/processed/$VERSION" --out "results/$VERSION/tables/S0/native_gaps_${{ github.run_id }}.csv" \
             --datasets $(for d in ${{ inputs.datasets }}; do echo "$d"; [ -f "data/processed/$VERSION/${d}_shadow.json" ] && echo "${d}_shadow"; done) \
             --L '{"d06_sepsis": 48, "d07_cgm": 288, "d10_finance": 256, "d10_fx_fresh": 256, "d12_skab": 600}'
       - name: Publish large processed files as release assets
+        if: inputs.datasets != 'none'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -62,14 +80,19 @@ jobs:
             echo "published $f ($(du -h "$f" | cut -f1)) as a release asset"; rm "$f"
           done
       - name: Commit processed data
+        if: inputs.datasets != 'none'
         run: |
           find data/processed -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/processed results
+          git add "data/processed/$VERSION" "results/$VERSION/tables/S0"
           git diff --cached --quiet || git commit -m "prepare: ${{ inputs.datasets }} data (run ${{ github.run_id }})"
-          git pull --rebase origin main
-          git push
+          for i in 1 2 3 4 5 6; do
+            git pull --rebase origin main
+            if git push; then break; fi
+            if [ "$i" = 6 ]; then exit 1; fi
+            sleep $((i * 3))
+          done
       - name: Make masks (L17 check printed per mask)
         if: inputs.config != 'none' && inputs.config != ''
         shell: bash  # -eo pipefail: tee must not hide a make_masks crash (R012c)
@@ -84,7 +107,7 @@ jobs:
           RUN=$(python -c "import yaml; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
           python scripts/mask_diagnostics.py --config "${{ inputs.config }}" --out "results/$VERSION/tables/S0/mask_diagnostics_${RUN}.csv" | tail -40
       - name: Build units
-        if: inputs.config != 'none' && inputs.config != ''
+        if: inputs.models != 'none' && inputs.config != 'none' && inputs.config != ''
         run: |
           RUN_ID=$(python -c "import yaml,sys; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")
           for m in ${{ inputs.models }}; do
@@ -128,7 +151,11 @@ jobs:
           find data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/masks units results
+          git add "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"
           git diff --cached --quiet || git commit -m "prepare: masks and units via ${{ inputs.config }} (run ${{ github.run_id }})"
-          git pull --rebase origin main
-          git push
+          for i in 1 2 3 4 5 6; do
+            git pull --rebase origin main
+            if git push; then break; fi
+            if [ "$i" = 6 ]; then exit 1; fi
+            sleep $((i * 3))
+          done
