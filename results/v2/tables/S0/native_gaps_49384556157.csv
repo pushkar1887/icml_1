@@ -1,0 +1,15 @@
+dataset,period,n_points,raw_missing_share,n_gaps,median,p90,p99,longest,single_point_share,long24_share,longL_share,points_in_long24_share,simultaneous_share
+d01_camelsh_post,all,1752000,0.07257591324200913,9569,1.0,5.0,92.31999999999971,2241.0,0.6367436513742293,0.02079632145469746,0.002612603197826314,0.6886961070665678,1.0
+d01_camelsh_post,holdout,1752000,0.07257591324200913,9569,1.0,5.0,92.31999999999971,2241.0,0.6367436513742293,0.02079632145469746,0.002612603197826314,0.6886961070665678,1.0
+d03_coops_holdout,all,240480,0.04231536926147705,0,,,,,,,,,0.2830188679245283
+d03_coops_holdout,calibration,168330,0.03333333333333333,0,,,,,,,,,0.0
+d03_coops_holdout,val,24030,0.03333333333333333,0,,,,,,,,,0.0
+d03_coops_holdout,test,48120,0.07822111388196176,0,,,,,,,,,0.7651434643995749
+d03_coops_holdout_shadow,all,240480,0.0,0,,,,,,,,,0.0
+d03_coops_holdout_shadow,calibration,168330,0.0,0,,,,,,,,,0.0
+d03_coops_holdout_shadow,val,24030,0.0,0,,,,,,,,,0.0
+d03_coops_holdout_shadow,test,48120,0.0,0,,,,,,,,,0.0
+d10_fx_fresh,all,7824,0.0,0,,,,,,,,,0.0
+d10_fx_fresh,calibration,4992,0.0,0,,,,,,,,,0.0
+d10_fx_fresh,val,688,0.0,0,,,,,,,,,0.0
+d10_fx_fresh,test,2144,0.0,0,,,,,,,,,0.0

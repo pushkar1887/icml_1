@@ -1,0 +1,74 @@
+{
+ "name": "d10_fx_fresh",
+ "entities": [
+  "exchange/AUD",
+  "exchange/GBP",
+  "exchange/CAD",
+  "exchange/CNY",
+  "exchange/JPY",
+  "exchange/NZD",
+  "exchange/SGD",
+  "exchange/TWD"
+ ],
+ "freq": "business-day observations",
+ "start": "2023-01-03",
+ "end": "2026-11-30",
+ "units": "currency units per U.S. dollar",
+ "stamp": "FRED H.10 daily noon New York rate",
+ "time_zone": "America/New_York",
+ "split_index": {
+  "calibration": [
+   0,
+   624
+  ],
+  "val": [
+   624,
+   710
+  ],
+  "test": [
+   710,
+   978
+  ]
+ },
+ "single_source": true,
+ "reference": "d10_finance/exchange only",
+ "source": {
+  "AUD": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSAL&cosd=2023-01-02&coed=2026-11-30",
+  "GBP": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSUK&cosd=2023-01-02&coed=2026-11-30",
+  "CAD": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCAUS&cosd=2023-01-02&coed=2026-11-30",
+  "CNY": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS&cosd=2023-01-02&coed=2026-11-30",
+  "JPY": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS&cosd=2023-01-02&coed=2026-11-30",
+  "NZD": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSNZ&cosd=2023-01-02&coed=2026-11-30",
+  "SGD": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSIUS&cosd=2023-01-02&coed=2026-11-30",
+  "TWD": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXTAUS&cosd=2023-01-02&coed=2026-11-30"
+ },
+ "source_file_sha256": {
+  "AUD": "3f56034253679a60de5ec26b0c0672c47a4db4e1dd76375594abc69c92773ba9",
+  "GBP": "65f56779ce31e3dd7f6f291b00627cf5a482810a3c9d84d0796154dfd1148924",
+  "CAD": "621fde5551e7a87e226ca347446c984c07af3ff70bb225a1fa7edd2b8ef7dab0",
+  "CNY": "73df25ca03d2963415e4b1af4ee0b112208e0baea739394e617792324eebdac4",
+  "JPY": "3f314c75ea7ab3bb47eb2c51e37ba15d7fa60d918f81105ab598a6d3b2876aad",
+  "NZD": "d3d513744c5024b4d97cd1c7ff5a9daf96a9142ed0d1e516499a444ebcc6f0b4",
+  "SGD": "4390ba476e7b096d357bdde74017b07612c6b97f6e90492b74f980b93065fd61",
+  "TWD": "fcfad60fdcd772b8ad931d5f4464fd93d46a7bb4cbee998f7f170589ac1db672"
+ },
+ "licence": "Federal Reserve Board H.10, retrieved from FRED (public domain, attribution requested)",
+ "n_panel_missing_dates_removed": 43,
+ "test_dates": [
+  "2025-11-03",
+  "2026-11-30"
+ ],
+ "n_entities": 8,
+ "lengths": [
+  978,
+  978,
+  978,
+  978,
+  978,
+  978,
+  978,
+  978
+ ],
+ "values_sha256": "605d8afd89bd7ff14c5bd6447c92b15cb1ca5c18fe5d4d0ac842fb04c16d508d",
+ "spec_sha256": "95e4f6c2ebe949e5eb5a2771a14839dee4582c9f480c67780cd7ab133e339527"
+}

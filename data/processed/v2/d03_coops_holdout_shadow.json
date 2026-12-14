@@ -1,0 +1,103 @@
+{
+ "name": "d03_coops_holdout_shadow",
+ "entities": [
+  "8410140",
+  "8443970",
+  "8447386",
+  "8449130",
+  "8452660",
+  "8454000",
+  "8461490",
+  "8516945",
+  "8531680",
+  "8536110",
+  "8573364",
+  "8577330",
+  "8635750",
+  "8651370",
+  "8656483",
+  "8658120",
+  "8665530",
+  "8720030",
+  "8721604",
+  "8723214",
+  "8725110",
+  "8726724",
+  "8727520",
+  "8729840",
+  "8735180",
+  "8761724",
+  "8770613",
+  "8771013",
+  "8771450",
+  "8779770"
+ ],
+ "freq": "1h",
+ "start": "2026-01-01 00:00:00",
+ "end": "2026-11-30 23:00:00",
+ "time_zone": "UTC",
+ "stamp": "instant HH:00 UTC (hourly_height = the verified 6-minute value stamped HH:00, not an hourly mean)",
+ "units": "m above MSL (datum=MSL, units=metric); the API applies the current accepted datum to the whole record",
+ "split_index": {
+  "calibration": [
+   0,
+   5611
+  ],
+  "val": [
+   5611,
+   6412
+  ],
+  "test": [
+   6412,
+   8016
+  ]
+ },
+ "single_source": false,
+ "bootstrap_cluster": "segment",
+ "flag_runs": {
+  "format": "per station: [hour, length, flag]",
+  "by_entity": {}
+ },
+ "source": {
+  "api": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter",
+  "product": "predictions"
+ },
+ "licence": "US public domain: 'information on government servers are in the public domain ... may be used freely' (NOS disclaimer) [verified 2026-12-08: tidesandcurrents.noaa.gov/disclaimers.html]; NOS requests attribution",
+ "reference": "d03_coops",
+ "n_without_2026_observations": 0,
+ "n_entities": 30,
+ "lengths": [
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016,
+  8016
+ ],
+ "values_sha256": "8bfeea85707f0bb2a63751aa1a91dfb2c7ca0e893ddd9a522f17a84e4f5bdaef",
+ "spec_sha256": "03fcbc21decd41f4aa5fda646f7ed3d350d94b3cd320856a772c7edcf0a80e9c"
+}
