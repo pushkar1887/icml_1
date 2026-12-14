@@ -24,7 +24,8 @@ def sh(*cmd):
 
 
 sh("git", "clone", "--filter=blob:none", "--no-checkout", REPO, DST)
-sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "!/research/")
+sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "!/research/",
+   "!/data/processed/v1/", "!/data/masks/v1/", "!/units/v1/", "!/results/v1/")  # V1 archive: not needed by V2 runs
 sh("git", "-C", DST, "checkout", COMMIT)
 # numpy, scipy, pandas, pyarrow and pyyaml are in Kaggle's image: install the package only
 sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", DST)
@@ -51,8 +52,10 @@ print("parts linked:", n, flush=True)
 
 units = ",".join(f"{DST}/{u}" for u in UNITS.split(","))
 cmd = [sys.executable, f"{DST}/scripts/aggregate.py", "--out-dir", str(MERGED), "--run-id", RUN_ID,
-       "--dest", str(OUT / "tables"), "--units", units, "--save-slim", str(OUT / "slim.parquet"),
-       "--exclude-gaps", f"{DST}/results/tables/round1/tsicl_failed_gaps.csv"]
+       "--dest", str(OUT / "tables"), "--units", units, "--save-slim", str(OUT / "slim.parquet")]
+EXCL = f"{DST}/results/tables/round1/tsicl_failed_gaps.csv"  # V1 Round 1 list; exists only at V1 commits
+if os.path.exists(EXCL):
+    cmd += ["--exclude-gaps", EXCL]
 print("+", " ".join(cmd), flush=True)
 with open(OUT / "aggregate.txt", "w") as log:
     r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)

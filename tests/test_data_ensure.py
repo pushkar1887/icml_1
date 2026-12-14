@@ -155,3 +155,65 @@ def test_release_masks_from_one_archive(tmp_path, monkeypatch):
         data.ensure_mask(p)
         assert p.read_bytes() == blobs[p]
     assert len(calls) == 1  # one download for the whole dataset
+
+
+# --- campaign folders (v1 archive, v2 current; tag v1-archive) ------------------------------------------------
+def test_campaign_and_data_root_from_folders(tmp_path):
+    root = tmp_path / "data"
+    assert data.campaign(root / "processed" / "v2") == "v2"
+    assert data.campaign(root / "masks" / "v2") == "v2"
+    assert data.campaign(root / "processed") == "v1"  # flat path from before the split
+    assert data.campaign(tmp_path / "masks") == "v1"
+    assert data.campaign(root / "processed" / "v2x") == "v1"  # only v<n> counts
+    assert data.data_root(root / "processed" / "v2" / "d08_ett.parquet") == root
+    assert data.data_root(root / "processed" / "d08_ett.parquet") == root
+
+
+def test_v2_data_comes_from_the_v2_release(tmp_path, monkeypatch):
+    p = tmp_path / "data" / "processed" / "v2" / "d01_camelsh.parquet"
+    p.parent.mkdir(parents=True)
+    p.with_suffix(".json").write_text(json.dumps({"values_sha256": io.values_sha256(YS)}))
+
+    def fetch(url, dest):
+        assert url.endswith("/data-v2/d01_camelsh.parquet")
+        io.save_series(YS, dest.with_suffix(".tmp.parquet"), {})
+        dest.with_suffix(".tmp.parquet").replace(dest)
+
+    monkeypatch.setattr("urllib.request.urlretrieve", fetch)
+    data.ensure(p)
+    assert p.exists()
+
+
+def test_v2_rebuild_reads_raw_from_the_data_root(tmp_path, monkeypatch):
+    """A licence-restricted set (rebuilt in every session) finds data/raw/<set> under a campaign folder too."""
+    p = tmp_path / "data" / "processed" / "v2" / "d08_ett.parquet"
+    p.parent.mkdir(parents=True)
+    seen = []
+
+    class Mod:
+        @staticmethod
+        def build(raw):
+            seen.append(raw)
+            return YS, {}
+
+    monkeypatch.setattr(data, "builder", lambda name: (Mod, "build"))
+    data.ensure(p)
+    assert seen == [tmp_path / "data" / "raw" / "d08_ett"] and p.exists()
+
+
+def test_v2_mask_comes_from_the_v2_release(tmp_path, monkeypatch):
+    from mnarfm import masks
+
+    ys = [np.sin(np.arange(300.0))]
+    p = tmp_path / "data" / "masks" / "v2" / "d01_camelsh" / "M0_m30_s0.parquet"
+    io.save_mask(masks.make_masks(ys, "M0", 0.3, seed=0), ys, p, {})
+    blob = p.read_bytes()
+    p.unlink()
+
+    def fetch(url, dest):
+        assert url.endswith("/masks-v2/d01_camelsh--M0_m30_s0.parquet")
+        dest.write_bytes(blob)
+
+    monkeypatch.setattr("urllib.request.urlretrieve", fetch)
+    data.ensure_mask(p)
+    assert p.read_bytes() == blob

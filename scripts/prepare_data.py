@@ -32,7 +32,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True, choices=sorted(BUILDERS))
     ap.add_argument("--raw", default="data/raw")
-    ap.add_argument("--out", default="data/processed")
+    ap.add_argument("--out", default="data/processed/v2")
     ap.add_argument("--no-shadow", action="store_true", help="skip the shadow series of a Tier R set")
     a = ap.parse_args()
     module = importlib.import_module(BUILDERS[a.dataset])

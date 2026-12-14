@@ -1,6 +1,6 @@
 """S0 smoke checks for one model family on the visible GPUs (plan.md §11 S0, §12.7; laws L6, L7).
 
-    python scripts/smoke_model.py --units units/R001_S2_probe_chronos2.json --out /kaggle/working/out/smoke
+    python scripts/smoke_model.py --units units/v1/R001_S2_probe_chronos2.json --out /kaggle/working/out/smoke
 
 Model, dataset, L, H and taus come from the first unit. Contexts are real windows of that dataset
 with 20% of points set to NaN at random (M0), so every model's missing path (§5.5) is exercised.

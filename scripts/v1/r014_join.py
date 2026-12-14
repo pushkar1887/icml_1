@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-R = Path("results/tables")
+R = Path("results/v1/tables")
 pd.set_option("display.width", 250)
 pd.set_option("display.max_rows", 500)
 SIX = ["chronos2", "moirai2", "sundial", "t0", "timesfm25", "tirex"]

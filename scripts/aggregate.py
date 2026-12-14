@@ -1,6 +1,6 @@
 """Turn runner outputs into the G2 numbers (plan.md §11.1 step 1), one row per law-level quantity.
 
-    python scripts/aggregate.py --out-dir <runner out> --run-id R001_S2_probe --dest results/tables/R001
+    python scripts/aggregate.py --out-dir <runner out> --run-id R001_S2_probe --dest results/v1/tables/R001
 
 T-fc (matched windows): WQL per arm; relative H1 gap (B0-mnar - B0-m0)/B0-m0 with a block-bootstrap CI
 over windows ordered by (entity, origin) (single-source sets, plan.md §7.3) or an entity-cluster CI

@@ -1,10 +1,10 @@
 """Round 1 report (plan.md §11.2 R6, R8, R13, R14, R17; G2b 2026-12-13): corrected v1 scores and the v2 statistics
 that saved outputs can answer.
 
-    python scripts/round1_report.py
+    python scripts/v1/round1_report.py      (V1 archive; tables under results/v1/tables)
 
-Reads the re-aggregated tables in results/tables/round1/<run>/<model>/ (resampling unit per §7.3, bootstrap
-p-values). A (run, model) that could not be re-aggregated falls back to its S3 table in results/tables/<run>/ and
+Reads the re-aggregated tables in results/v1/tables/round1/<run>/<model>/ (resampling unit per §7.3, bootstrap
+p-values). A (run, model) that could not be re-aggregated falls back to its S3 table in results/v1/tables/<run>/ and
 is marked "S3 (uncorrected)": its CIs use the old rule and it has no p-values, so it cannot enter a Holm family.
 Later runs override earlier ones for the same (dataset, mechanism, model) cell, as in s3_report.py.
 """
@@ -17,7 +17,7 @@ from scipy.stats import theilslopes
 
 from mnarfm.stats import holm
 
-NEW, OLD = Path("results/tables/round1"), Path("results/tables")
+NEW, OLD = Path("results/v1/tables/round1"), Path("results/v1/tables")
 RUNS = ["R010", "R014", "R015"]
 SIX = ["chronos2", "tirex", "timesfm2.5", "moirai2", "sundial", "t0"]
 SETS = ["d01_camelsh", "d02_aqs", "d03_coops", "d04_wind", "d05_penmanshiel", "d06_sepsis", "d07_cgm",

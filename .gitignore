@@ -58,8 +58,8 @@ Thumbs.db
 third_party/*/
 
 # licence-restricted processed data: rebuilt in session, never committed (plan.md §19)
-data/processed/d08_ett.parquet
-data/processed/d10_finance.parquet
+data/processed/*/d08_ett.parquet
+data/processed/*/d10_finance.parquet
 
-# mask archives fetched from the masks-v1 release (ensure_mask)
-data/masks/*/_archives/
+# mask archives fetched from the masks-<version> release (ensure_mask)
+data/masks/*/*/_archives/

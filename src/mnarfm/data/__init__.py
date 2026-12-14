@@ -2,6 +2,8 @@
 shadow series (plan.md §9.3), ``build_shadow(raw_dir)`` saved as ``<name>_shadow``. Raw files are downloaded on
 the GitHub Actions runner only (rule 7) and never committed."""
 
+import re
+
 BUILDERS = {
     "d00_synthetic": "mnarfm.data.d00_synthetic",
     "d01_camelsh": "mnarfm.data.d01_camelsh",
@@ -23,14 +25,36 @@ BUILDERS = {
 # never committed (plan.md §19, 2026-12-03). ETDataset is CC BY-ND 4.0; the LSTNet exchange data has no licence.
 BUILD_IN_SESSION = {"d08_ett", "d10_finance"}
 
-# Processed files >= 50 MB (D1: ~0.3 GB) cannot go in git (rule 9). prepare.yml publishes them as assets of this
-# public release; the hash in the committed <name>.json still decides whether a copy is the right one.
-RELEASE = "https://github.com/pushkar1887/icml_1/releases/download/data-v1/{file}"
+# Processed files >= 50 MB (D1: ~0.3 GB) cannot go in git (rule 9). prepare.yml publishes them as assets of the
+# campaign's public release (data-v1, data-v2, ...); the hash in the committed <name>.json still decides whether a
+# copy is the right one.
+RELEASE = "https://github.com/pushkar1887/icml_1/releases/download/data-{version}/{file}"
 
 # Masks of the sets a config lists under ``mask_release`` (from S3 batch 2: D1's span masks ~140 MB, Tier B ~75 MB)
-# are in this release, one tar per run and dataset (<run_id>--<dataset>.tar, the json's ``release_asset``); the
-# committed <mask_id>.json carries the mask file's sha256 (plan.md §19 2026-12-06).
-RELEASE_MASKS = "https://github.com/pushkar1887/icml_1/releases/download/masks-v1/{file}"
+# are in the campaign's masks release (masks-v1, masks-v2, ...), one tar per run and dataset
+# (<run_id>--<dataset>.tar, the json's ``release_asset``); the committed <mask_id>.json carries the mask file's
+# sha256 (plan.md §19 2026-12-06).
+RELEASE_MASKS = "https://github.com/pushkar1887/icml_1/releases/download/masks-{version}/{file}"
+
+# Campaign folders: data/processed/<version>/<set>.parquet and data/masks/<version>/<set>/<mask_id>.parquet.
+# A path without a version folder is from before the v1/v2 split (tag v1-archive) and belongs to v1.
+_VERSION = re.compile(r"v\d+")
+
+
+def campaign(folder) -> str:
+    """``folder``'s name if it is a campaign folder (``v1``, ``v2``, ...), else ``v1``."""
+    from pathlib import Path
+
+    name = Path(folder).name
+    return name if _VERSION.fullmatch(name) else "v1"
+
+
+def data_root(path):
+    """The ``data/`` folder of a processed-data path, with or without a campaign folder."""
+    from pathlib import Path
+
+    folder = Path(path).parent
+    return folder.parent.parent if _VERSION.fullmatch(folder.name) else folder.parent
 
 
 def mask_asset_name(path) -> str:
@@ -73,12 +97,13 @@ def ensure_mask(path) -> None:
         if not local.exists():
             local.parent.mkdir(parents=True, exist_ok=True)
             part = local.with_name(f"{local.name}.{os.getpid()}.part")
-            urllib.request.urlretrieve(RELEASE_MASKS.format(file=archive), part)
+            urllib.request.urlretrieve(RELEASE_MASKS.format(version=campaign(path.parent.parent), file=archive), part)
             os.replace(part, local)
         with tarfile.open(local) as tf:
             tmp.write_bytes(tf.extractfile(path.name).read())
     else:
-        urllib.request.urlretrieve(RELEASE_MASKS.format(file=mask_asset_name(path)), tmp)
+        urllib.request.urlretrieve(
+            RELEASE_MASKS.format(version=campaign(path.parent.parent), file=mask_asset_name(path)), tmp)
     if io.file_sha256(tmp) != expected:
         tmp.unlink()
         raise RuntimeError(f"{path.name}: the release copy differs from the committed hash")
@@ -103,7 +128,7 @@ def _from_release(path, expected: str | None) -> bool:
 
     tmp = path.with_name(path.name + ".part")
     try:
-        urllib.request.urlretrieve(RELEASE.format(file=path.name), tmp)
+        urllib.request.urlretrieve(RELEASE.format(version=campaign(path.parent), file=path.name), tmp)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return False
@@ -133,7 +158,7 @@ def ensure(path) -> None:
     if name not in BUILD_IN_SESSION and expected and _from_release(path, expected):
         return
     module, fn = builder(name)
-    series, meta = getattr(module, fn)(path.parent.parent / "raw" / name.removesuffix("_shadow"))
+    series, meta = getattr(module, fn)(data_root(path) / "raw" / name.removesuffix("_shadow"))
     got = io.values_sha256(series)
     if expected and got != expected:
         raise RuntimeError(f"{name}: rebuilt data differs from the committed hash; masks would not line up")

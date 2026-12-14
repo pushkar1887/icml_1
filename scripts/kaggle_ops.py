@@ -1,11 +1,11 @@
 """Kaggle operations for all six accounts through one client (plan.md §12.5–§12.7).
 
-    python scripts/kaggle_ops.py push   --account A1 --units units/R001_S2_probe_chronos2.json --extra chronos
-    python scripts/kaggle_ops.py status --account A1 --units units/R001_S2_probe_chronos2.json
-    python scripts/kaggle_ops.py pull   --account A1 --units units/R001_S2_probe_chronos2.json --dest <dir>
+    python scripts/kaggle_ops.py push   --account A1 --units units/v1/R001_S2_probe_chronos2.json --extra chronos
+    python scripts/kaggle_ops.py status --account A1 --units units/v1/R001_S2_probe_chronos2.json
+    python scripts/kaggle_ops.py pull   --account A1 --units units/v1/R001_S2_probe_chronos2.json --dest <dir>
     python scripts/kaggle_ops.py quota  --account A1
-    python scripts/kaggle_ops.py aggregate --account A1 --units units/R010_S3_b1_chronos2.json   (CPU, no GPU quota)
-    python scripts/kaggle_ops.py pull   --account A1 --units units/R010_S3_b1_chronos2.json --agg --dest <dir>
+    python scripts/kaggle_ops.py aggregate --account A1 --units units/v1/R010_S3_b1_chronos2.json   (CPU, no GPU quota)
+    python scripts/kaggle_ops.py pull   --account A1 --units units/v1/R010_S3_b1_chronos2.json --agg --dest <dir>
     python scripts/kaggle_ops.py pool   --account A4 --units u_p1.json,u_p2.json --slims p1/slim.parquet,p2/slim.parquet
     python scripts/kaggle_ops.py pull   --account A4 --units u_p1.json --pool --dest <dir>
 

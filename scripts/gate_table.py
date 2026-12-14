@@ -1,6 +1,6 @@
 """Combine the pooled tables of several runs into the S2 gate table (plan §11 S2 row, §11.1 step 1).
 
-    python scripts/gate_table.py --out results/tables/S2_gate.csv <tables dir> [<tables dir> ...]
+    python scripts/gate_table.py --out results/v1/tables/S2_gate.csv <tables dir> [<tables dir> ...]
 
 kill_thr_sd = the kill rule's "5% of the series' IQR" (§2) in entity-sd units: 0.05 x median over entities of
 IQR/sd on the test split (measured 2026-12-04; D11 speeds have IQR = 0.67 sd, far from Gaussian 1.35).

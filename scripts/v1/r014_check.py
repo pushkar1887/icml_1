@@ -1,6 +1,6 @@
 """R014 predictions 3-10 from the per-model pooled tables (plan.md §20 R014).
 
-    python r014_check.py <dir holding <model>/tfc_pooled.csv, tnow_pooled.csv>   (e.g. results/tables/R014)
+    python r014_check.py <dir holding <model>/tfc_pooled.csv, tnow_pooled.csv>   (e.g. results/v1/tables/R014)
 """
 import sys
 from pathlib import Path

@@ -1,6 +1,6 @@
 """Run a units file on all visible GPUs (Kaggle 2×T4: two workers) and write env.json.
 
-    python scripts/run_units.py --units units/R001_chronos2.json --out /kaggle/working/out
+    python scripts/run_units.py --units units/v1/R001_chronos2.json --out /kaggle/working/out
 """
 
 import argparse

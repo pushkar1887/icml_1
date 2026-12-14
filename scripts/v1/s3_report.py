@@ -1,6 +1,6 @@
 """S3 closing report (plan.md §2 H1-H4, E1; §20 R015 predictions). Reads the per-model tables of every S3 run.
 
-    python scripts/s3_report.py                      # results/tables/{R010,R014,R015}/<model>/*.csv
+    python scripts/v1/s3_report.py                   # results/v1/tables/{R010,R014,R015}/<model>/*.csv
 
 Later runs override earlier ones for the same (dataset, mechanism, model) cell (R014 re-ran nothing of R010's
 primary cells except the Q15 arms; R015 adds D2-D7 and the H4 block).
@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import kendalltau
 
-R = Path("results/tables")
+R = Path("results/v1/tables")
 RUNS = ["R010", "R014", "R015"]
 SIX = ["chronos2", "tirex", "timesfm2.5", "moirai2", "sundial", "t0"]
 SETS = ["d01_camelsh", "d02_aqs", "d03_coops", "d04_wind", "d05_penmanshiel", "d06_sepsis", "d07_cgm",

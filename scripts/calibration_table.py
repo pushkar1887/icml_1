@@ -1,6 +1,6 @@
 """M0 calibration of every model's T-now predictive (plan.md §5.6 ladder step 4, law L5).
 
-    python scripts/calibration_table.py --out results/tables/S2_m0_calibration.csv results/tables/R001 ...
+    python scripts/calibration_table.py --out results/v1/tables/S2_m0_calibration.csv results/v1/tables/R001 ...
 
 Reads the per-seed T-now tables written by aggregate.py (``tnow_<model>*.csv``, not the pooled ones) and
 reports, per model x dataset under M0: mean PIT KS, the Kolmogorov p-value of each seed at its own n,

@@ -9,7 +9,7 @@ on:
         type: choice
         options: [A1, A2, A3, A4, A5, A6]
       units:
-        description: "units file (committed), e.g. units/R001_S2_probe_chronos2.json"
+        description: "units file (committed), e.g. units/v2/<run_id>_chronos2.json (V1 files: units/v1/)"
         required: true
       extra:
         description: "pip extra of the model family (chronos, tirex, ...)"

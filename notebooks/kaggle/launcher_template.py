@@ -35,7 +35,8 @@ def sh(*cmd):
 
 
 sh("git", "clone", "--filter=blob:none", "--no-checkout", REPO, DST)
-sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "!/research/")
+sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "!/research/",
+   "!/data/processed/v1/", "!/data/masks/v1/", "!/units/v1/", "!/results/v1/")  # V1 archive: not needed by V2 runs
 sh("git", "-C", DST, "checkout", COMMIT)
 # keep Kaggle's CUDA torch: no extra may replace it (a CPU or older wheel would silently break the T4 run)
 freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout

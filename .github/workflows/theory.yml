@@ -1,6 +1,6 @@
 name: theory
 # S1 theory checks on D0-type simulations (plan.md §5.3, §11 S1 row): predicted vs measured with Monte-Carlo SE.
-# CPU only. Commits results/tables/S1 (CSV per check + summary.json); failures of SHOULD checks are findings,
+# CPU only. Commits results/$VERSION/tables/S1 (CSV per check + summary.json; v1 tables are archived in results/v1); failures of SHOULD checks are findings,
 # so the job fails only if a MUST check fails (T1, history decomposition and iteration, T2 scale).
 on:
   workflow_dispatch:
@@ -11,6 +11,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  VERSION: v2
 
 jobs:
   theory:
@@ -26,12 +29,12 @@ jobs:
       - name: Run S1 checks
         run: |
           FLAG=""; [ "${{ inputs.mode }}" = "quick" ] && FLAG="--quick"
-          python scripts/theory_checks.py $FLAG --out results/tables/S1 | tee results_S1_log.txt
+          python scripts/theory_checks.py $FLAG --out "results/$VERSION/tables/S1" | tee results_S1_log.txt
       - name: Fail if a MUST check failed
         run: |
           python - <<'EOF'
-          import json, sys
-          s = json.load(open("results/tables/S1/summary.json"))
+          import json, os, sys
+          s = json.load(open(f"results/{os.environ['VERSION']}/tables/S1/summary.json"))
           must = ["T1_bias", "T1_pit", "H_decomp", "H_iter", "T2_scale"]
           bad = [k for k in must if not s["checks"].get(k, {}).get("pass")]
           print("MUST:", {k: s["checks"].get(k, {}).get("pass") for k in must})
@@ -41,13 +44,13 @@ jobs:
         with:
           name: S1-${{ inputs.mode }}-${{ github.run_id }}
           path: |
-            results/tables/S1
+            results/${{ env.VERSION }}/tables/S1
             results_S1_log.txt
       - name: Commit tables
         if: inputs.mode == 'full'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/tables/S1
+          git add "results/$VERSION/tables/S1"
           git diff --cached --quiet || git commit -m "theory: S1 checks (run ${{ github.run_id }})"
           git push

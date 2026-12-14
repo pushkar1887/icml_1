@@ -1,7 +1,7 @@
 name: prepare
 # Build processed data, masks (generated ONCE) and work units for a stage config, on the runner, then
 # commit the small outputs back (plan.md §0 rule 9: files < 50 MB; raw downloads never leave the runner).
-# Processed files >= 50 MB (D1) become assets of the public release data-v1; their .json (with the values hash)
+# Processed files >= 50 MB (D1) become assets of the public release data-$VERSION; their .json (with the values hash)
 # is committed. config "none" (the default) builds data only. Data are published and committed right after the build,
 # so a later failure (masks, units) cannot lose an expensive build (R012c lost a 1 h 20 min D1 build that way).
 on:
@@ -26,6 +26,11 @@ on:
 permissions:
   contents: write
 
+# Campaign (v1 = archive, tag v1-archive; v2 = current). Data go to data/processed/$VERSION, units to units/$VERSION,
+# release assets to data-$VERSION and masks-$VERSION; mask folders come from the config's mask_dir.
+env:
+  VERSION: v2
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -41,14 +46,14 @@ jobs:
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
-          for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" ${{ inputs.flags }}; done
+          for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" --out "data/processed/$VERSION" ${{ inputs.flags }}; done
       - name: Publish large processed files as release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for f in $(find data/processed -name '*.parquet' -size +50M); do
-            gh release view data-v1 >/dev/null 2>&1 || gh release create data-v1 --title "Processed data (large sets)"               --notes "Processed series too large for git (plan.md rule 9). Check each against values_sha256 in data/processed/<name>.json."
-            gh release upload data-v1 "$f" --clobber
+          for f in $(find "data/processed/$VERSION" -name '*.parquet' -size +50M); do
+            gh release view "data-$VERSION" >/dev/null 2>&1 || gh release create "data-$VERSION" --title "Processed data $VERSION (large sets)"               --notes "Processed series too large for git (plan.md rule 9). Check each against values_sha256 in data/processed/$VERSION/<name>.json."
+            gh release upload "data-$VERSION" "$f" --clobber
             echo "published $f ($(du -h "$f" | cut -f1)) as a release asset"; rm "$f"
           done
       - name: Commit processed data
@@ -74,7 +79,7 @@ jobs:
           for m in ${{ inputs.models }}; do
             P=1; for kv in ${{ inputs.parts }}; do [ "${kv%%:*}" = "$m" ] && P="${kv##*:}"; done
             # file names drop dots (timesfm2.5 -> timesfm25): the stem becomes the Kaggle kernel slug
-            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/${RUN_ID}_${m//./}.json" --parts "$P"
+            python scripts/build_units.py --config "${{ inputs.config }}" --model "$m" --out "units/$VERSION/${RUN_ID}_${m//./}.json" --parts "$P"
           done
       - name: Publish release masks (config mask_release; json with file_sha256 stays in git)
         if: inputs.config != 'none' && inputs.config != ''
@@ -85,20 +90,22 @@ jobs:
           CFG="${{ inputs.config }}"
           DS=$(python -c "import yaml; print(' '.join(yaml.safe_load(open('$CFG')).get('mask_release') or []))")
           RUN=$(python -c "import yaml; print(yaml.safe_load(open('$CFG'))['run_id'])")
-          gh release view masks-v1 >/dev/null 2>&1 || gh release create masks-v1 --title "Masks (S3 batch 2 on)" \
-            --notes "One tar per run and dataset (<run_id>--<dataset>.tar), named in each mask json's release_asset; check each member against file_sha256 in data/masks/<dataset>/<mask_id>.json (plan.md rule 9, §19 2026-12-06)."
+          MDIR=$(python -c "import yaml; print(yaml.safe_load(open('$CFG'))['mask_dir'])")
+          case "$MDIR" in */"$VERSION") ;; *) echo "mask_dir $MDIR is not a $VERSION folder"; exit 1;; esac
+          gh release view "masks-$VERSION" >/dev/null 2>&1 || gh release create "masks-$VERSION" --title "Masks $VERSION" \
+            --notes "One tar per run and dataset (<run_id>--<dataset>.tar), named in each mask json's release_asset; check each member against file_sha256 in data/masks/$VERSION/<dataset>/<mask_id>.json (plan.md rule 9, §19 2026-12-06)."
           for d in $DS; do
             # only masks made in this job (untracked); masks already in git stay there
-            NEW=$(git ls-files --others --exclude-standard -- "data/masks/$d/*.parquet")
+            NEW=$(git ls-files --others --exclude-standard -- "$MDIR/$d/*.parquet")
             [ -n "$NEW" ] || continue
             tarball="$RUNNER_TEMP/${RUN}--${d}.tar"
-            tar -cf "$tarball" -C "data/masks/$d" $(for f in $NEW; do basename "$f"; done)
+            tar -cf "$tarball" -C "$MDIR/$d" $(for f in $NEW; do basename "$f"; done)
             python -c "import json,sys,pathlib
           for f in sys.argv[2:]:
               j = pathlib.Path(f).with_suffix('.json'); m = json.loads(j.read_text()); m['release_asset'] = sys.argv[1]
               j.write_text(json.dumps(m, indent=1))" "$(basename "$tarball")" $NEW
             for i in 1 2 3 4 5 6; do  # one upload per dataset; retry through GitHub's secondary rate limit
-              gh release upload masks-v1 "$tarball" --clobber && break
+              gh release upload "masks-$VERSION" "$tarball" --clobber && break
               [ $i = 6 ] && exit 1; echo "upload failed, retry in 90 s"; sleep 90
             done
             echo "published $(echo $NEW | wc -w) masks of $d ($(du -h "$tarball" | cut -f1)) as $(basename "$tarball")"

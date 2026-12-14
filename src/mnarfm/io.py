@@ -1,7 +1,7 @@
 """File formats (plan.md §12.4).
 
-Series: ``data/processed/<dataset>.parquet``, long format (entity:int32, t:int32, value:float32), plus
-``<dataset>.json`` metadata. Masks: ``data/masks/<dataset>/<mask_id>.parquet``, run-length encoded
+Series: ``data/processed/<version>/<dataset>.parquet`` (version = v1, v2, ...; plan.md §0 rule 9), long format (entity:int32, t:int32, value:float32), plus
+``<dataset>.json`` metadata. Masks: ``data/masks/<version>/<dataset>/<mask_id>.parquet``, run-length encoded
 missing runs (entity, start, length) introduced by the mechanism (raw NaN are not stored; they are
 re-derived from the series), plus ``<mask_id>.json`` with mechanism parameters, per-entity oracle mean
 and std, and the realised rate. Masks are generated once (scripts/make_masks.py) and only read here.

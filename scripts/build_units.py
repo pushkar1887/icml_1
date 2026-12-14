@@ -1,7 +1,7 @@
 """Build the work units of one stage config for one model (T-fc + T-now). CPU only.
 
-    python scripts/build_units.py --config configs/S2_probe.yaml --model chronos2 --out units/R001_chronos2.json
-    python scripts/build_units.py --config configs/S3_b1.yaml --model sundial --out units/R009_S3_b1_sundial.json --parts 2
+    python scripts/build_units.py --config configs/v1/S2_probe.yaml --model chronos2 --out units/v1/R001_chronos2.json
+    python scripts/build_units.py --config configs/v1/S3_b1.yaml --model sundial --out units/v1/R009_S3_b1_sundial.json --parts 2
 
 Windows are shared by all masks of a dataset (matched-target design, plan.md §7.1). T-fc runs on every
 mask except plain M0 (its matched M0 arm is built inside the task, L18; M0b runs T-fc because its own
@@ -20,8 +20,8 @@ split, n_windows (``all`` keeps every eligible window), tnow_onsets. Optional ke
 * ``model_tasks: {model: [tnow]}``: tasks a model runs at all (imputation FMs: T-now only);
 * ``split: {dataset: test}``: a named split of the dataset's json ``split_index`` (absolute grid indices);
 * ``mask_span`` (make_masks.py): T-now contexts must lie inside the span the masks exist on;
-* ``unit_refs: true``: windows and onsets go to one shared file per run (``units/<run_id>_windows.json``,
-  ``units/<run_id>_onsets.json``) and units point into them; S3 batch 2 has ~8k units per model.
+* ``unit_refs: true``: windows and onsets go to one shared file per run (``<units_dir>/<run_id>_windows.json``,
+  ``<units_dir>/<run_id>_onsets.json``; ``units_dir`` defaults to ``units``, v2 configs set ``units/v2``) and units point into them; S3 batch 2 has ~8k units per model.
 ``--parts N`` writes N unit files (``<out stem>_p1.json`` ...) with balanced cost, for slow models that
 are split across Kaggle accounts.
 """
@@ -120,7 +120,8 @@ def build(cfg, model, refs=None):
     """Units of one model. ``refs`` (dict, filled here) collects windows and onsets when ``unit_refs`` is set."""
     units, n_shard, run = [], cfg["shard_size"], cfg["run_id"]
     use_refs = bool(cfg.get("unit_refs")) and refs is not None
-    wref, oref = f"units/{run}_windows.json", f"units/{run}_onsets.json"
+    udir = cfg.get("units_dir", "units")
+    wref, oref = f"{udir}/{run}_windows.json", f"{udir}/{run}_onsets.json"
     mblocks = _model_blocks(cfg, model)
     datasets = list(dict.fromkeys(ds for blk, _ in mblocks for ds in blk["datasets"]))
     for ds in datasets:
@@ -189,7 +190,7 @@ def write_refs(cfg, refs):
     for kind in ("windows", "onsets"):
         if kind not in refs:
             continue
-        p = Path(f"units/{run}_{kind}.json")
+        p = Path(cfg.get("units_dir", "units")) / f"{run}_{kind}.json"
         old = json.loads(p.read_text()) if p.exists() else {}
         for k, v in refs[kind].items():
             if k in old and old[k] != v:

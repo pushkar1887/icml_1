@@ -243,6 +243,13 @@ def test_blocks_refs_and_span_end_to_end(tmp_path, monkeypatch):
             assert all(s - 100 >= 2000 for _, s, _ in resolve_items(u["payload"]["onsets"], "o"))
     imp = build(cfg, "imp", {})
     assert imp and {u["payload"]["task"] for u in imp} == {"tnow"}
+    # a v2 config puts the shared windows/onsets files in its units_dir, and the units point there
+    v2 = {**cfg, "units_dir": "units/v2"}
+    refs = {}
+    fc2 = build(v2, "fc", refs)
+    write_refs(v2, refs)
+    assert json.loads(Path("units/v2/RT_windows.json").read_text())["dx"] == wins
+    assert {u["payload"]["windows"]["ref"] for u in fc2 if u["payload"]["task"] == "tfc"} == {"units/v2/RT_windows.json"}
     assert not any("M0_m10" in u["config_id"] for u in imp)  # block 2 is for model "fc" only
 
 
