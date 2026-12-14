@@ -30,8 +30,15 @@ MBB_STRATA = {"d08_ett": lambda name: name.split("/")[0], "d10_finance": lambda 
 MBB = {"d05_penmanshiel", "d08_ett", "d09_weather", "d10_finance"}
 
 
+# V2 copies of a set keep its resampling rule: Tier R temporal holdouts and the H13 fresh-period replicates (§9.2)
+ALIASES = {"d02_aqs_holdout": "d02_aqs", "d03_coops_holdout": "d03_coops", "d04_wind_holdout": "d04_wind",
+           "d09_weather_2025": "d09_weather", "d10_fx_fresh": "d10_finance", "d11_fresh": "d11_pemsbay"}
+
+
 def kind_of(ds: str) -> str:
-    base = ds.split(":")[0]  # subgroup labels such as "d08_ett:ETTh1" keep their dataset's rule
+    # subgroup labels ("d08_ett:ETTh1") and dataset views ("d08_ett@ETTm1") keep their dataset's rule
+    base = ds.split(":")[0].split("@")[0]
+    base = ALIASES.get(base, base)
     if base in ENTITY:
         return "entity"
     if base in GROUP:
@@ -50,7 +57,8 @@ class Cells:
         entity = np.asarray(entity).astype(np.int64)
         time = np.asarray(time, dtype=float)
         self.kind = kind_of(ds)
-        base = ds.split(":")[0]
+        base = ds.split(":")[0].split("@")[0]
+        base = ALIASES.get(base, base)
         name = (lambda e: names[e]) if names is not None else (lambda e: str(e))
         self.k = int(np.ceil((L + H) / max(H, 1)))
         if self.kind == "entity":

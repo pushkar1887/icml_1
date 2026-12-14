@@ -132,9 +132,20 @@ def duration_pool(cfg: dict, ds: str, ys_full):
     spec = (cfg.get("dur_span") or {}).get(ds)
     if spec is None:
         raise ValueError(f"{ds}: a mechanism with dur: empirical needs dur_span[{ds!r}] (a split name, 'all' or [a, b])")
+    # D6 splits patients rather than time. Never infer outage lengths from validation or test patients.
+    prefix = (cfg.get("dur_entity_prefix") or {}).get(ds)
+    if ds == "d06_sepsis" and prefix != "calibration/":
+        raise ValueError("d06_sepsis: empirical durations require dur_entity_prefix = calibration/")
+    if prefix is not None:
+        names = json.loads((Path(cfg["data_dir"]) / f"{ds}.json").read_text(encoding="utf-8"))["entities"]
+        if len(names) != len(ys_full):
+            raise ValueError(f"{ds}: metadata and series do not align")
+        ys_full = [y for y, name in zip(ys_full, names) if name.startswith(prefix)]
     pool = masks.native_gap_lengths(period_slices(cfg, ds, ys_full, spec))
     cap = (cfg.get("dur_pool_max") or {}).get(ds)
     rule = {"dur_span": spec, "native_gaps": int(pool.size)}
+    if prefix is not None:
+        rule.update(dur_entity_prefix=prefix, dur_entities=len(ys_full))
     if cap is not None:
         keep = pool < int(cap)
         rule.update(dur_pool_max=int(cap), excluded_share=float(1 - keep.mean()) if pool.size else 0.0)
@@ -142,6 +153,18 @@ def duration_pool(cfg: dict, ds: str, ys_full):
     if pool.size == 0:
         raise ValueError(f"{ds}: no native gaps on {spec!r} (below dur_pool_max); empirical durations are undefined here")
     return pool, rule
+
+
+def check_rebuild(dpath):
+    """Q23: require explicit review of disagreements before making any V2 reference masks."""
+    p = Path(dpath)
+    if p.parent.name != "v2" or not (p.parent.parent / "v1" / p.with_suffix(".json").name).is_file():
+        return
+    meta = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
+    comparison = meta.get("reference_comparison") or {}
+    if not (comparison.get("values_equal") and comparison.get("spec_equal")):
+        if not comparison.get("reviewed_difference", "").strip():
+            raise ValueError(f"{p.stem}: Q23 comparison absent or differs, review and document before masking")
 
 
 def main():
@@ -163,6 +186,7 @@ def main():
                             continue
                         if ds not in loaded:
                             dpath = Path(cfg["data_dir"]) / f"{ds}.parquet"
+                            check_rebuild(dpath)
                             ensure(dpath)
                             ys_full = io.load_series(dpath)
                             span = span_of(cfg, ds)
@@ -182,6 +206,8 @@ def main():
                         pooled = sum((~x.recorded & x.eligible).sum() for x in mk) / sum(x.eligible.sum() for x in mk)
                         if params.get("calib", "retro") == "prosp":  # the rate is allowed to drift (R21); reported
                             flag = f"  [prospective: calibration-period rate {mk[0].params['calib_rate']:.4f}]"
+                        elif mech["name"] == "M0c-chain":  # §5.2 stress-only, never a rate-matched control
+                            flag = f"  [stress only: L17 pass={abs(pooled - m) < 0.005}]"
                         else:
                             flag = "" if abs(pooled - m) < 0.005 else "  [L17 FAIL]"
                         print(f"{ds} {mid}: pooled realised m = {pooled:.4f}{flag} ({time.time() - t0:.0f} s, "

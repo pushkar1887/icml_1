@@ -415,12 +415,23 @@ def test_prospective_rate_drifts_with_the_level_and_is_reported(pool):
     assert abs(_pooled_rate(retro) - 0.3) < 0.005
 
 
-def test_prospective_falls_back_to_own_statistics_without_calibration_data(pool):
+def test_prospective_forbids_scored_statistics_without_calibration_data(pool):
     cal = [y.copy() for y in pool]
     cal[0][:] = np.nan  # no calibration-period data for series 0
-    ms = masks.make_masks(pool, "M2a", 0.3, seed=6, direction="up", calib="prosp", calib_ys=cal)
-    assert ms[0].params["n_fallback_stats"] == 1
-    assert 0.2 < ms[0].realised_m < 0.4
+    with pytest.raises(ValueError, match="insufficient prospective"):
+        masks.make_masks(pool, "M2a", 0.3, seed=6, direction="up", calib="prosp", calib_ys=cal)
+
+
+@pytest.mark.parametrize("direction", ["up", "down", "two-sided"])
+def test_m2b_tied_trigger_calibrated(direction):
+    ys = [np.tile([0., 0., 0., 1.], 5000)]
+    ms = masks.make_masks(ys, "M2b", 0.3, seed=5, direction=direction, b=np.inf)
+    assert abs(_pooled_rate(ms) - 0.3) < 0.005
+    assert 0 < ms[0].params["p_tie"] < 1
+    starts = np.flatnonzero(~ms[0].recorded & np.r_[True, ms[0].recorded[:-1]])
+    z = masks.standardise(ys[0])
+    assert np.all(masks._score(z, masks.M2B_TRIGGERS[direction])[starts] >= ms[0].params["threshold"])
+
 
 
 def test_m4_cross_channel_rate_and_direction():

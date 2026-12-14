@@ -61,10 +61,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_masks import blocks, mask_id, skipped, span_of  # noqa: E402
 
 
+def base_of(ds: str) -> str:
+    """A dataset *view* ``<file>@<group>`` (e.g. ``d08_ett@ETTm1``) reads ``<file>``'s series and masks, restricted to
+    entities named ``<group>/...``, with its own window geometry (R14: ETTm1 at H = 96, ETTh1 at H = 24)."""
+    return ds.split("@", 1)[0]
+
+
 def per_ds(v, ds):
-    """A config value may be one value or a {dataset: value} map with an optional "default" key."""
+    """A config value may be one value or a {dataset: value} map with an optional "default" key; a view falls back
+    to its file's entry."""
     if isinstance(v, dict):
-        return v[ds] if ds in v else v["default"]
+        for k in (ds, base_of(ds)):
+            if k in v:
+                return v[k]
+        return v["default"]
     return v
 
 
@@ -98,9 +108,12 @@ def gap_onsets(rec, ys, L, split, cap, seed, entities=None, ctx_lo=0):
 
 def entity_filter(cfg, ds, meta_path):
     prefix = (cfg.get("entity_prefix") or {}).get(ds)
+    if prefix is None and "@" in ds:
+        prefix = ds.split("@", 1)[1] + "/"
     if prefix is None:
         return None
-    names = json.loads(Path(meta_path).read_text())["entities"]
+    meta = json.loads(Path(meta_path).read_text(encoding="utf-8"))
+    names = meta.get("entities") or meta.get("entity_names")
     keep = [i for i, n in enumerate(names) if str(n).startswith(prefix)]
     if not keep:
         raise ValueError(f"{ds}: no entity starts with {prefix!r}")
@@ -205,12 +218,12 @@ def build(cfg, model, refs=None):
         mkw = model_kwargs(cfg, model, ds)
         if mkw:
             common["model_kwargs"] = mkw
-        dpath = f"{cfg['data_dir']}/{ds}.parquet"
+        dpath = f"{cfg['data_dir']}/{base_of(ds)}.parquet"
         ensure(dpath)
         ys = io.load_series(dpath)
         meta_path = Path(dpath).with_suffix(".json")
         split = resolve_split(cfg, ds, meta_path)
-        span = span_of(cfg, ds)
+        span = span_of(cfg, base_of(ds))
         ents = entity_filter(cfg, ds, meta_path)
         nw = per_ds(cfg["n_windows"], ds)
         wins = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
@@ -232,10 +245,10 @@ def build(cfg, model, refs=None):
                 for m in blk["rates"]:
                     for seed in blk["seeds"]:
                         mid = mask_id(mech, m, seed)
-                        if mid in skipped(cfg, ds):
+                        if mid in skipped(cfg, base_of(ds)):
                             continue
                         tag = mid.rsplit("_m", 1)[0]
-                        mpath = f"{cfg['mask_dir']}/{ds}/{mid}.parquet"
+                        mpath = f"{cfg['mask_dir']}/{base_of(ds)}/{mid}.parquet"
                         mv = blk.get("mode") == "MV"
 
                         def emit(kind, items, ref_file, ref_key, payload_extra, n_arms, ents_of):

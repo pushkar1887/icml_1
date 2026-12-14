@@ -19,11 +19,11 @@
 | Target venue | ICML 2027 main track. Full paper due **2027-01-22 AoE**; abstract around **2027-01-14** (verify on icml.cc) |
 | Code repository | https://github.com/pushkar1887/icml_1 (**public**, decided by Pushkar 2026-12-03; holds code, papers, small processed data) |
 | Campaign | **V2**: redo of S0–S3 from the updated plan, reusing the code (Pushkar, 2026-12-13). V1 archived 2026-12-14: tag `v1-archive`; folders `configs/v1`, `units/v1`, `data/processed/v1`, `data/masks/v1`, `results/v1`, `scripts/v1` (§13) |
-| Current stage | **V2 S0 in progress (R017).** Claude started fresh builds. Codex takeover: fast batch verified, D2–D7 publication failed, D1 in flight. S0 remains open. No V2 inference yet. |
+| Current stage | **V2 S0 in progress.** R017 data builds and R018 mask validation. Protocol v3.1, Q17–Q25. No S1 run. |
 | Hypotheses | Set **v3.1** (2026-12-14; v3 of 2026-12-13 plus the two-tier counting rule, H2c on all 12 sets and H13's Tier R holdouts): **H1** forecast decomposition, **H2** imputation distortion, **H3** hidden tail, **H4** mechanism (core); **H12** other channels, **H13** beyond the audited periods (scope); **H6** method (deferred). Each has univariate, multichannel and multivariate verdicts; high-value, low-value and two-tail MNAR are co-primary (§2) |
 | Execution horizon | **V2: S0 → S1 → S2 (pilot) → G2 → S3 → G3 → S4.** S1 (D0 only) can run beside S0. G2 reviews the pilot: feasibility, precision and cost, no hypothesis verdicts. G3 chooses the framing and the method after S3 (§11.1) |
 | Last updated | 2026-12-14 (S0 started: M0c fix and Q23 items in code; earlier the same day: decisions Q17–Q25, set v3.1, plan cleaned for V2, V1 archived) |
-| Next action | Recover R017, verify Q23, finish S0 wrappers, aggregation, fresh periods and diagnostics, R018 masks and model smokes. Stop at S0. See §20. |
+| Next action | Verify R017 and R018 outcomes, fresh periods, then R019 model checks and S0 gate. See §20. |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). `research/reports/mnar_masking_literature_review.md` (how the 24 MNAR-relevant papers in `papers/` build MNAR data, the theorem behind each of our masks, reviewer attacks and answers; 2026-12-13, input to G2b §11.2 R18–R19). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -2653,6 +2653,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-14 | **V2 scope: every experiment, every model, every dataset**, from the dataset build through masks and GPU inference; no V1 output enters a V2 table; V1 arms that were confounded or closed (OS-in, OS-out, chained M0c) are not re-run. Full-scope estimate ≈ 450–725 session-h vs ≈ 410 before the cut date (§12.3); Q25 opened | Pushkar: "this time we do it scientifically and as researchers, correctly, with a proper base and backing" | Pushkar |
 | 2026-12-14 | **Nothing is cut for compute; V1's other arms are re-run too.** The cut list (§11.3) is suspended; the T-fc dose response (H2c, exploratory) runs on all 12 sets; OS-in, OS-out and the chained M0c (stress test) are re-run in V2, OS-in reported as confounded. Supersedes the 2026-12-14 rows above that kept the T-fc sweep on four sets and left those arms out. Estimate ≈ 620–950 session-h (§12.3) | "dont worry about the gpu and compute, i will manage … dont cut anything yet"; "we will re run everything, so v1 will archive" | Pushkar |
 | 2026-12-14 | R017: use one native-gap CSV per Actions dispatch and scope writes to V2. Use datasets=none and models=none for mask-only jobs. | Concurrent runs at the same base created conflicting copies of one CSV. No scientific change. | Codex |
+| 2026-12-14 | S0: reject missing calibration stats instead of consulting test values. R19 hard M2b uses the same uniforms to break boundary ties if a strict threshold misses L17. Preserve strict L17, separate M0c-chain stress only. | Avoid test leakage and unattainable mass on discrete sensors. D6 duration pool restricted to calibration patients. | Codex |
 
 ---
 
@@ -2698,6 +2699,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R012 | 2026-12-05 | data (Tier R) | D1 CAMELSH + USGS API build, 200 basins + Rainf shadow | Actions `prepare.yml` run 47507541256 | **failed**: fractional-second API timestamp → fixed |
 | R014 | 2026-12-06 | S3 batch 2 | Tier B + D1: other mechanisms at 30%, all at 10%, 5/50% sweep; D1 primary; Q15 re-run with B0-m0b; Chronos-3 small/base, TS-ICL | Actions `prepare.yml` run 47640809074 (5th attempt), then Kaggle A1–A6 | **closed 2026-12-07**: 17/17 kernels, every unit `ok`, 45.0 session-h. Hold: P1, P3 coverage (98%), P5 (D11 down 6/6), P6 H1 (D1 6/6), P10. Miss: P2 (Sundial, TiRex: shard size changed), P4 size, P7 contrast (D1 → Q16), P8 (D1 only; withdrawn), P9 OS-in, P11 part > 5 h |
 | R017 | 2026-12-14 | V2 S0 | Fresh builds, CI and publication recovery | Actions prepare/ci | In progress, see below |
+| R018 | 2026-12-14 | V2 S0 | V2 mask bank | Actions prepare | See R018 below |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -3143,3 +3145,9 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - CI 49345871893 failed: 403 passed, 3 skipped, 4 failures and 8 errors, all missing D5 synthetic fixture zips ignored by *.zip. Include only the two tiny generated fixtures, verified ZIP integrity. No raw data.
 - R017c prediction before retry: same D2–D7 builders, Q23 zero unexplained changes, new per-dispatch reports should publish without collision. CI should fix all 12 D5 errors/failures. V2 config paths preflight before masks. Local checks include fixture integrity, workflow edit (first line-match assertion failed before writing, retried by step), YAML parsing and comparison fields.
 - Integration predictions: L18 paired targets preserved and effects sum exactly, L21 pointwise mismatches zero, H3 duplicate seeds create zero extra events. Tests on synthetic fixtures before any main execution. Preserve Claude's unfinished files and V1 archive. No model claims from S0.
+- R017c: at 2ad2cdb re-dispatched D2–4 (49354070677), D5–7 (49354077890); CI 49354071460 green. Q18 new builders for D2–4 and D9/FX, D11 requires licensed input. D1 uses post_release. Fixture tests: first missing import (package not installed); PYTHONPATH=src fixed collection, 74 fresh/related tests passed. Expect D9 same panel, FX positive consistent quote, fresh splits populated. Check actual coverage and date eligibility separately.
+- R017 integration (local fixture work only, no real-data inference): D8 resolution views, split D6 duration pool, scored rates and task-specific empty checks. Tests: 76 agent mask/diagnostic tests, 100 lead tests passed, extended set 109 passed/61 optional skips. No model results inferred from skips.
+
+### R018 — V2 S0 frozen mask bank
+- 2026-12-14 / S0 / Codex continuing Claude's configs. Actions prepare.yml datasets=none models=none; configs/v2/S0_masks_*.yaml (17 files, 4,704 unique dataset+mask combinations incl. robustness, no V1 reuse). CPU only. 12 sets in groups after R017 Q23 checks, D1 split by block.
+- Prediction before launch: L21 mismatch exactly zero; L17 retrospective pooled deviation below 0.005; log prospective drift and chained stress separately. Report empty contexts >5% by task as stress. Check no unexplained data differences. D8 H=24 and H=96 share the same underlying masks. D6 empirical durations from calibration patients only. Files data/masks/v2, masks-v2, results/v2/tables/S0. First wave D8–D12. No GPU experiments.

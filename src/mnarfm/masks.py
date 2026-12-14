@@ -417,13 +417,18 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
         drv = None if lagged else np.nan_to_num(driver_fn(z, rng), nan=-np.inf)
         crn.append((z, u, dur_i, drv))
 
+    p_tie = float((frozen or {}).get("p_tie", 0.0))
+
     def masks_for(a):
         out = []
         for z, u, dur, drv in crn:
             if lagged:
                 rec = _outages_lagged(z, a, b, u, dur, f, reset=reset)
             elif np.isinf(b):
-                rec = _outages((drv > -a).astype(float), u, dur)
+                trigger = drv > -a
+                if p_tie:
+                    trigger |= (drv == -a) & (u < p_tie)
+                rec = _outages(trigger, u, dur)
             else:
                 with np.errstate(invalid="ignore"):
                     h = np.where(np.isneginf(drv), 0.0, f(a + b * np.where(np.isneginf(drv), 0.0, drv)))
@@ -439,9 +444,36 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
             n += elig.sum()
         return miss / n
 
-    a = float(frozen["a"]) if frozen and "a" in frozen else _calibrate(pooled_rate, m)
+    if frozen and "a" in frozen:
+        a = float(frozen["a"])
+    elif np.isinf(b):
+        # R19: retain strict thresholds when attainable. On discrete data, interpolate
+        # only within the crossing atom using the pre-drawn uniform at each onset.
+        a = _bisect(pooled_rate, m)
+        if abs(pooled_rate(a) - m) >= 0.005:
+            lo, hi = -40.0, 40.0
+            while pooled_rate(lo) > m:
+                lo *= 2
+            while pooled_rate(hi) < m:
+                hi *= 2
+            for _ in range(55):
+                mid = (lo + hi) / 2
+                if pooled_rate(mid) < m:
+                    lo = mid
+                else:
+                    hi = mid
+            a = -max(float(np.max(d[d > -hi], initial=-np.inf)) for _, _, _, d in crn)
+            def at_tie(prob):
+                nonlocal p_tie
+                p_tie = prob
+                return pooled_rate(a)
+            p_tie = _bisect(at_tie, m, lo=0.0, hi=1.0)
+    else:
+        a = _calibrate(pooled_rate, m)
     params = {"a": a, "b": b, "dur": dur, **({"mean_dur": mean_dur} if dur == "geometric" else {}),
               **({"dur_max": int(dur_max)} if dur_max is not None else {}), **({"reset": reset} if lagged else {})}
+    if np.isinf(b):
+        params.update(p_tie=p_tie, threshold=-a)
     if dur == "empirical":
         pool = np.asarray(dur_pool, np.int64)
         params.update(dur_pool_n=int(pool.size), dur_pool_median=float(np.median(pool)),
@@ -571,7 +603,7 @@ MECHANISMS = {
 }
 
 
-FROZEN_KEYS = ("a", "a1", "a2", "lower_z", "upper_z", "lower_inclusive", "upper_inclusive", "threshold_0",
+FROZEN_KEYS = ("p_tie", "a", "a1", "a2", "lower_z", "upper_z", "lower_inclusive", "upper_inclusive", "threshold_0",
                "threshold_1", "p_tie_0", "p_tie_1")
 
 
@@ -581,8 +613,8 @@ def make_masks(ys, mechanism: str, m: float, seed, calib: str = "retro", calib_y
     ``calib="retro"`` (V1, default): standardisation statistics and intercept from ``ys`` itself, so the pooled rate
     is controlled (L17). ``calib="prosp"`` (R21): statistics (per series) and intercept are frozen on ``calib_ys``, an
     earlier calibration period of the same series, and applied unchanged to ``ys``; the realised rate on ``ys`` is
-    allowed to drift and is reported. A series with fewer than two finite calibration values falls back to its own
-    statistics (counted in ``n_fallback_stats``). Same uniforms as the retrospective mask (common random numbers)."""
+    allowed to drift and is reported. Insufficient calibration observations are an error. Never infer scale
+    from the evaluated span. Same uniforms as the retrospective mask (common random numbers)."""
     fn = MECHANISMS[mechanism]
     if calib == "retro":
         return fn(ys, m, seed, **params)
@@ -591,7 +623,10 @@ def make_masks(ys, mechanism: str, m: float, seed, calib: str = "retro", calib_y
     if calib_ys is None or len(calib_ys) != len(ys):
         raise ValueError("prospective calibration needs calib_ys: one earlier-period slice per series")
     cal_stats = [series_stats(y) for y in calib_ys]
-    stats = [st if st is not None else series_stats(y) or (0.0, 1.0) for st, y in zip(cal_stats, ys)]
+    unavailable = [i for i, st in enumerate(cal_stats) if st is None]
+    if unavailable:
+        raise ValueError(f"insufficient prospective calibration observations for series {unavailable[:10]}")
+    stats = cal_stats
     fit = fn(calib_ys, m, seed, frozen={"stats": stats}, **params)
     cal_n = sum(int(mk.eligible.sum()) for mk in fit)
     cal_rate = float(sum(int((mk.eligible & ~mk.recorded).sum()) for mk in fit) / cal_n) if cal_n else float("nan")

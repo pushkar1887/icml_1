@@ -2,7 +2,8 @@
 
     python scripts/mask_diagnostics.py --config configs/v2/S0_masks.yaml --out results/v2/tables/S0/mask_diagnostics.csv
 
-One row per (dataset, mask id):
+One row per (dataset view, mask id). L17 uses the full generation span; scored_m uses the view's
+evaluation split, tfc_context_m its sampled forecast contexts, tnow_context_m its sampled gap contexts.
 * **L17 rate:** realised m pooled over the mask span and the per-entity 5th / 95th percentiles; ``l17_pass`` for
   retrospective masks (|m̂ − m| < 0.005); prospective masks (R21) report their drift instead (``calib_rate`` is the
   rate on the calibration period, where it is controlled).
@@ -35,12 +36,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from mnarfm import io, masks  # noqa: E402
 from mnarfm.data import ensure, ensure_mask  # noqa: E402
-from mnarfm.windows import sample_windows  # noqa: E402
+from mnarfm.windows import sample_windows, split_bounds  # noqa: E402
 
-from build_units import entity_filter, gap_onsets, per_ds, resolve_split  # noqa: E402
+from build_units import base_of, entity_filter, per_ds, resolve_split  # noqa: E402
 from make_masks import blocks, mask_id, skipped, span_of  # noqa: E402
 
 STRESS_EMPTY_SHARE = 0.05
+_SERIES: dict = {}
+_WINDOWS: dict = {}
+
+
+def _load_series(dpath: str):
+    """One load per dataset for a whole config (D1: 8.8 M points per mask span; ~380 masks)."""
+    if dpath not in _SERIES:
+        _SERIES.clear()
+        ensure(dpath)
+        _SERIES[dpath] = io.load_series(dpath)
+    return _SERIES[dpath]
 
 
 def _runs(miss: np.ndarray) -> np.ndarray:
@@ -113,16 +125,48 @@ def l21_mismatch(meta: dict, ys_span, recs_span) -> int | None:
     return bad
 
 
+def _gap_stats(recs, ys, L, split, cap, seed, entities, ctx_lo):
+    """Match build_units.gap_onsets, without retaining millions of [entity, start, length] triples."""
+    counts, available = [], []
+    total = lost = 0
+    for e in range(len(ys)) if entities is None else entities:
+        eligible = np.isfinite(ys[e])
+        recorded = recs[e] & eligible
+        missing = ~recorded & eligible
+        lo, hi = split_bounds(split, len(eligible))
+        total += int(eligible[lo:hi].sum())
+        lost += int(missing[lo:hi].sum())
+        starts = np.flatnonzero(missing & ~np.r_[False, missing[:-1]]) if missing.size else np.array([], int)
+        starts = starts[(starts >= max(lo, ctx_lo + L)) & (starts < hi)]
+        if not starts.size:
+            continue
+        for values, output in ((recorded, counts), (eligible, available)):
+            # Only the mask span can contain eligible T-now history on long Tier R series.
+            prefix = np.r_[0, np.cumsum(values[ctx_lo:hi], dtype=np.int64)]
+            output.append(prefix[starts - ctx_lo] - prefix[starts - ctx_lo - L])
+    n = np.concatenate(counts) if counts else np.array([], int)
+    k = np.concatenate(available) if available else np.array([], int)
+    n_all = len(n)
+    if cap is not None and n_all > cap:
+        idx = np.sort(masks.rng_for(seed, "onsets").choice(n_all, cap, replace=False))
+        n, k = n[idx], k[idx]
+    return dict(scored_m=lost / total if total else np.nan, scored_eligible=total,
+                usable_gaps=n_all, sampled_gaps=len(n), tnow_empty_count=int((n == 0).sum()),
+                tnow_empty_share=float((n == 0).mean()) if n.size else np.nan,
+                tnow_context_m=float(1 - n.sum() / k.sum()) if k.sum() else np.nan,
+                tnow_recorded_mean=float(n.mean()) if n.size else np.nan,
+                tnow_recorded_p05=float(np.quantile(n, 0.05)) if n.size else np.nan)
+
+
 def diagnose(cfg: dict, ds: str, mech: dict, m: float, seed: int) -> dict:
     mid = mask_id(mech, m, seed)
-    dpath = f"{cfg['data_dir']}/{ds}.parquet"
-    mpath = f"{cfg['mask_dir']}/{ds}/{mid}.parquet"
-    ensure(dpath)
+    dpath = f"{cfg['data_dir']}/{base_of(ds)}.parquet"
+    mpath = f"{cfg['mask_dir']}/{base_of(ds)}/{mid}.parquet"
     ensure_mask(mpath)
-    ys = io.load_series(dpath)
+    ys = _load_series(dpath)
     meta = io.load_mask_meta(mpath)
     recs = io.load_mask(mpath, ys)
-    span = span_of(cfg, ds)
+    span = span_of(cfg, base_of(ds))
     lo, hi = (0, None) if span is None else span
     ys_span = [y[lo:hi] for y in ys]
     recs_span = [r[lo:hi] for r in recs]
@@ -154,25 +198,34 @@ def diagnose(cfg: dict, ds: str, mech: dict, m: float, seed: int) -> dict:
     split = resolve_split(cfg, ds, meta_path)
     ents = entity_filter(cfg, ds, meta_path)
     nw = per_ds(cfg["n_windows"], ds)
-    wins = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
-                          seed=cfg.get("window_seed", cfg["run_id"]), entities=ents)
-    n_rec, empty, open_at_origin = [], 0, 0
+    wkey = (dpath, ds, L, H, str(split), str(nw), str(cfg.get("window_seed", cfg["run_id"])),
+            per_ds(cfg["stride"], ds), None if ents is None else tuple(ents))
+    if wkey not in _WINDOWS:
+        _WINDOWS.clear()
+        _WINDOWS[wkey] = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
+                                        seed=cfg.get("window_seed", cfg["run_id"]), entities=ents)
+    wins = _WINDOWS[wkey]
+    n_rec, empty, open_at_origin, n_eligible = [], 0, 0, 0
     for w in wins:
         e_ctx = np.isfinite(ys[w.entity][w.origin - L : w.origin])
         r_ctx = recs[w.entity][w.origin - L : w.origin] & e_ctx
+        n_eligible += int(e_ctx.sum())
         k = int(r_ctx.sum())
         n_rec.append(k)
         empty += k == 0
         open_at_origin += bool(e_ctx[-1] and not r_ctx[-1])
     nw_ = max(len(wins), 1)
-    row.update(n_windows=len(wins), empty_context_share=empty / nw_,
+    row.update(L=L, H=H, n_windows=len(wins), empty_context_share=empty / nw_ if wins else np.nan,
+               tfc_context_m=1 - sum(n_rec) / n_eligible if n_eligible else np.nan,
                recorded_per_context_mean=float(np.mean(n_rec)) if n_rec else float("nan"),
                recorded_per_context_p05=float(np.quantile(n_rec, 0.05)) if n_rec else float("nan"),
-               open_outage_at_origin_share=open_at_origin / nw_)
-    row["stress_test"] = bool(row["empty_context_share"] > STRESS_EMPTY_SHARE)
-    ons = gap_onsets(recs, ys, L, split, cap=10**9, seed=(cfg.get("gap_seed", cfg["run_id"]), mid), entities=ents,
-                     ctx_lo=0 if span is None else span[0])
-    row["usable_gaps"] = len(ons)
+               open_outage_at_origin_share=open_at_origin / nw_ if wins else np.nan)
+    row.update(_gap_stats(recs, ys, L, split, per_ds(cfg.get("tnow_onsets"), ds),
+                          (cfg.get("gap_seed", cfg["run_id"]), mid), ents, lo))
+    chain = mech["name"] == "M0c-chain"
+    row["tfc_stress"] = chain or not wins or row["empty_context_share"] > STRESS_EMPTY_SHARE
+    row["tnow_stress"] = chain or not row["sampled_gaps"] or row["tnow_empty_share"] > STRESS_EMPTY_SHARE
+    row["stress_test"] = row["tfc_stress"] or row["tnow_stress"]
     return row
 
 
@@ -184,11 +237,11 @@ def main():
     cfg = yaml.safe_load(Path(a.config).read_text(encoding="utf-8"))
     rows = []
     for blk in blocks(cfg):
-        for ds in blk["datasets"]:
+        for ds in (view for ds0 in blk["datasets"] for view in cfg.get("diagnostic_views", {}).get(ds0, [ds0])):
             for mech in blk["mechanisms"]:
                 for m in blk["rates"]:
                     for seed in blk["seeds"]:
-                        if mask_id(mech, m, seed) in skipped(cfg, ds):
+                        if mask_id(mech, m, seed) in skipped(cfg, base_of(ds)):
                             continue
                         r = diagnose({**cfg, **{k: v for k, v in blk.items() if k not in ("datasets", "mechanisms", "rates", "seeds")}},
                                      ds, mech, m, seed)
@@ -201,9 +254,11 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
     bad17 = df[(df["l17_pass"] == False)]  # noqa: E712 (prospective rows hold "")
-    bad21 = df[df["l21_mismatch"].fillna(0).astype(float) > 0]
+    bad21 = df[df["l21_mismatch"].astype(float).fillna(0) > 0]
     print(f"{len(df)} masks; L17 failures {len(bad17)}; L21 mismatches {len(bad21)}; stress tests {int(df['stress_test'].sum())}")
-    if len(bad17) or len(bad21):
+    stress17 = (bad17["mechanism"] == "M0c-chain").sum()
+    print(f"L17 failures on M0c-chain (stress only, not a comparator): {stress17}")
+    if len(bad17) > stress17 or len(bad21):
         sys.exit(1)
 
 

@@ -396,3 +396,17 @@ def test_mc_arms_without_panels_are_refused(v2_cfg):
     cfg = {**v2_cfg, "arms": {"M2a-up": ["B0-mnar+rec"]}}
     with pytest.raises(ValueError, match="panels"):
         build(cfg, "chronos2")
+
+
+def test_dataset_views_share_file_and_masks(v2_cfg):
+    """R14: a view <file>@<group> has its own geometry over the file's entities named <group>/..., same masks."""
+    from build_units import base_of, build, per_ds
+
+    assert base_of("d08_ett@ETTm1") == "d08_ett" and per_ds({"d08_ett@ETTm1": 96, "d08_ett": 24}, "d08_ett@ETTm1") == 96
+    assert per_ds({"d08_ett": 24, "default": 1}, "d08_ett@ETTh1") == 24
+    cfg = {**v2_cfg, "datasets": ["dp@site"], "H": {"dp@site": 6, "default": 12}}
+    units = [u for u in build(cfg, "chronos2") if u["config_id"].startswith("tfc|")]
+    assert units and all(u["payload"]["H"] == 6 for u in units)
+    assert all(u["payload"]["mask"].replace("\\\\", "/").split("/")[-2] == "dp" for u in units)
+    assert {e for u in units for e, _ in u["payload"]["windows"]} <= {0, 1, 3}  # site/a, site/b, site/d
+    assert all(u["config_id"].split("|")[1] == "dp@site" for u in units)

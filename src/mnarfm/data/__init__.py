@@ -1,5 +1,5 @@
-"""Dataset builders (plan.md §9). Each module exposes ``build(raw_dir) -> (series, meta)`` and, if the set has a
-shadow series (plan.md §9.3), ``build_shadow(raw_dir)`` saved as ``<name>_shadow``. Raw files are downloaded on
+"""Dataset builders (plan.md Â§9). Each module exposes ``build(raw_dir) -> (series, meta)`` and, if the set has a
+shadow series (plan.md Â§9.3), ``build_shadow(raw_dir)`` saved as ``<name>_shadow``. Raw files are downloaded on
 the GitHub Actions runner only (rule 7) and never committed."""
 
 import re
@@ -18,12 +18,18 @@ BUILDERS = {
     "d09_weather": "mnarfm.data.d09_weather",
     "d10_finance": "mnarfm.data.d10_finance",
     "d11_pemsbay": "mnarfm.data.d11_pemsbay",
+    "d02_aqs_holdout": "mnarfm.data.d02_holdout",
+    "d03_coops_holdout": "mnarfm.data.d03_holdout",
+    "d04_wind_holdout": "mnarfm.data.d04_holdout",
+    "d09_weather_2025": "mnarfm.data.d09_fresh",
+    "d10_fx_fresh": "mnarfm.data.d10_fx_fresh",
+    "d11_fresh": "mnarfm.data.d11_fresh",
     "d12_skab": "mnarfm.data.d12_skab",
 }
 
 
 # Licences that do not allow redistributing processed copies: rebuilt from source in every session,
-# never committed (plan.md §19, 2026-12-03). ETDataset is CC BY-ND 4.0; the LSTNet exchange data has no licence.
+# never committed (plan.md Â§19, 2026-12-03). ETDataset is CC BY-ND 4.0; the LSTNet exchange data has no licence.
 BUILD_IN_SESSION = {"d08_ett", "d10_finance"}
 
 # Processed files >= 50 MB (D1: ~0.3 GB) cannot go in git (rule 9). prepare.yml publishes them as assets of the
@@ -34,7 +40,7 @@ RELEASE = "https://github.com/pushkar1887/icml_1/releases/download/data-{version
 # Masks of the sets a config lists under ``mask_release`` (from S3 batch 2: D1's span masks ~140 MB, Tier B ~75 MB)
 # are in the campaign's masks release (masks-v1, masks-v2, ...), one tar per run and dataset
 # (<run_id>--<dataset>.tar, the json's ``release_asset``); the committed <mask_id>.json carries the mask file's
-# sha256 (plan.md §19 2026-12-06).
+# sha256 (plan.md Â§19 2026-12-06).
 RELEASE_MASKS = "https://github.com/pushkar1887/icml_1/releases/download/masks-{version}/{file}"
 
 # Campaign folders: data/processed/<version>/<set>.parquet and data/masks/<version>/<set>/<mask_id>.parquet.
