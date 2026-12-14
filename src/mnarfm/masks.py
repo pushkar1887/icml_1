@@ -136,10 +136,79 @@ def m0_points(ys, m, seed):
     return _pointwise(ys, m, seed, "M0", lambda a, z: np.full_like(z, expit(a)))
 
 
+def _tail_threshold(s_pool: np.ndarray, m: float) -> tuple[float, float]:
+    """Threshold t and tie probability p with P(s > t) + p·P(s = t) = m on the pool: the b → ∞ limit of
+    σ(a + b·s) at a calibrated rate, where points exactly at the threshold are hidden with a probability (the limit
+    of σ at the tie), not by a strict-or-inclusive rule. Exact on discrete data (ties) too."""
+    srt = np.sort(s_pool)
+    n = srt.size
+    target = m * n
+    idx = min(max(n - int(np.ceil(target)), 0), n - 1)
+    t = float(srt[idx])
+    above, tie = int((srt > t).sum()), int((srt == t).sum())
+    p = float(np.clip((target - above) / tie, 0.0, 1.0)) if tie else 0.0
+    return t, p
+
+
+def _threshold_masks(ys, zs, m, seed, stream, name, score_fns, rates) -> list[Mask]:
+    """b = ∞ for pointwise self-masking: hide s_k(ỹ) above its threshold for each score k (rate rates[k]), on the
+    uniforms of ``stream`` (the same as every finite b of that direction: common random numbers, L21)."""
+    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+    cuts = [_tail_threshold(fn(pool), r) for fn, r in zip(score_fns, rates)]
+    out = []
+    for i, z in enumerate(zs):
+        elig = np.isfinite(z)
+        u = rng_for(seed, stream, i).random(z.size)
+        miss = np.zeros(z.size, bool)
+        for fn, (t, p) in zip(score_fns, cuts):
+            sz = fn(np.where(elig, z, 0.0))
+            miss |= elig & ((sz > t) | ((sz == t) & (u < p)))
+        params = {"b": float("inf"), **{f"threshold_{k}": t for k, (t, _) in enumerate(cuts)},
+                  **{f"p_tie_{k}": p for k, (_, p) in enumerate(cuts)}}
+        out.append(Mask(~miss & elig, elig, name, m, params))
+    return out
+
+
 def m2a_self_masking(ys, m, seed, direction="up", b=1.5, link="logistic"):
-    """M2a: P(r=0 | ỹ) = link(a + b * s(ỹ)), s = ỹ (up), -ỹ (down), ỹ² - 1 (polar)."""
+    """M2a: P(r=0 | ỹ) = link(a + b · s(ỹ)), s = ỹ (up), −ỹ (down), ỹ² − 1 (polar).
+
+    ``direction="balanced"`` (plan.md §5.2): P(r=0 | ỹ) = min(1, link(a₁ + bỹ) + link(a₂ − bỹ)) with a₁ and a₂ each
+    calibrated so its tail gives m/2, so a two-tail result cannot come from one skewed tail.
+    ``b = inf`` is the strength family's endpoint on the same uniforms: up/down hide the top/bottom m (M1 up to the
+    handling of ties), polar hides |ỹ| > c (not M1 two-sided), balanced hides m/2 in each tail (M1 two-sided)."""
+    b = float(b)
+    stream, name = f"M2a-{direction}", f"M2a-{direction}"
+    if direction == "balanced":
+        if np.isinf(b):
+            zs = [standardise(y) for y in ys]
+            return _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: z, lambda z: -z), (m / 2, m / 2))
+        return _balanced(ys, m, seed, b, LINKS[link], stream)
+    if np.isinf(b):
+        zs = [standardise(y) for y in ys]
+        out = _threshold_masks(ys, zs, m, seed, stream, name, (lambda z: _score(z, direction),), (m,))
+        if direction == "polar":  # |ỹ| > c with c² - 1 = threshold
+            for mk in out:
+                mk.params["c"] = float(np.sqrt(max(mk.params["threshold_0"] + 1.0, 0.0)))
+        return out
     f = LINKS[link]
-    return _pointwise(ys, m, seed, f"M2a-{direction}", lambda a, z: f(a + b * _score(z, direction)))
+    return _pointwise(ys, m, seed, stream, lambda a, z: f(a + b * _score(z, direction)))
+
+
+def _balanced(ys, m, seed, b, f, stream) -> list[Mask]:
+    """Balanced two-tail self-masking: two intercepts, each calibrated to m/2 on the pool (expected rates)."""
+    zs = [standardise(y) for y in ys]
+    pool = np.concatenate([z[np.isfinite(z)] for z in zs])
+    a1 = _bisect(lambda a_: float(np.mean(f(a_ + b * pool))), m / 2)
+    a2 = _bisect(lambda a_: float(np.mean(f(a_ - b * pool))), m / 2)
+    out = []
+    for i, z in enumerate(zs):
+        elig = np.isfinite(z)
+        u = rng_for(seed, stream, i).random(z.size)
+        miss = np.zeros(z.size, bool)
+        ze = z[elig]
+        miss[elig] = u[elig] < np.minimum(1.0, f(a1 + b * ze) + f(a2 - b * ze))
+        out.append(Mask(~miss & elig, elig, stream, m, {"a1": a1, "a2": a2, "b": b}))
+    return out
 
 
 def m5_observe_abnormal(ys, m, seed, b=1.5, link="logistic"):
@@ -258,8 +327,12 @@ def _outages_lagged_ref(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: n
 
 def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False, reset=False, rng_name=None):
     """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); geometric durations.
-    ``rng_name`` (default ``name``) names the random stream, so M0c and M0c-chain share their uniforms."""
+    ``rng_name`` (default ``name``) names the random stream, so M0c and M0c-chain share their uniforms.
+    ``b = inf``: onset iff the driver exceeds the calibrated threshold −a (the Toye-inspired trigger, R19)."""
     f = LINKS[link]
+    b = float(b)
+    if np.isinf(b) and lagged:
+        raise ValueError(f"{name}: b = inf is not defined for a lagged (MAR-history) driver")
     zs = [standardise(y) for y in ys]
     crn = []
     for i, z in enumerate(zs):
@@ -274,6 +347,8 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
         for z, u, dur, drv in crn:
             if lagged:
                 rec = _outages_lagged(z, a, b, u, dur, f, reset=reset)
+            elif np.isinf(b):
+                rec = _outages((drv > -a).astype(float), u, dur)
             else:
                 with np.errstate(invalid="ignore"):
                     h = np.where(np.isneginf(drv), 0.0, f(a + b * np.where(np.isneginf(drv), 0.0, drv)))
@@ -312,10 +387,18 @@ def m0c_chain(ys, m, seed, b=1.5, mean_dur=24):
                              rng_name="M0c")
 
 
-def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic"):
-    """M2b: triggered outage. Onset hazard link(a + b ỹ_t); the value at onset is missing; durations
-    are geometric and independent of y (gauge destroyed at the peak, then repaired)."""
-    return _outage_mechanism(ys, m, seed, "M2b", lambda z, r: z, b, mean_dur, link)
+M2B_TRIGGERS = {"up": "up", "down": "down", "two-sided": "polar"}
+
+
+def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic", direction="up"):
+    """M2b: triggered outage. Onset hazard link(a + b · s(ỹ_t)) with s = ỹ (up), −ỹ (down), ỹ² − 1 (two-sided);
+    the value at onset is missing; durations are geometric and independent of y (gauge destroyed at the peak,
+    then repaired). "up" keeps V1's name and random stream ("M2b"), so its masks equal V1's on the same data."""
+    if direction not in M2B_TRIGGERS:
+        raise ValueError(f"M2b direction {direction!r}: one of {sorted(M2B_TRIGGERS)}")
+    name = "M2b" if direction == "up" else f"M2b-{direction}"
+    score = M2B_TRIGGERS[direction]
+    return _outage_mechanism(ys, m, seed, name, lambda z, r: _score(z, score), b, mean_dur, link)
 
 
 def m2c_stress(ys, m, seed, b=1.0, c=2.0, k=24, thr=1.0, mean_dur=24):

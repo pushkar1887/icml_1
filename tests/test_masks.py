@@ -26,7 +26,9 @@ def _pooled_rate(ms):
 @pytest.mark.parametrize(
     "mech,params",
     [("M0", {}), ("M2a", {"direction": "up"}), ("M2a", {"direction": "down"}), ("M2a", {"direction": "polar"}),
-     ("M5", {}), ("M1", {"side": "up"}), ("M0b", {}), ("M0c", {}), ("M0c-chain", {}), ("M2b", {}), ("M2c", {}), ("M3", {})],
+     ("M5", {}), ("M1", {"side": "up"}), ("M0b", {}), ("M0c", {}), ("M0c-chain", {}), ("M2b", {}), ("M2b", {"direction": "down"}),
+     ("M2b", {"direction": "two-sided"}), ("M2a", {"direction": "balanced"}), ("M2a", {"direction": "up", "b": "inf"}),
+     ("M2a", {"direction": "polar", "b": float("inf")}), ("M2a", {"direction": "balanced", "b": float("inf")}), ("M2c", {}), ("M3", {})],
 )
 def test_rate_matching(pool, mech, params):
     """L17: pooled realised missing rate within 0.5 percentage points of the target."""
@@ -250,3 +252,104 @@ def test_strength_sweep_shares_random_numbers_across_b():
             assert np.array_equal(~mk.recorded, u < expit(a + b * z))
     m0 = masks.m2a_self_masking(ys, 0.3, 7, direction="up", b=0.0)
     assert abs(np.mean([(~mk.recorded).mean() for mk in m0]) - 0.3) < 0.02
+
+
+# --- V2 directions and strength endpoints (plan.md §5.2; S0 2026-12-14) ----------------------------------------
+def _z_of(pool):
+    return np.concatenate([masks.standardise(y) for y in pool])
+
+
+@pytest.mark.parametrize("direction,check", [("down", "low"), ("two-sided", "both")])
+def test_m2b_triggers_hide_their_tail(pool, direction, check):
+    """L3 sign for the new M2b triggers: down hides low values, two-sided hides both tails."""
+    ms = masks.make_masks(pool, "M2b", 0.3, seed=2, direction=direction)
+    z, rec = _z_of(pool), np.concatenate([m.recorded for m in ms])
+    if check == "low":
+        assert z[~rec].mean() < z[rec].mean() - 0.3
+    else:
+        assert np.abs(z[~rec]).mean() > np.abs(z[rec]).mean() + 0.1
+        assert (z[~rec] > 0).mean() > 0.3 and (z[~rec] < 0).mean() > 0.3  # both tails are hit
+
+
+def test_m2b_up_is_unchanged_from_v1(pool):
+    """direction="up" keeps V1's mechanism name and random stream: identical masks (V1/V2 reproduction, Q20)."""
+    a = masks.make_masks(pool, "M2b", 0.3, seed=5)
+    b = masks.make_masks(pool, "M2b", 0.3, seed=5, direction="up")
+    assert all(np.array_equal(x.recorded, y.recorded) for x, y in zip(a, b))
+    with pytest.raises(ValueError, match="direction"):
+        masks.make_masks(pool, "M2b", 0.3, seed=5, direction="polar")
+
+
+@pytest.mark.parametrize("direction", ["up", "down", "polar", "balanced"])
+def test_b_infinity_is_the_limit_on_the_same_uniforms(pool, direction):
+    """b = ∞ is an exact member of the strength family: on the same uniforms a very large finite b gives almost
+    the same mask, and every hidden score is at least every recorded score."""
+    inf = masks.make_masks(pool, "M2a", 0.3, seed=9, direction=direction, b=float("inf"))
+    big = masks.make_masks(pool, "M2a", 0.3, seed=9, direction=direction, b=200.0)
+    r_inf = np.concatenate([m.recorded for m in inf])
+    r_big = np.concatenate([m.recorded for m in big])
+    assert (r_inf == r_big).mean() > 0.995
+    z = _z_of(pool)
+    s = {"up": z, "down": -z, "polar": z * z, "balanced": None}[direction]
+    if s is not None:
+        assert s[~r_inf].min() >= s[r_inf].max()
+    else:  # m/2 from each tail: the hidden points are the top and bottom 15%
+        assert abs((z[~r_inf] > 0).mean() - 0.5) < 0.01
+    if direction == "polar":
+        c = inf[0].params["c"]
+        assert np.all(np.abs(z[~r_inf]) >= c - 1e-9) and np.all(np.abs(z[r_inf]) <= c + 1e-9)
+
+
+def test_b_infinity_hits_the_rate_on_tied_data():
+    """Discrete data: a strict or inclusive bound misses m; randomising at the tie (the limit of σ) hits it."""
+    rng = np.random.default_rng(1)
+    ys = [np.round(rng.gamma(2.0, 1.0, 6000)) for _ in range(3)]  # integers, heavy ties
+    ms = masks.make_masks(ys, "M2a", 0.3, seed=0, direction="up", b=float("inf"))
+    assert abs(_pooled_rate(ms) - 0.3) < 0.005
+    assert 0.0 < ms[0].params["p_tie_0"] < 1.0
+
+
+def test_balanced_polar_takes_half_from_each_tail_on_skewed_data():
+    """Balanced polar (plan.md §5.2): each logistic term is calibrated to m/2, so on skewed data neither tail can
+    supply the whole rate; at b = ∞ it hides exactly the top and bottom m/2. (Found 2026-12-14: on log-normal
+    data plain polar is *not* dominated by the upper tail — 45-51% of its hidden points have ỹ > 0 — because the
+    standardised lower tail is short but dense; the realised split is therefore reported per mask, not assumed.)"""
+    from scipy.special import expit
+
+    rng = np.random.default_rng(4)
+    ys = [rng.lognormal(0.0, 1.2, 8000) for _ in range(3)]
+    z = _z_of(ys)
+    bal = masks.make_masks(ys, "M2a", 0.3, seed=1, direction="balanced", b=3.0)
+    a1, a2 = bal[0].params["a1"], bal[0].params["a2"]
+    assert abs(expit(a1 + 3.0 * z).mean() - 0.15) < 1e-3 and abs(expit(a2 - 3.0 * z).mean() - 0.15) < 1e-3
+    assert abs(_pooled_rate(bal) - 0.3) < 0.01  # expected rate ≤ m (the min(1, ·) cap); 24k points of noise
+    inf = np.concatenate([m.recorded for m in masks.make_masks(ys, "M2a", 0.3, seed=1, direction="balanced",
+                                                                b=float("inf"))])
+    hidden = z[~inf]
+    assert abs((hidden > 0).mean() - 0.5) < 0.005
+    assert hidden[hidden > 0].min() >= np.quantile(z, 0.85) - 1e-9 and hidden[hidden < 0].max() <= np.quantile(z, 0.15) + 1e-9
+
+
+def test_m2b_infinite_strength_triggers_only_above_the_threshold(pool):
+    """M2b at b = ∞ (Toye-inspired, R19): an outage starts only where the driver exceeds −a."""
+    ms = masks.make_masks(pool, "M2b", 0.3, seed=3, b=float("inf"))
+    assert abs(_pooled_rate(ms) - 0.3) < 0.01  # outage rates are step functions of a
+    thr = -ms[0].params["a"]
+    for y, mk in zip(pool, ms):
+        z = masks.standardise(y)
+        d = np.diff(np.concatenate([[0], (~mk.recorded).astype(np.int8)]))
+        starts = np.flatnonzero(d == 1)
+        assert np.all(z[starts] > thr)
+
+
+def test_mask_ids_name_the_new_parameters():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from make_masks import mask_id
+
+    assert mask_id({"name": "M2a", "direction": "polar", "b": float("inf")}, 0.3, 0) == "M2a-polar_binf_m30_s0"
+    assert mask_id({"name": "M2a", "direction": "balanced", "b": 1.0}, 0.1, 2) == "M2a-balanced_b1_m10_s2"
+    assert mask_id({"name": "M2b", "direction": "two-sided"}, 0.3, 4) == "M2b-two-sided_m30_s4"
+    assert mask_id({"name": "M0c-chain"}, 0.3, 0) == "M0c-chain_m30_s0"
