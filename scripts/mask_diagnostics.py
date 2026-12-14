@@ -59,6 +59,8 @@ def _l17(prm: dict, pooled: float, m: float) -> bool:
     """L17 as masks.l17_check: the Poisson-binomial law for pointwise masks (expected_m, sd_m stored), else 0.5 pp."""
     if "expected_m" in prm:
         return bool(abs(prm["expected_m"] - m) < 1e-3 and abs(pooled - prm["expected_m"]) <= 4 * prm["sd_m"] + 1e-12)
+    if prm.get("granular"):
+        return bool(abs(pooled - m) < 0.01)
     return bool(abs(pooled - m) < 0.005)
 
 

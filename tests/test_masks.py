@@ -523,3 +523,17 @@ def test_m2b_infinite_strength_meets_the_rate_on_tied_data():
     for direction in ("up", "down", "two-sided"):
         ms = masks.make_masks(ys, "M2b", 0.3, seed=0, direction=direction, b="inf")
         assert abs(_pooled_rate(ms) - 0.3) < 0.005, (direction, _pooled_rate(ms))
+
+
+def test_outage_rate_on_a_tiny_pool_is_the_best_attainable():
+    """R018b (FX fresh, 7,824 points): one outage moves the rate by ~mean_dur / n; when 0.5 pp is out of reach the
+    dense scan certifies the closest attainable intercept, recorded as granular, accepted only within 1 pp."""
+    ys = [_ar1(978, seed=s) for s in range(8)]
+    for seed in range(4):
+        ms = masks.make_masks(ys, "M2b", 0.3, seed=seed, direction="two-sided", b=1.0)
+        ok, rule = masks.l17_check(ms, 0.3)
+        assert ok, rule
+        if ms[0].params.get("granular"):
+            assert 0.005 <= ms[0].params["rate_gap"] < 0.01
+    big = masks.make_masks([_ar1(20_000, seed=s) for s in range(4)], "M2b", 0.3, seed=0)
+    assert "granular" not in big[0].params  # large pools never use the fallback

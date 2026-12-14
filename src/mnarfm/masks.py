@@ -273,6 +273,8 @@ def l17_check(masks_: list[Mask], m: float, tol: float = 0.005, z: float = 4.0) 
     if "expected_m" in prm:
         e, sd = prm["expected_m"], prm["sd_m"]
         return bool(abs(e - m) < 1e-3 and abs(mh - e) <= z * sd + 1e-12), f"poisson-binomial (E {e:.4f}, sd {sd:.4f})"
+    if prm.get("granular"):  # best attainable rate on a tiny pool, certified by a dense scan; 1 pp hard cap
+        return bool(abs(mh - m) < 0.01), f"granular: best attainable |m-hat - m| = {prm['rate_gap']:.4f} (< 0.01)"
     return bool(abs(mh - m) < tol), f"|m-hat - m| < {tol}"
 
 
@@ -503,10 +505,22 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
             p_tie = _bisect(at_tie, m, lo=0.0, hi=1.0)
     else:
         a = _calibrate(pooled_rate, m)
+    granular = None
+    if not (frozen and "a" in frozen) and not np.isinf(b) and abs(pooled_rate(a) - m) >= 0.005:
+        # Tiny pools (R018b: FX fresh, 7,824 points): one outage moves the rate by ~mean_dur / n, so 0.5 pp can be
+        # unattainable. A dense scan certifies the closest attainable intercept; the gap is recorded (L17 granular).
+        best = abs(pooled_rate(a) - m)
+        for x in a + np.linspace(-4.0, 4.0, 4001):
+            e = abs(pooled_rate(x) - m)
+            if e < best:
+                a, best = float(x), e
+        granular = best
     params = {"a": a, "b": b, "dur": dur, **({"mean_dur": mean_dur} if dur == "geometric" else {}),
               **({"dur_max": int(dur_max)} if dur_max is not None else {}), **({"reset": reset} if lagged else {})}
     if np.isinf(b):
         params.update(p_tie=p_tie, threshold=-a)
+    if granular is not None:
+        params.update(granular=True, rate_gap=float(granular))
     if dur == "empirical":
         pool = np.asarray(dur_pool, np.int64)
         params.update(dur_pool_n=int(pool.size), dur_pool_median=float(np.median(pool)),
