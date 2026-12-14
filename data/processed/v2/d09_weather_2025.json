@@ -1,0 +1,78 @@
+{
+ "name": "d09_weather_2025",
+ "entities": [
+  "p (mbar)",
+  "T (degC)",
+  "Tpot (K)",
+  "Tdew (degC)",
+  "rh (%)",
+  "VPmax (mbar)",
+  "VPact (mbar)",
+  "VPdef (mbar)",
+  "sh (g/kg)",
+  "H2OC (mmol/mol)",
+  "rho (g/m**3)",
+  "wv (m/s)",
+  "max. wv (m/s)",
+  "wd (deg)",
+  "rain (mm)",
+  "raining (s)",
+  "SWDR (W/m\u00b2)",
+  "PAR (\u00b5mol/m\u00b2/s)",
+  "max. PAR (\u00b5mol/m\u00b2/s)",
+  "Tlog (degC)",
+  "CO2 (ppm)"
+ ],
+ "freq": "10min",
+ "start": "2025-01-01 00:10:00",
+ "end": "2026-01-01 00:00:00",
+ "stamp": "end of averaging interval (local standard time)",
+ "time_zone": "UTC+01:00",
+ "split_index": {
+  "calibration": [
+   0,
+   36792
+  ],
+  "val": [
+   36792,
+   43775
+  ],
+  "test": [
+   43775,
+   52560
+  ]
+ },
+ "single_source": true,
+ "source": "https://weather.bgc-jena.mpg.de/data/mpi_roof_2025.zip",
+ "licence": "CC BY 4.0 (MPI-BGC Beutenberg station)",
+ "raw_nan_share": 1.3589910850184822e-05,
+ "off_grid_rows_dropped": 0,
+ "reference": "d09_weather",
+ "source_file_sha256": "03c2d7bf9db265628edb60110f8a7368cf1c0be99bfc90fa32bb166ba6aa489c",
+ "n_entities": 21,
+ "lengths": [
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560,
+  52560
+ ],
+ "values_sha256": "eb98edde7ecf29986a949cd6de8ad9c53b26d0eaf6648e3adc8baf64c8cc79b7",
+ "spec_sha256": "c63a9ecd07ca18f4d54977c487d04a16f489d45a0d9bdf811e0c4809e038d4ef"
+}
