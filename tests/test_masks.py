@@ -26,7 +26,7 @@ def _pooled_rate(ms):
 @pytest.mark.parametrize(
     "mech,params",
     [("M0", {}), ("M2a", {"direction": "up"}), ("M2a", {"direction": "down"}), ("M2a", {"direction": "polar"}),
-     ("M5", {}), ("M1", {"side": "up"}), ("M0b", {}), ("M0c", {}), ("M2b", {}), ("M2c", {}), ("M3", {})],
+     ("M5", {}), ("M1", {"side": "up"}), ("M0b", {}), ("M0c", {}), ("M0c-chain", {}), ("M2b", {}), ("M2c", {}), ("M3", {})],
 )
 def test_rate_matching(pool, mech, params):
     """L17: pooled realised missing rate within 0.5 percentage points of the target."""
@@ -108,9 +108,48 @@ def test_lagged_outages_fast_equals_reference():
         u = rng.random(n)
         dur = rng.geometric(1.0 / float(rng.choice([1.5, 4, 24])), size=n)
         for a, b in ((-2.0, 1.5), (0.5, 1.5), (-4.0, -2.0), (3.0, 0.0)):
-            fast = masks._outages_lagged(z, a, b, u, dur, expit)
-            ref = masks._outages_lagged_ref(z, a, b, u, dur, expit)
-            assert np.array_equal(fast, ref), (trial, a, b)
+            for reset in (False, True):  # M0c-chain (V1's M0c) and M0c (V2)
+                fast = masks._outages_lagged(z, a, b, u, dur, expit, reset=reset)
+                ref = masks._outages_lagged_ref(z, a, b, u, dur, expit, reset=reset)
+                assert np.array_equal(fast, ref), (trial, a, b, reset)
+
+
+def _runs(rec):
+    d = np.diff(np.concatenate([[0], (~rec).astype(np.int8), [0]]))
+    return np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+
+
+def test_m0c_reset_records_the_point_after_each_outage():
+    """M0c (V2): with no raw NaN every outage is followed by a recorded point, so no two outages touch and each
+    missing run is exactly one outage of its drawn duration. M0c-chain (V1) merges outages back to back when the
+    pre-outage value is high (the failure that emptied contexts on D2/D4, R015-R016)."""
+    from scipy.special import expit
+
+    rng = np.random.default_rng(5)
+    z = rng.standard_t(3, size=20_000)
+    u, dur = rng.random(z.size), rng.geometric(1 / 24, size=z.size)
+    fixed = masks._outages_lagged(z, -2.0, 3.0, u, dur, expit, reset=True)
+    chain = masks._outages_lagged(z, -2.0, 3.0, u, dur, expit, reset=False)
+    s, e = _runs(fixed)
+    full = e < z.size
+    assert np.array_equal(e[full] - s[full], dur[s[full]])  # one run = one outage, never merged
+    assert fixed[e[full]].all()  # the point right after an outage is recorded
+    s, e = _runs(chain)
+    full = e < z.size
+    assert (e[full] - s[full] > dur[s[full]]).any()  # chained outages exist in the V1 version
+
+
+def test_m0c_and_chain_share_random_numbers_and_rate(pool):
+    """M0c and M0c-chain read the same uniforms (rng stream "M0c"); the fixed M0c meets L17 (0.5 pp) on a
+    heavy-tailed series. The chained version's rate jumps with the intercept there (one onset can chain into a
+    very long outage, which is why V1 needed ``skip_masks``), so it gets 1 pp; it also leaves longer outages."""
+    ys = [np.random.default_rng(s).standard_t(3, size=8000) for s in range(3)]
+    fixed = masks.make_masks(ys, "M0c", 0.3, seed=2)
+    chain = masks.make_masks(ys, "M0c-chain", 0.3, seed=2)
+    assert abs(_pooled_rate(fixed) - 0.3) < 0.005 and abs(_pooled_rate(chain) - 0.3) < 0.01
+    assert fixed[0].params["reset"] is True and chain[0].params["reset"] is False
+    longest = lambda ms: max(int((e - s).max()) for s, e in (_runs(m.recorded | ~m.eligible) for m in ms))
+    assert longest(fixed) <= longest(chain)
 
 
 def test_mask_span_round_trip(tmp_path):

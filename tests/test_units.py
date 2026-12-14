@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -287,3 +288,33 @@ def test_skipped_masks_are_neither_made_nor_run(tmp_path, monkeypatch):
     units = build(cfg, "fc", {})
     assert units and not any("M2b_m30_s1" in u["config_id"] for u in units)
     assert any("M2b_m30_s0" in u["config_id"] for u in units)
+
+
+def test_v2_configs_need_explicit_seeds_and_run_id_no_longer_matters(tmp_path, monkeypatch):
+    """plan.md §17 Q23: windows, gap subsamples and matched-arm draws depend on explicit seeds, not the run ID."""
+    from build_units import build, check_seeds
+
+    from mnarfm.tasks import seed_key
+
+    with pytest.raises(ValueError, match="window_seed"):
+        check_seeds({"run_id": "R017", "data_dir": "data/processed/v2"})
+    check_seeds({"run_id": "R010", "data_dir": "data/processed/v1"})  # V1 configs may rely on the run ID
+    check_seeds({"run_id": "R017", "data_dir": "data/processed/v2", "window_seed": 1, "gap_seed": 2, "unit_seed": 3})
+
+    cfg, json = _tiny_setup(tmp_path, monkeypatch)
+    cfg = {**cfg, "n_windows": 20, "tnow_onsets": 5}
+    seeds = {"window_seed": 11, "gap_seed": 12, "unit_seed": "v2-main"}
+
+    def drawn(c):
+        refs = {}
+        units = build(c, "fc", refs)
+        return refs, {u["payload"].get("seed_key") for u in units}
+
+    a, ka = drawn({**cfg, **seeds, "run_id": "RA"})
+    b, kb = drawn({**cfg, **seeds, "run_id": "RB"})
+    assert a == b and ka == kb == {"v2-main"}  # same seeds, different run IDs: identical samples and arm key
+    la, _ = drawn({**cfg, "run_id": "RA"})
+    lb, _ = drawn({**cfg, "run_id": "RB"})
+    assert la["windows"] != lb["windows"] or la["onsets"] != lb["onsets"]  # V1 behaviour: the run ID drew them
+    assert seed_key({"run_id": "R1", "payload": {"seed_key": "k"}}) == "k"
+    assert seed_key({"run_id": "R1", "payload": {}}) == "R1"

@@ -20,6 +20,10 @@ split, n_windows (``all`` keeps every eligible window), tnow_onsets. Optional ke
 * ``model_tasks: {model: [tnow]}``: tasks a model runs at all (imputation FMs: T-now only);
 * ``split: {dataset: test}``: a named split of the dataset's json ``split_index`` (absolute grid indices);
 * ``mask_span`` (make_masks.py): T-now contexts must lie inside the span the masks exist on;
+* Seeds (plan.md §17 Q23): ``window_seed`` (which forecast windows), ``gap_seed`` (which T-now gaps when they are
+  subsampled) and ``unit_seed`` (matched arms inside a unit, carried as the payload's ``seed_key``). A V1 config may
+  omit them (the run ID is used, as in V1); a config whose ``data_dir`` is a V2+ campaign folder must set all three,
+  so that no evaluated sample depends on the run ID.
 * ``unit_refs: true``: windows and onsets go to one shared file per run (``<units_dir>/<run_id>_windows.json``,
   ``<units_dir>/<run_id>_onsets.json``; ``units_dir`` defaults to ``units``, v2 configs set ``units/v2``) and units point into them; S3 batch 2 has ~8k units per model.
 ``--parts N`` writes N unit files (``<out stem>_p1.json`` ...) with balanced cost, for slow models that
@@ -116,8 +120,24 @@ def _model_blocks(cfg, model):
     return out
 
 
+SEED_KEYS = ("window_seed", "gap_seed", "unit_seed")
+
+
+def check_seeds(cfg):
+    """A V2+ config (its data_dir is a campaign folder other than v1) must name every seed explicitly."""
+    from mnarfm.data import campaign
+
+    if campaign(Path(cfg["data_dir"])) == "v1":
+        return
+    missing = [k for k in SEED_KEYS if k not in cfg]
+    if missing:
+        raise ValueError(f"{cfg['run_id']}: a {campaign(Path(cfg['data_dir']))} config must set {missing} "
+                         "(seeds must not depend on the run ID; plan.md §17 Q23)")
+
+
 def build(cfg, model, refs=None):
     """Units of one model. ``refs`` (dict, filled here) collects windows and onsets when ``unit_refs`` is set."""
+    check_seeds(cfg)
     units, n_shard, run = [], cfg["shard_size"], cfg["run_id"]
     use_refs = bool(cfg.get("unit_refs")) and refs is not None
     udir = cfg.get("units_dir", "units")
@@ -126,7 +146,8 @@ def build(cfg, model, refs=None):
     datasets = list(dict.fromkeys(ds for blk, _ in mblocks for ds in blk["datasets"]))
     for ds in datasets:
         L, H = per_ds(cfg["L"], ds), per_ds(cfg["H"], ds)
-        common = {"model": model, "L": L, "H": H, "taus": cfg["taus"]}
+        common = {"model": model, "L": L, "H": H, "taus": cfg["taus"],
+                  **({"seed_key": cfg["unit_seed"]} if "unit_seed" in cfg else {})}
         dpath = f"{cfg['data_dir']}/{ds}.parquet"
         ensure(dpath)
         ys = io.load_series(dpath)
@@ -167,7 +188,7 @@ def build(cfg, model, refs=None):
                             continue
                         ensure_mask(mpath)
                         rec = io.load_mask(mpath, ys)
-                        ons = gap_onsets(rec, ys, L, split, per_ds(cfg["tnow_onsets"], ds), seed=(run, mid),
+                        ons = gap_onsets(rec, ys, L, split, per_ds(cfg["tnow_onsets"], ds), seed=(cfg.get("gap_seed", run), mid),
                                          entities=ents, ctx_lo=0 if span is None else span[0])
                         if use_refs:
                             refs.setdefault("onsets", {})[mpath] = ons

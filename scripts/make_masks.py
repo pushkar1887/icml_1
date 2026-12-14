@@ -32,7 +32,7 @@ GRID_KEYS = ("datasets", "mechanisms", "rates", "seeds")
 # 2026-12-13 the id carried only name/direction/side, and make_masks skips existing files, so a b-sweep would
 # have silently reused the b = 1.5 masks (plan.md §11.2 R20).
 ID_DEFAULTS = {
-    "b": {"M2a": 1.5, "M2b": 1.5, "M0c": 1.5, "M5": 1.5, "M2c": 1.0, "M3": 3.0, "M4": 1.5},
+    "b": {"M2a": 1.5, "M2b": 1.5, "M0c": 1.5, "M0c-chain": 1.5, "M5": 1.5, "M2c": 1.0, "M3": 3.0, "M4": 1.5},
     "link": "logistic", "mean_dur": 24, "dur": "geometric", "calib": "retro",
     "c": 2.0, "k": 24, "thr": 1.0, "corr": 0.6, "persistence": 0.95, "smooth": 24,
 }

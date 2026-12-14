@@ -186,8 +186,13 @@ def _outages(h: np.ndarray, u: np.ndarray, dur: np.ndarray) -> np.ndarray:
     return rec
 
 
-def _outages_lagged(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f) -> np.ndarray:
+def _outages_lagged(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f, reset: bool = False) -> np.ndarray:
     """MAR-history: the onset hazard at t depends on the last *recorded* value (never a missing one).
+
+    ``reset=True`` (M0c, V2): after an outage the first finite point is recorded and becomes the driver, so the
+    value recorded before an outage cannot trigger the next one back to back. ``reset=False`` (M0c-chain, V1's
+    M0c): the pre-outage value keeps driving the hazard right after the outage, which chains outages on
+    heavy-tailed series and emptied contexts on D2/D4 (R015-R016; plan.md §5.2).
 
     Same result as ``_outages_lagged_ref`` (the step-by-step definition, kept for the equality test) with one
     Python step per gap instead of per time point: away from a gap the last recorded value before t is the last
@@ -223,33 +228,42 @@ def _outages_lagged(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.nd
             last = int(prev[onset])
         rec[onset : onset + dur[onset]] = False
         t_free = onset + int(dur[onset])
+        if reset:  # the first finite point after the outage is recorded and becomes the driver
+            if t_free >= n:
+                break
+            s_rec = int(nxt[t_free])
+            if s_rec >= n - 1:
+                break
+            last, t_free = s_rec, s_rec + 1
     return rec
 
 
-def _outages_lagged_ref(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f) -> np.ndarray:
+def _outages_lagged_ref(z: np.ndarray, a: float, b: float, u: np.ndarray, dur: np.ndarray, f, reset: bool = False) -> np.ndarray:
     """Reference definition of ``_outages_lagged``: one step per time point (slow; tests only)."""
     rec = np.ones(z.size, bool)
-    last, t = 0, 1
+    last, t, armed = 0, 1, True
     while t < z.size:
         zl = z[last]
-        if np.isfinite(zl) and u[t] < f(a + b * zl):
+        if armed and np.isfinite(zl) and u[t] < f(a + b * zl):
             d = dur[t]
             rec[t : t + d] = False
             t += d
+            armed = not reset  # with reset, the next onset needs a value recorded after this outage
         else:
             if np.isfinite(z[t]):
-                last = t
+                last, armed = t, True
             t += 1
     return rec
 
 
-def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False):
-    """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); geometric durations."""
+def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=False, reset=False, rng_name=None):
+    """driver_fn(z, rng) -> driver array d_t; onset hazard link(a + b * d_t); geometric durations.
+    ``rng_name`` (default ``name``) names the random stream, so M0c and M0c-chain share their uniforms."""
     f = LINKS[link]
     zs = [standardise(y) for y in ys]
     crn = []
     for i, z in enumerate(zs):
-        rng = rng_for(seed, name, i)
+        rng = rng_for(seed, rng_name or name, i)
         u = rng.random(z.size)
         dur = rng.geometric(1.0 / mean_dur, size=z.size)
         drv = None if lagged else np.nan_to_num(driver_fn(z, rng), nan=-np.inf)
@@ -259,7 +273,7 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
         out = []
         for z, u, dur, drv in crn:
             if lagged:
-                rec = _outages_lagged(z, a, b, u, dur, f)
+                rec = _outages_lagged(z, a, b, u, dur, f, reset=reset)
             else:
                 with np.errstate(invalid="ignore"):
                     h = np.where(np.isneginf(drv), 0.0, f(a + b * np.where(np.isneginf(drv), 0.0, drv)))
@@ -276,7 +290,7 @@ def _outage_mechanism(ys, m, seed, name, driver_fn, b, mean_dur, link, lagged=Fa
         return miss / n
 
     a = _calibrate(pooled_rate, m)
-    params = {"a": a, "b": b, "mean_dur": mean_dur}
+    params = {"a": a, "b": b, "mean_dur": mean_dur, **({"reset": reset} if lagged else {})}
     return [Mask(rec & np.isfinite(z), np.isfinite(z), name, m, params) for (z, *_), rec in zip(crn, masks_for(a))]
 
 
@@ -286,8 +300,16 @@ def m0b_blocks(ys, m, seed, mean_dur=24):
 
 
 def m0c_mar_history(ys, m, seed, b=1.5, mean_dur=24):
-    """M0c: onset hazard depends on the last recorded value (MAR, ignorable)."""
-    return _outage_mechanism(ys, m, seed, "M0c", None, b, mean_dur, "logistic", lagged=True)
+    """M0c (V2 definition, 2026-12-13): onset hazard depends on the last recorded value (MAR, ignorable); after
+    an outage the next finite point is recorded and becomes the driver (plan.md §5.2)."""
+    return _outage_mechanism(ys, m, seed, "M0c", None, b, mean_dur, "logistic", lagged=True, reset=True)
+
+
+def m0c_chain(ys, m, seed, b=1.5, mean_dur=24):
+    """M0c-chain: V1's M0c, kept as a stress test. The value recorded before an outage keeps driving the hazard
+    after it, so outages chain on heavy-tailed series (empty contexts). Same random stream as M0c."""
+    return _outage_mechanism(ys, m, seed, "M0c-chain", None, b, mean_dur, "logistic", lagged=True, reset=False,
+                             rng_name="M0c")
 
 
 def m2b_outage(ys, m, seed, b=1.5, mean_dur=24, link="logistic"):
@@ -345,6 +367,7 @@ MECHANISMS = {
     "M0": m0_points,
     "M0b": m0b_blocks,
     "M0c": m0c_mar_history,
+    "M0c-chain": m0c_chain,
     "M1": m1_censor,
     "M2a": m2a_self_masking,
     "M2b": m2b_outage,

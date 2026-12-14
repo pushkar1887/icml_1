@@ -217,3 +217,56 @@ def test_v2_mask_comes_from_the_v2_release(tmp_path, monkeypatch):
     monkeypatch.setattr("urllib.request.urlretrieve", fetch)
     data.ensure_mask(p)
     assert p.read_bytes() == blob
+
+
+# --- dataset specification hash and the V1-vs-V2 comparison (plan.md §17 Q23) ---------------------------------
+def test_spec_hash_covers_structure_not_descriptions(tmp_path):
+    base = {"name": "dx", "freq": "1h", "start": "2020-01-01", "split_index": {"test": [2, 3]}, "licence": "CC BY"}
+    io.save_series(YS, tmp_path / "dx.parquet", base)
+    meta = json.loads((tmp_path / "dx.json").read_text())
+    assert meta["spec_sha256"] == io.spec_sha256(meta)
+    assert io.spec_sha256({**meta, "licence": "other text"}) == meta["spec_sha256"]  # descriptions do not count
+    for k, v in (("split_index", {"test": [1, 3]}), ("freq", "15min"), ("start", "2021-01-01"), ("lengths", [3, 3])):
+        assert io.spec_sha256({**meta, k: v}) != meta["spec_sha256"], k
+
+
+def test_compare_meta_names_the_differing_keys(tmp_path):
+    io.save_series(YS, tmp_path / "a.parquet", {"name": "dx", "freq": "1h"})
+    a = json.loads((tmp_path / "a.json").read_text())
+    same = io.compare_meta(dict(a), a)
+    assert same["values_equal"] and same["spec_equal"] and same["spec_keys_differing"] == []
+    b = {**a, "freq": "15min", "values_sha256": "x"}
+    cmp = io.compare_meta(b, a)
+    assert not cmp["values_equal"] and not cmp["spec_equal"] and cmp["spec_keys_differing"] == ["freq"]
+
+
+def test_prepare_records_the_comparison_with_v1(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("prepare_data", Path(__file__).resolve().parents[1] / "scripts" / "prepare_data.py")
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+    v1, v2 = tmp_path / "processed" / "v1", tmp_path / "processed" / "v2"
+    io.save_series(YS, v1 / "dx.parquet", {"name": "dx", "freq": "1h"})
+    prep.save("dx", YS, {"name": "dx", "freq": "1h"}, v2, v1)
+    got = json.loads((v2 / "dx.json").read_text())["reference_comparison"]
+    assert got["values_equal"] and got["spec_equal"] and "identical" in capsys.readouterr().out
+    prep.save("dy", YS, {"name": "dy", "freq": "1h"}, v2, v1)  # no V1 build: noted, nothing recorded
+    assert "reference_comparison" not in json.loads((v2 / "dy.json").read_text())
+
+
+def test_in_session_rebuild_checks_the_spec(tmp_path, monkeypatch):
+    """D8/D10 are rebuilt in every session: with a V2 json, a build whose structure changed is refused."""
+    p = tmp_path / "data" / "processed" / "v2" / "d08_ett.parquet"
+    io.save_series(YS, p, {"name": "d08_ett", "freq": "1h"})
+    p.unlink()
+
+    class Mod:
+        @staticmethod
+        def build(raw):
+            return YS, {"name": "d08_ett", "freq": "15min"}
+
+    monkeypatch.setattr(data, "builder", lambda name: (Mod, "build"))
+    with pytest.raises(RuntimeError, match="specification differs"):
+        data.ensure(p)

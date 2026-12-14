@@ -73,11 +73,18 @@ def interp_fill(x: np.ndarray) -> np.ndarray:
     return np.interp(idx, idx[ok], x[ok])
 
 
+def seed_key(unit: dict):
+    """The key every scientific random draw of a unit derives from: the config's ``unit_seed`` (V2, carried in the
+    payload as ``seed_key``), else the run ID (V1). With an explicit key, re-running the same configuration under a
+    new run ID draws the same matched arms (plan.md §17 Q23)."""
+    return (unit.get("payload") or {}).get("seed_key", unit["run_id"])
+
+
 def echo_task(unit: dict, device: str) -> pd.DataFrame:
     """Trivial task for runner tests and the S0 smoke test (no model)."""
     from .masks import rng_for
 
-    rng = rng_for(unit["run_id"], unit["config_id"], unit["shard_id"])
+    rng = rng_for(seed_key(unit), unit["config_id"], unit["shard_id"])
     return pd.DataFrame({"config_id": [unit["config_id"]], "shard_id": [unit["shard_id"]],
                          "value": [float(rng.standard_normal())], "device": [device]})
 
@@ -109,13 +116,13 @@ def tfc_task(unit: dict, device: str) -> pd.DataFrame:
         c = y[o - L : o]
         elig = np.isfinite(c)
         rec = recs[e][o - L : o] & elig
-        rec0 = matched_m0_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
+        rec0 = matched_m0_context(rec, elig, seed=(seed_key(unit), p["mask"]), window_key=(e, o))
         views = {"B0-mnar": lambda: apply_mask(c, rec), "B0-m0": lambda: apply_mask(c, rec0),
                  "B4-full": lambda: apply_mask(c, elig), "OS-mnar": lambda: apply_mask(c, rec),
                  "OS-scale-mnar": lambda: apply_mask(c, rec),
                  "B0LI-mnar": lambda: interp_fill(apply_mask(c, rec)), "B0LI-m0": lambda: interp_fill(apply_mask(c, rec0))}
         if blocks:
-            rec_b = matched_blocks_context(rec, elig, seed=(unit["run_id"], p["mask"]), window_key=(e, o))
+            rec_b = matched_blocks_context(rec, elig, seed=(seed_key(unit), p["mask"]), window_key=(e, o))
             views["B0-m0b"] = lambda: apply_mask(c, rec_b)
             views["B0LI-m0b"] = lambda: interp_fill(apply_mask(c, rec_b))
         for a in arms:

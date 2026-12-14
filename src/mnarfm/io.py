@@ -33,6 +33,29 @@ def values_sha256(ys) -> str:
     return h.hexdigest()
 
 
+# The structural part of a dataset's json: what must match for two builds to be the same experiment, beyond the
+# values (plan.md §17 Q23). Descriptive keys (licence text, sources, counts of codes) are left out on purpose.
+SPEC_KEYS = ("name", "entities", "entity_names", "n_entities", "lengths", "freq", "start", "end", "time_zone", "stamp",
+             "units", "split_index", "split", "entity_split", "L", "H", "censoring")
+
+
+def spec_sha256(meta: dict) -> str:
+    """Hash of the SPEC_KEYS present in ``meta`` (canonical JSON): timestamps (start, end, freq, stamp), entities and
+    their lengths, splits, units, declared L/H and censoring bounds. The run's horizon itself lives in its config."""
+    import hashlib
+
+    spec = {k: meta[k] for k in SPEC_KEYS if k in meta}
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def compare_meta(new: dict, ref: dict) -> dict:
+    """V1-vs-V2 comparison of two dataset jsons (the reference may predate ``spec_sha256``)."""
+    diff = sorted(k for k in SPEC_KEYS if (k in new or k in ref) and new.get(k) != ref.get(k))
+    return {"values_equal": new.get("values_sha256") == ref.get("values_sha256"),
+            "spec_equal": spec_sha256(new) == spec_sha256(ref), "spec_keys_differing": diff,
+            "reference_values_sha256": ref.get("values_sha256"), "reference_spec_sha256": spec_sha256(ref)}
+
+
 def save_series(ys: list[np.ndarray], path: str | Path, meta: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -40,6 +63,7 @@ def save_series(ys: list[np.ndarray], path: str | Path, meta: dict) -> None:
                             "value": np.asarray(y, np.float32)}) for e, y in enumerate(ys)]
     pd.concat(frames, ignore_index=True).to_parquet(path, index=False, compression="zstd")
     meta = {**meta, "n_entities": len(ys), "lengths": [int(len(y)) for y in ys], "values_sha256": values_sha256(ys)}
+    meta["spec_sha256"] = spec_sha256(meta)
     path.with_suffix(".json").write_text(json.dumps(meta, indent=1))
 
 

@@ -162,4 +162,10 @@ def ensure(path) -> None:
     got = io.values_sha256(series)
     if expected and got != expected:
         raise RuntimeError(f"{name}: rebuilt data differs from the committed hash; masks would not line up")
+    committed = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    if committed.get("spec_sha256"):  # V2 jsons: the structure must match too (timestamps, entities, splits)
+        probe = {**meta, "n_entities": len(series), "lengths": [int(len(y)) for y in series], "values_sha256": got}
+        if io.spec_sha256(probe) != committed["spec_sha256"]:
+            raise RuntimeError(f"{name}: rebuilt data's specification differs from the committed json "
+                               f"({io.compare_meta(probe, committed)['spec_keys_differing']})")
     io.save_series(series, path, meta)
