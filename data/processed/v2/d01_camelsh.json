@@ -52583,7 +52583,8 @@
   "spec_equal": true,
   "spec_keys_differing": [],
   "reference_values_sha256": "2f005ed4724e199f4e1e50cd4bf8a7b5f20a6482134c26021d27aa54923bc901",
-  "reference_spec_sha256": "0635a895eca90f350eda5a73158fed8428b942209480b184e9a2dfdd4d3a412a"
+  "reference_spec_sha256": "0635a895eca90f350eda5a73158fed8428b942209480b184e9a2dfdd4d3a412a",
+  "reviewed_difference": "Reviewed 2026-12-15 (Claude, plan.md R018b): calibration, val, test and excluded_interim are identical to V1 (0 value and 0 NaN-pattern differences); all differences are in post_release [314112, 322872): 28,236 values and 4,950 NaN flags on 31 of 200 basins, i.e. USGS provisional data revised between the V1 build (2026-12-06) and the V2 build (2026-12-14). Test-span masks are unaffected; the post-release holdout uses the V2 values."
  },
  "n_entities": 200,
  "lengths": [
