@@ -16,10 +16,11 @@
  ],
  "n_windows": 64,
  "gpus": [
-  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
  ],
- "n_gpus": 1,
- "python": "3.11.9",
+ "n_gpus": 2,
+ "python": "3.13.16",
  "checks": {
   "shape": {
    "shape": [
@@ -32,23 +33,23 @@
    "pass": true
   },
   "noise_floor": {
-   "nu": 1.0967254638671875e-05,
+   "nu": 1.3589859008789062e-05,
    "bf16_like": false,
    "n_windows": 64,
    "n_constant_skipped": 0,
    "pass": true
   },
   "noise_floor_raw": {
-   "nu_raw": 1.5172735792667547e-05,
-   "nu_raw_median": 2.7457527862265746e-06,
+   "nu_raw": 2.7047050760842148e-05,
+   "nu_raw_median": 2.8065444781157423e-06,
    "worst_level_over_scale": 3.333888710222207,
    "pass": null
   },
   "L6": {
    "a": 3.0,
    "b": 2.0,
-   "dev": 1.7403844594955444,
-   "dev_median": 0.3961161673069,
+   "dev": 1.7403829097747803,
+   "dev_median": 0.3961162269115448,
    "worst_level_over_scale": 1.5,
    "max_level_over_scale": 1.500000000000005,
    "n_windows": 64,
@@ -59,8 +60,8 @@
   "L6_raw": {
    "a": 3.0,
    "b": 2.0,
-   "dev": 0.12974250355254346,
-   "dev_median": 0.00481002413086713,
+   "dev": 0.12975305849918184,
+   "dev_median": 0.004809828195353033,
    "worst_level_over_scale": 3.4203548330837945,
    "max_level_over_scale": 87.6830967458456,
    "n_windows": 64,
@@ -71,7 +72,7 @@
   "L6_stress": {
    "a": 100.0,
    "b": 0.5,
-   "dev": 1.2768897370810408,
+   "dev": 1.2768909164935163,
    "dev_median": 0.21174315940666028,
    "worst_level_over_scale": 20.148941633151797,
    "max_level_over_scale": 342.2676130897284,
@@ -87,17 +88,18 @@
   },
   "batch_order": {
    "dev": 0.0,
-   "threshold": 3.2901763916015625e-05,
+   "threshold": 4.076957702636719e-05,
    "pass": true
   },
   "cross_gpu": {
-   "pass": null,
-   "note": "1 GPU(s) visible"
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
   },
   "speed": {
    "windows": 512,
-   "seconds": 0.984,
-   "windows_per_s": 520.5,
+   "seconds": 1.575,
+   "windows_per_s": 325.0,
    "pass": true
   },
   "mc": {
@@ -107,9 +109,9 @@
     9
    ],
    "finite": true,
-   "differs_from_U": 1.1649140159644098,
+   "differs_from_U": 1.1649132966730005,
    "batch_order_dev": 0.0,
-   "threshold": 3.2901763916015625e-05,
+   "threshold": 4.076957702636719e-05,
    "pass": true
   },
   "mv": {
@@ -120,17 +122,17 @@
     9
    ],
    "finite": true,
-   "joint_vs_ci": 2.292948823151106,
+   "joint_vs_ci": 2.2929503145151306,
    "batch_order_dev": 0.0,
-   "ci_equals_u": 7.216503374461751e-06,
+   "ci_equals_u": 7.917268218616609e-06,
    "c1_equals_u": 0.0,
-   "threshold": 3.2901763916015625e-05,
+   "threshold": 4.076957702636719e-05,
    "pass": true
   }
  },
- "torch": "2.5.1+cu121",
- "cuda": "12.1",
- "load_seconds": 3023.9,
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 14.7,
  "describe": {
   "model": "t0",
   "missing_path": "NaN -> MISSING mask + raw value 0 (data.py:111-124); gamma scaler_zero_no_value=false so the cell enters as asinh((0 - loc_t)/scale_t) with a per-point validity bit (scaler.py:106-120, patch_encoder.py:73); causal running-moment scaler over recorded points; leading NaN -> PAD (trim_leading_missing)",

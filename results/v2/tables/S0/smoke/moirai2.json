@@ -16,10 +16,11 @@
  ],
  "n_windows": 64,
  "gpus": [
-  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
  ],
- "n_gpus": 1,
- "python": "3.11.9",
+ "n_gpus": 2,
+ "python": "3.13.16",
  "checks": {
   "shape": {
    "shape": [
@@ -32,7 +33,7 @@
    "pass": true
   },
   "noise_floor": {
-   "nu": 3.933887327983326e-06,
+   "nu": 4.6491395694348396e-06,
    "bf16_like": false,
    "n_windows": 64,
    "n_constant_skipped": 0,
@@ -40,16 +41,16 @@
   },
   "noise_floor_raw": {
    "nu_raw": 5.6919620424396245e-06,
-   "nu_raw_median": 1.8597825011251833e-06,
+   "nu_raw_median": 1.7401328652672092e-06,
    "worst_level_over_scale": 49.473008627057844,
    "pass": null
   },
   "L6": {
    "a": 3.0,
    "b": 2.0,
-   "dev": 1.1086408420902052e-05,
-   "dev_median": 1.4305043123744583e-06,
-   "worst_level_over_scale": 1.4999924561526201,
+   "dev": 1.2397705518492906e-05,
+   "dev_median": 1.3709009039338838e-06,
+   "worst_level_over_scale": 1.4999924115092815,
    "max_level_over_scale": 1.5000018939037567,
    "n_windows": 64,
    "n_constant_skipped": 0,
@@ -60,7 +61,7 @@
    "a": 3.0,
    "b": 2.0,
    "dev": 9.784935526066037e-06,
-   "dev_median": 1.5118018929089101e-06,
+   "dev_median": 1.7158054165404654e-06,
    "worst_level_over_scale": 87.6823767119146,
    "max_level_over_scale": 87.6823767119146,
    "n_windows": 64,
@@ -82,11 +83,11 @@
   },
   "identity": {
    "dev": 0.0,
-   "threshold": 1.1801661983949978e-05,
+   "threshold": 1.394741870830452e-05,
    "pass": true
   },
   "hook_live": {
-   "dev": 1.953191867902488,
+   "dev": 1.9531935384580688,
    "threshold_min": 0.001,
    "pass": true
   },
@@ -97,17 +98,18 @@
   },
   "batch_order": {
    "dev": 0.0,
-   "threshold": 1.1801661983949978e-05,
+   "threshold": 1.394741870830452e-05,
    "pass": true
   },
   "cross_gpu": {
-   "pass": null,
-   "note": "1 GPU(s) visible"
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
   },
   "speed": {
    "windows": 512,
-   "seconds": 0.279,
-   "windows_per_s": 1832.4,
+   "seconds": 0.24,
+   "windows_per_s": 2137.4,
    "pass": true
   },
   "mc": {
@@ -117,9 +119,9 @@
     9
    ],
    "finite": true,
-   "differs_from_U": 1.3500415113591695,
+   "differs_from_U": 1.3500432955948893,
    "batch_order_dev": 0.0,
-   "threshold": 1.1801661983949978e-05,
+   "threshold": 1.394741870830452e-05,
    "pass": true
   },
   "mv": {
@@ -130,17 +132,17 @@
     9
    ],
    "finite": true,
-   "joint_vs_ci": 1.7912627361677629,
+   "joint_vs_ci": 1.7912611985442293,
    "batch_order_dev": 0.0,
    "ci_equals_u": 7.216470782708569e-06,
    "c1_equals_u": 0.0,
-   "threshold": 1.1801661983949978e-05,
+   "threshold": 1.394741870830452e-05,
    "pass": true
   }
  },
- "torch": "2.5.1+cu121",
- "cuda": "12.1",
- "load_seconds": 188.3,
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 29.3,
  "describe": {
   "model": "moirai2",
   "missing_path": "NaN -> causal-mean fill (gluonts CausalMeanValueImputation) + per-point observed mask; observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))",

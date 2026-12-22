@@ -891,3 +891,35 @@ def test_describe_reports_the_supported_modes(name, fixture, request):
     want = {"chronos2": (True, True), "ts-icl": (True, False), "moirai2": (True, True), "t0": (True, True),
             "timesfm2.5": (False, False), "chronos-bolt": (False, False)}[name]
     assert (d["supports"]["covariates"], d["supports"]["multivariate"]) == want
+
+
+def test_sundial_noise_is_batch_independent():
+    """R019 (2026-12-22): Sundial's sampling noise no longer depends on batch-mates, batch size or position."""
+    import numpy as np
+    import torch
+
+    from mnarfm.models import sundial as sd
+
+    class FakeFlow:  # mimics hf:flow_loss.py sample(): z.repeat(S, 1); randn(B*S, C); reshape(S, B, C).T
+        def __call__(self, input_ids, revin, use_cache, return_dict, max_output_length, num_samples):
+            z = input_ids.float()
+            B, C = z.shape[0], 720
+            cond = z.repeat(num_samples, 1).mean(1, keepdim=True)
+            noise = torch.randn(cond.shape[0], C)
+            x = (noise + cond).reshape(num_samples, B, C).transpose(0, 1)[:, :, :max_output_length]
+            return type("O", (), {"logits": x})()
+
+    m = object.__new__(sd.Sundial)
+    m.torch, m.num_samples, m.seed, m.batch_size, m.device = torch, 20, 0, 4, torch.device("cpu")
+    m.model = FakeFlow()
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((9, 64)) + 5
+    taus = [0.1, 0.5, 0.9]
+    q = m.predict_quantiles(x, 12, taus)
+    q_rev = m.predict_quantiles(x[::-1].copy(), 12, taus)[::-1]
+    q_bs = m.predict_quantiles(x, 12, taus, batch_size=2)
+    q_one = np.concatenate([m.predict_quantiles(x[i : i + 1], 12, taus) for i in range(len(x))])
+    for other in (q_rev, q_bs, q_one):
+        np.testing.assert_allclose(other, q, atol=1e-5)
+    np.testing.assert_allclose(m.predict_quantiles(3 + 2 * x, 12, taus), 3 + 2 * q, atol=1e-4)  # L6 shares noise
+    assert torch.randn is not None and torch.randn(2, 3).shape == (2, 3)  # patch removed

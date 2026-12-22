@@ -16,10 +16,11 @@
  ],
  "n_windows": 64,
  "gpus": [
-  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+  "Tesla T4, 15360 MiB",
+  "Tesla T4, 15360 MiB"
  ],
- "n_gpus": 1,
- "python": "3.11.9",
+ "n_gpus": 2,
+ "python": "3.13.16",
  "checks": {
   "shape": {
    "shape": [
@@ -32,35 +33,35 @@
    "pass": true
   },
   "noise_floor": {
-   "nu": 0.038111567497253425,
+   "nu": 0.02640676498413086,
    "bf16_like": true,
    "n_windows": 64,
    "n_constant_skipped": 0,
    "pass": true
   },
   "noise_floor_raw": {
-   "nu_raw": 0.027144285557282283,
-   "nu_raw_median": 0.0019743904277898616,
+   "nu_raw": 0.02238820365902598,
+   "nu_raw_median": 0.0016038040350044112,
    "worst_level_over_scale": 4.236526334719472,
    "pass": null
   },
   "L6": {
    "a": 3.0,
    "b": 2.0,
-   "dev": 0.021841883659362796,
-   "dev_median": 0.0010939836502075195,
-   "worst_level_over_scale": 1.5000000000000004,
+   "dev": 0.02758479118347168,
+   "dev_median": 0.0016900300979614258,
+   "worst_level_over_scale": 1.5000000000000002,
    "max_level_over_scale": 1.5000000000000049,
    "n_windows": 64,
    "n_constant_skipped": 0,
-   "threshold": 0.11433470249176028,
+   "threshold": 0.07922029495239258,
    "pass": true
   },
   "L6_raw": {
    "a": 3.0,
    "b": 2.0,
-   "dev": 0.020851471433369028,
-   "dev_median": 0.0014983343633835971,
+   "dev": 0.009562336887086171,
+   "dev_median": 0.0011530114832622959,
    "worst_level_over_scale": 14.570051133427347,
    "max_level_over_scale": 87.78996222943745,
    "n_windows": 64,
@@ -71,9 +72,9 @@
   "L6_stress": {
    "a": 100.0,
    "b": 0.5,
-   "dev": 0.018473444165488333,
-   "dev_median": 0.0017282630618682242,
-   "worst_level_over_scale": 59.63270140731532,
+   "dev": 0.03865101264048442,
+   "dev_median": 0.0015082373283090286,
+   "worst_level_over_scale": 20.17320286004157,
    "max_level_over_scale": 342.68475841588725,
    "n_windows": 64,
    "n_constant_skipped": 0,
@@ -81,12 +82,12 @@
    "pass": null
   },
   "identity": {
-   "dev": 0.020438636157506695,
-   "threshold": 0.11433470249176028,
+   "dev": 0.007927814863590746,
+   "threshold": 0.07922029495239258,
    "pass": true
   },
   "hook_live": {
-   "dev": 6.023740516816772,
+   "dev": 6.183167316738612,
    "threshold_min": 0.001,
    "pass": true
   },
@@ -97,23 +98,24 @@
   },
   "batch_order": {
    "dev": 0.0,
-   "threshold": 0.11433470249176028,
+   "threshold": 0.07922029495239258,
    "pass": true
   },
   "cross_gpu": {
-   "pass": null,
-   "note": "1 GPU(s) visible"
+   "dev": 0.0,
+   "threshold": 1e-05,
+   "pass": true
   },
   "speed": {
    "windows": 512,
-   "seconds": 2.888,
-   "windows_per_s": 177.3,
+   "seconds": 3.111,
+   "windows_per_s": 164.6,
    "pass": true
   }
  },
- "torch": "2.5.1+cu121",
- "cuda": "12.1",
- "load_seconds": 579.2,
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "load_seconds": 5.9,
  "describe": {
   "model": "tirex",
   "missing_path": "NaN -> 0 + per-point mask; observed-moment StandardScaler",

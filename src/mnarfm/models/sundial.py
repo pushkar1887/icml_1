@@ -32,10 +32,14 @@ between order statistics (same rule as ``torch.quantile``, which the upstream no
 
 Determinism: the only random draw in inference is that CPU ``randn`` (dropout is off in eval mode; no
 other ``rand*`` call in ``flow_loss.py``/``modeling_sundial.py``). We seed the CPU generator with a fixed
-seed at the start of every ``predict_quantiles`` call (and restore the caller's RNG state afterwards), so
-the draws are reproducible and identical across GPUs. The draw for window j depends on (N, batch_size,
-position j), not on the data, so two calls with the same N and batch size use common random numbers
-(identical noise for the B0/B4/OS arms of one task, and for f(a + b x) vs f(x) in law L6).
+seed and restore the caller's RNG state afterwards, so the draws are reproducible and identical across GPUs.
+**Batch independence (V2 S0, R019, 2026-12-22):** upstream lays the noise out as ``z.repeat(S, 1)``, so window b
+gets rows b, b + B, b + 2B, ... (``hf:flow_loss.py:41-42``, read at the pinned revision) and its draw depended on
+(N, batch_size, position) — the R019 smoke's ``batch_order`` check moved forecasts by 0.70 window-sd. Now every
+window receives the **same** S base noise vectors (one CPU ``randn(S, 720)`` from ``seed``), substituted for
+upstream's draw: a window's forecast no longer depends on its batch-mates, batch size or position; f(a + b x) and
+f(x) share noise exactly (L6); and every arm of a window (B0 / B4 / M0 / C / OS) uses common random numbers. The
+price: Monte Carlo error is shared across windows (a common offset that largely cancels in paired arm differences).
 
 Generation path: we call ``model.forward`` directly with ``num_samples=S, max_output_length=H`` instead of
 ``model.generate``. For H <= 720 (one output token) this is the same computation as ``generate``
@@ -126,13 +130,34 @@ class Sundial(Forecaster):
         yield ls
 
     # ---------------------------------------------------------------- sampling
+    @contextmanager
+    def _shared_noise(self, B: int):
+        """Replace upstream's ``torch.randn(B * S, C)`` (rows laid out as ``z.repeat(S, 1)``) by the same S base
+        vectors for every window, drawn from ``self.seed``; every other ``randn`` call passes through."""
+        torch, S = self.torch, self.num_samples
+        original = torch.randn
+
+        def randn(*args, **kwargs):
+            if not kwargs and len(args) == 2 and all(isinstance(a, int) for a in args) and args[0] == B * S:
+                g = torch.Generator().manual_seed(self.seed)
+                base = original(S, args[1], generator=g)  # (S, C)
+                return base.unsqueeze(1).expand(S, B, args[1]).reshape(S * B, args[1]).clone()
+            return original(*args, **kwargs)
+
+        torch.randn = randn
+        try:
+            yield
+        finally:
+            torch.randn = original
+
     def _sample(self, z: np.ndarray, H: int) -> np.ndarray:
         """z: (B, L) float32 z-scored contexts -> (B, S, H) float64 samples in z-score units."""
         torch = self.torch
-        out = self.model(
-            input_ids=torch.from_numpy(z).to(self.device), revin=False, use_cache=False, return_dict=True,
-            max_output_length=H, num_samples=self.num_samples,
-        )
+        with self._shared_noise(len(z)):
+            out = self.model(
+                input_ids=torch.from_numpy(z).to(self.device), revin=False, use_cache=False, return_dict=True,
+                max_output_length=H, num_samples=self.num_samples,
+            )
         s = out.logits
         if tuple(s.shape) != (len(z), self.num_samples, H):
             raise RuntimeError(f"unexpected Sundial output shape {tuple(s.shape)}")
