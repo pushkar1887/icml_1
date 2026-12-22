@@ -894,9 +894,12 @@ def test_describe_reports_the_supported_modes(name, fixture, request):
 
 
 def test_sundial_noise_is_batch_independent():
-    """R019 (2026-12-22): Sundial's sampling noise no longer depends on batch-mates, batch size or position."""
+    """R019 (2026-12-22): Sundial's sampling noise no longer depends on batch-mates, batch size or position.
+    Needs real torch (Generator, repeat/expand semantics), which CI does not install; on real weights the same
+    property is the smoke's batch_order check (0 on Kaggle 2xT4, R019)."""
     import numpy as np
-    import torch
+
+    torch = pytest.importorskip("torch")
 
     from mnarfm.models import sundial as sd
 

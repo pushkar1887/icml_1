@@ -108,13 +108,13 @@
   },
   "speed": {
    "windows": 512,
-   "seconds": 21.447,
-   "windows_per_s": 23.9,
+   "seconds": 23.003,
+   "windows_per_s": 22.3,
    "pass": true
   },
   "upstream_generate": {
    "n": 256,
-   "n_seeds": 5,
+   "n_seeds": 30,
    "per_seed": [
     {
      "seed": 0,
@@ -150,24 +150,199 @@
      "cov80_generate": 0.365234375,
      "width80_ours": 0.16011198415518185,
      "width80_generate": 0.16904646715507815
+    },
+    {
+     "seed": 5,
+     "cov80_ours": 0.3701171875,
+     "cov80_generate": 0.3636067708333333,
+     "width80_ours": 0.16440213964636596,
+     "width80_generate": 0.16887475358664472
+    },
+    {
+     "seed": 6,
+     "cov80_ours": 0.3831380208333333,
+     "cov80_generate": 0.3662109375,
+     "width80_ours": 0.17768974114126485,
+     "width80_generate": 0.17211649964695436
+    },
+    {
+     "seed": 7,
+     "cov80_ours": 0.373046875,
+     "cov80_generate": 0.3649088541666667,
+     "width80_ours": 0.17516383223538723,
+     "width80_generate": 0.1685228047944177
+    },
+    {
+     "seed": 8,
+     "cov80_ours": 0.3489583333333333,
+     "cov80_generate": 0.3662109375,
+     "width80_ours": 0.1643385123482715,
+     "width80_generate": 0.16950238572128487
+    },
+    {
+     "seed": 9,
+     "cov80_ours": 0.3636067708333333,
+     "cov80_generate": 0.3655598958333333,
+     "width80_ours": 0.16449864878467463,
+     "width80_generate": 0.16934701238540165
+    },
+    {
+     "seed": 10,
+     "cov80_ours": 0.3701171875,
+     "cov80_generate": 0.3678385416666667,
+     "width80_ours": 0.16712018011878133,
+     "width80_generate": 0.1670585323550638
+    },
+    {
+     "seed": 11,
+     "cov80_ours": 0.3610026041666667,
+     "cov80_generate": 0.365234375,
+     "width80_ours": 0.16671131439710968,
+     "width80_generate": 0.16883599658681114
+    },
+    {
+     "seed": 12,
+     "cov80_ours": 0.3743489583333333,
+     "cov80_generate": 0.365234375,
+     "width80_ours": 0.17125770253765943,
+     "width80_generate": 0.16683357977343247
+    },
+    {
+     "seed": 13,
+     "cov80_ours": 0.3444010416666667,
+     "cov80_generate": 0.36328125,
+     "width80_ours": 0.1512665756145289,
+     "width80_generate": 0.1676723318458222
+    },
+    {
+     "seed": 14,
+     "cov80_ours": 0.3590494791666667,
+     "cov80_generate": 0.3645833333333333,
+     "width80_ours": 0.1591538735687495,
+     "width80_generate": 0.1707621530737683
+    },
+    {
+     "seed": 15,
+     "cov80_ours": 0.3733723958333333,
+     "cov80_generate": 0.3649088541666667,
+     "width80_ours": 0.1782266668276401,
+     "width80_generate": 0.17030091836093886
+    },
+    {
+     "seed": 16,
+     "cov80_ours": 0.3987630208333333,
+     "cov80_generate": 0.359375,
+     "width80_ours": 0.19330738108330328,
+     "width80_generate": 0.16650830523295343
+    },
+    {
+     "seed": 17,
+     "cov80_ours": 0.3756510416666667,
+     "cov80_generate": 0.3684895833333333,
+     "width80_ours": 0.1716841846600571,
+     "width80_generate": 0.1718726108059797
+    },
+    {
+     "seed": 18,
+     "cov80_ours": 0.3697916666666667,
+     "cov80_generate": 0.3642578125,
+     "width80_ours": 0.1710873787959819,
+     "width80_generate": 0.1660135453947045
+    },
+    {
+     "seed": 19,
+     "cov80_ours": 0.3603515625,
+     "cov80_generate": 0.3655598958333333,
+     "width80_ours": 0.16555958692054362,
+     "width80_generate": 0.16819617896843275
+    },
+    {
+     "seed": 20,
+     "cov80_ours": 0.3649088541666667,
+     "cov80_generate": 0.3658854166666667,
+     "width80_ours": 0.17073840794265344,
+     "width80_generate": 0.16572707355109534
+    },
+    {
+     "seed": 21,
+     "cov80_ours": 0.3219401041666667,
+     "cov80_generate": 0.3675130208333333,
+     "width80_ours": 0.1399275407138052,
+     "width80_generate": 0.16744746386938994
+    },
+    {
+     "seed": 22,
+     "cov80_ours": 0.3522135416666667,
+     "cov80_generate": 0.361328125,
+     "width80_ours": 0.1593266997279309,
+     "width80_generate": 0.16670979424822627
+    },
+    {
+     "seed": 23,
+     "cov80_ours": 0.37890625,
+     "cov80_generate": 0.3704427083333333,
+     "width80_ours": 0.17972421304913505,
+     "width80_generate": 0.16770176450255553
+    },
+    {
+     "seed": 24,
+     "cov80_ours": 0.357421875,
+     "cov80_generate": 0.3636067708333333,
+     "width80_ours": 0.1632711624447668,
+     "width80_generate": 0.1666248932681597
+    },
+    {
+     "seed": 25,
+     "cov80_ours": 0.3570963541666667,
+     "cov80_generate": 0.3639322916666667,
+     "width80_ours": 0.1663112105411647,
+     "width80_generate": 0.17086555860929872
+    },
+    {
+     "seed": 26,
+     "cov80_ours": 0.3629557291666667,
+     "cov80_generate": 0.3671875,
+     "width80_ours": 0.16811841209193257,
+     "width80_generate": 0.16666447982459662
+    },
+    {
+     "seed": 27,
+     "cov80_ours": 0.3902994791666667,
+     "cov80_generate": 0.3590494791666667,
+     "width80_ours": 0.18597035855622135,
+     "width80_generate": 0.1671274256978989
+    },
+    {
+     "seed": 28,
+     "cov80_ours": 0.3557942708333333,
+     "cov80_generate": 0.361328125,
+     "width80_ours": 0.16185079221867998,
+     "width80_generate": 0.16786771665759098
+    },
+    {
+     "seed": 29,
+     "cov80_ours": 0.3889973958333333,
+     "cov80_generate": 0.365234375,
+     "width80_ours": 0.17987613673534092,
+     "width80_generate": 0.1689229998158857
     }
    ],
-   "cov80_ours_mean": 0.3431640625,
-   "cov80_generate_mean": 0.36673177083333336,
-   "width80_ours_mean": 0.15588328103532195,
-   "width80_generate_mean": 0.16821446086990838,
-   "cov80_ours_sd": 0.020190690456737527,
-   "cov80_generate_sd": 0.0025486431160238773,
-   "width80_ours_sd": 0.013049878651175876,
-   "width80_generate_sd": 0.0009640483574720868,
-   "z_cov80": 2.589515472041281,
-   "z_width80": 2.107178497473889,
-   "pass": false
+   "cov80_ours_mean": 0.36240234375,
+   "cov80_generate_mean": 0.3651475694444445,
+   "width80_ours_mean": 0.1665333019292853,
+   "width80_generate_mean": 0.168304969430895,
+   "cov80_ours_sd": 0.018647924786157382,
+   "cov80_generate_sd": 0.0026814989075577902,
+   "width80_ours_sd": 0.01205624444009827,
+   "width80_generate_sd": 0.001672686154693933,
+   "z_cov80": 0.798112185229304,
+   "z_width80": 0.7972429472255186,
+   "pass": true
   }
  },
  "torch": "2.11.0+cu130",
  "cuda": "13.0",
- "load_seconds": 13.3,
+ "load_seconds": 12.3,
  "describe": {
   "model": "sundial",
   "missing_path": "NaN -> linear interpolation (tasks.interp_fill, constant edge extension) before the model; mask-blind (patch mask all ones); RevIN mean/std (population, +1e-5) over the whole interpolated context",
@@ -196,5 +371,5 @@
   "transformers": "4.40.1",
   "note": "needs transformers==4.40.1 (model card); remote ts_generation_mixin overrides _greedy_search, which transformers >= 4.41 no longer calls. This wrapper calls forward() directly."
  },
- "all_pass": false
+ "all_pass": true
 }
