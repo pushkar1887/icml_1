@@ -195,3 +195,24 @@ def test_tfc_tail_strata_are_exclusive():
     assert abs(r["rel_pl_0.90_upper"]) < 1e-9 and abs(r["rel_pl_0.10_lower"]) < 1e-9  # mixed windows excluded
     assert abs(r["rel_pl_0.90_both"] - 2.0) < 1e-9
     assert abs(r.H3v3_up) < 1e-9 and abs(r.H3v3_down) < 1e-9 and r.n_both_w == 60
+
+
+def test_auth_kind_is_read_from_the_credential_file(tmp_path):
+    """2026-12-22: any account may hold a legacy kaggle.json or an API token; the kind comes from the file."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import kaggle_ops
+
+    legacy = tmp_path / "kaggle.json"
+    legacy.write_text('{"username": "someone", "key": "0123abcd"}', encoding="utf-8")
+    bare = tmp_path / "token.txt"
+    bare.write_text("KGAT_dummy_value\n", encoding="utf-8")
+    wrapped = tmp_path / "token.json"
+    wrapped.write_text('{"api_token": "KGAT_dummy_value"}', encoding="utf-8")
+    assert kaggle_ops.auth_kind("A5", str(legacy)) == "json"
+    assert kaggle_ops.auth_kind("A1", str(bare)) == "kgat"
+    assert kaggle_ops.auth_kind("A1", str(wrapped)) == "kgat"
+    assert kaggle_ops._token_text(str(bare)) == "KGAT_dummy_value" == kaggle_ops._token_text(str(wrapped))
+    assert kaggle_ops.auth_kind("A2") == "json" and kaggle_ops.auth_kind("A6") == "kgat"  # no file: as before

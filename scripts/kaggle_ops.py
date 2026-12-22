@@ -48,8 +48,31 @@ def username(account: str) -> str:
     return os.environ.get(f"KAGGLE_USERNAME_{account}") or _local(account)["username"]
 
 
-def auth_kind(account: str) -> str:
+def auth_kind(account: str, path: str | None = None) -> str:
+    """'json' for a legacy kaggle.json (username + key), 'kgat' for an API token. Decided from the credential file
+    itself (2026-12-22: Pushkar replaced the tokens; any account may now hold either kind); without a file, A1–A3 are
+    legacy and A4–A6 tokens as before. The file content is never printed."""
+    if path and Path(path).is_file():
+        text = Path(path).read_text(encoding="utf-8").strip()
+        if text.startswith("{"):
+            try:
+                key = json.loads(text)
+            except json.JSONDecodeError:
+                return "kgat"
+            return "json" if {"username", "key"} <= set(key) else "kgat"
+        return "kgat"
     return "json" if account in {"A1", "A2", "A3"} else "kgat"
+
+
+def _token_text(path: str) -> str:
+    """An API token from its file: a bare token, or a JSON file holding it under "key" / "token" / "api_token"."""
+    text = Path(path).read_text(encoding="utf-8").strip()
+    if text.startswith("{"):
+        key = json.loads(text)
+        for k in ("api_token", "token", "key"):
+            if key.get(k):
+                return str(key[k]).strip()
+    return text
 
 
 def client(account: str, cred_file: str | None = None):
@@ -57,7 +80,7 @@ def client(account: str, cred_file: str | None = None):
     from kagglesdk import KaggleClient
 
     path = cred_file or _local(account).get("cred_file")
-    if auth_kind(account) == "json":
+    if auth_kind(account, path) == "json":
         # KaggleHttpClient prefers any KAGGLE_API_TOKEN over basic auth, so it must not leak in here
         os.environ.pop("KAGGLE_API_TOKEN", None)
         if path:
@@ -66,7 +89,7 @@ def client(account: str, cred_file: str | None = None):
         if os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY"):
             return KaggleClient(username=os.environ["KAGGLE_USERNAME"], password=os.environ["KAGGLE_KEY"])
         sys.exit(f"{account}: no JSON key (set KAGGLE_USERNAME/KAGGLE_KEY or --cred-file)")
-    token = Path(path).read_text().strip() if path else os.environ.get("KAGGLE_API_TOKEN")
+    token = _token_text(path) if path else os.environ.get("KAGGLE_API_TOKEN")
     if not token:
         sys.exit(f"{account}: no KGAT token (set KAGGLE_API_TOKEN or --cred-file)")
     return KaggleClient(api_token=token)
