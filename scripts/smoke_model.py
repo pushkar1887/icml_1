@@ -132,6 +132,8 @@ def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, see
     # R019 (2026-12-22): the wrapper now gives every window the same base noise (batch independence), so its draws
     # no longer equal generate()'s position-dependent ones; faithfulness is checked on the distribution over seeds.
     # Predicted: mean cov80 and median width agree within 2 seed-sd; ours varies more across seeds (shared noise).
+    # 2026-12-23: 5 seeds gave z 2.59 / 2.11 (fail), but with df 4 the z<2 rule false-fails a faithful wrapper 12%
+    # of the time (P(|t_4|>2)); rerun at 30 seeds (false-fail ~5%), same rule, predicted cov80 ours 0.367 +- 0.01.
     seed0, rows = m.seed, []
     try:
         for sd in range(n_seeds):
@@ -449,7 +451,7 @@ def main():
                     return out
                 check("mv", mv)
     if name == "sundial":
-        check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus))
+        check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus, n_seeds=30))
     if name == "chronos3":
         check("pipeline_parity", lambda: chronos3_parity(m, x, H, taus, q, s))
         check("l6_ablation", lambda: chronos3_l6_ablation(m, x, H, taus, s, nu))
