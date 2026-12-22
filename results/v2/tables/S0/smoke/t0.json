@@ -1,0 +1,183 @@
+{
+ "model": "t0",
+ "dataset": "data/processed/v2/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+ ],
+ "n_gpus": 1,
+ "python": "3.11.9",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 1.0967254638671875e-05,
+   "bf16_like": false,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "pass": true
+  },
+  "noise_floor_raw": {
+   "nu_raw": 1.5172735792667547e-05,
+   "nu_raw_median": 2.7457527862265746e-06,
+   "worst_level_over_scale": 3.333888710222207,
+   "pass": null
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 1.7403844594955444,
+   "dev_median": 0.3961161673069,
+   "worst_level_over_scale": 1.5,
+   "max_level_over_scale": 1.500000000000005,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.0001,
+   "pass": false
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.12974250355254346,
+   "dev_median": 0.00481002413086713,
+   "worst_level_over_scale": 3.4203548330837945,
+   "max_level_over_scale": 87.6830967458456,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 1.2768897370810408,
+   "dev_median": 0.21174315940666028,
+   "worst_level_over_scale": 20.148941633151797,
+   "max_level_over_scale": 342.2676130897284,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 3.2901763916015625e-05,
+   "pass": true
+  },
+  "cross_gpu": {
+   "pass": null,
+   "note": "1 GPU(s) visible"
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 0.984,
+   "windows_per_s": 520.5,
+   "pass": true
+  },
+  "mc": {
+   "shape": [
+    32,
+    12,
+    9
+   ],
+   "finite": true,
+   "differs_from_U": 1.1649140159644098,
+   "batch_order_dev": 0.0,
+   "threshold": 3.2901763916015625e-05,
+   "pass": true
+  },
+  "mv": {
+   "shape": [
+    32,
+    4,
+    12,
+    9
+   ],
+   "finite": true,
+   "joint_vs_ci": 2.292948823151106,
+   "batch_order_dev": 0.0,
+   "ci_equals_u": 7.216503374461751e-06,
+   "c1_equals_u": 0.0,
+   "threshold": 3.2901763916015625e-05,
+   "pass": true
+  }
+ },
+ "torch": "2.5.1+cu121",
+ "cuda": "12.1",
+ "load_seconds": 3023.9,
+ "describe": {
+  "model": "t0",
+  "missing_path": "NaN -> MISSING mask + raw value 0 (data.py:111-124); gamma scaler_zero_no_value=false so the cell enters as asinh((0 - loc_t)/scale_t) with a per-point validity bit (scaler.py:106-120, patch_encoder.py:73); causal running-moment scaler over recorded points; leading NaN -> PAD (trim_leading_missing)",
+  "native_levels": [
+   0.01,
+   0.05,
+   0.1,
+   0.15,
+   0.2,
+   0.25,
+   0.3,
+   0.35,
+   0.4,
+   0.45,
+   0.5,
+   0.55,
+   0.6,
+   0.65,
+   0.7,
+   0.75,
+   0.8,
+   0.85,
+   0.9,
+   0.95,
+   0.99
+  ],
+  "supports": {
+   "loc_scale": false,
+   "covariates": true,
+   "multivariate": true,
+   "retrospective": false
+  },
+  "model_id": "theforecastingcompany/t0-gamma",
+  "revision": null,
+  "tfc_t0_version": "0.6.1",
+  "scaler": {
+   "eps": 0.01,
+   "eps_mode": "std_clamp",
+   "arcsinh": true,
+   "zero_no_value": false
+  },
+  "patch_size": 32,
+  "max_horizon_per_pass": 1024,
+  "trim_leading_missing": true,
+  "symmetric_averaging": false,
+  "clip_nonnegative": false,
+  "snap_integers": false
+ },
+ "all_pass": false
+}

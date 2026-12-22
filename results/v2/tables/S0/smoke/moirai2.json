@@ -1,0 +1,171 @@
+{
+ "model": "moirai2",
+ "dataset": "data/processed/v2/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+ ],
+ "n_gpus": 1,
+ "python": "3.11.9",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 3.933887327983326e-06,
+   "bf16_like": false,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "pass": true
+  },
+  "noise_floor_raw": {
+   "nu_raw": 5.6919620424396245e-06,
+   "nu_raw_median": 1.8597825011251833e-06,
+   "worst_level_over_scale": 49.473008627057844,
+   "pass": null
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 1.1086408420902052e-05,
+   "dev_median": 1.4305043123744583e-06,
+   "worst_level_over_scale": 1.4999924561526201,
+   "max_level_over_scale": 1.5000018939037567,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.0001,
+   "pass": true
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 9.784935526066037e-06,
+   "dev_median": 1.5118018929089101e-06,
+   "worst_level_over_scale": 87.6823767119146,
+   "max_level_over_scale": 87.6823767119146,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 3.913974210426415e-05,
+   "dev_median": 6.872159954792224e-06,
+   "worst_level_over_scale": 342.2647939625113,
+   "max_level_over_scale": 342.2647939625113,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.0,
+   "threshold": 1.1801661983949978e-05,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 1.953191867902488,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 1.1801661983949978e-05,
+   "pass": true
+  },
+  "cross_gpu": {
+   "pass": null,
+   "note": "1 GPU(s) visible"
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 0.279,
+   "windows_per_s": 1832.4,
+   "pass": true
+  },
+  "mc": {
+   "shape": [
+    32,
+    12,
+    9
+   ],
+   "finite": true,
+   "differs_from_U": 1.3500415113591695,
+   "batch_order_dev": 0.0,
+   "threshold": 1.1801661983949978e-05,
+   "pass": true
+  },
+  "mv": {
+   "shape": [
+    32,
+    4,
+    12,
+    9
+   ],
+   "finite": true,
+   "joint_vs_ci": 1.7912627361677629,
+   "batch_order_dev": 0.0,
+   "ci_equals_u": 7.216470782708569e-06,
+   "c1_equals_u": 0.0,
+   "threshold": 1.1801661983949978e-05,
+   "pass": true
+  }
+ },
+ "torch": "2.5.1+cu121",
+ "cuda": "12.1",
+ "load_seconds": 188.3,
+ "describe": {
+  "model": "moirai2",
+  "missing_path": "NaN -> causal-mean fill (gluonts CausalMeanValueImputation) + per-point observed mask; observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "supports": {
+   "loc_scale": true,
+   "covariates": true,
+   "multivariate": true,
+   "retrospective": false
+  },
+  "entry": "transform",
+  "oracle_scope": "first",
+  "patch_size": 16,
+  "num_predict_token": 4,
+  "model_id": "Salesforce/moirai-2.0-R-small"
+ },
+ "all_pass": true
+}

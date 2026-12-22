@@ -1,0 +1,139 @@
+{
+ "model": "tirex",
+ "dataset": "data/processed/v2/d11_pemsbay.parquet",
+ "L": 512,
+ "H": 12,
+ "taus": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9
+ ],
+ "n_windows": 64,
+ "gpus": [
+  "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB"
+ ],
+ "n_gpus": 1,
+ "python": "3.11.9",
+ "checks": {
+  "shape": {
+   "shape": [
+    64,
+    12,
+    9
+   ],
+   "finite": true,
+   "crossing_share": 0.0,
+   "pass": true
+  },
+  "noise_floor": {
+   "nu": 0.038111567497253425,
+   "bf16_like": true,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "pass": true
+  },
+  "noise_floor_raw": {
+   "nu_raw": 0.027144285557282283,
+   "nu_raw_median": 0.0019743904277898616,
+   "worst_level_over_scale": 4.236526334719472,
+   "pass": null
+  },
+  "L6": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.021841883659362796,
+   "dev_median": 0.0010939836502075195,
+   "worst_level_over_scale": 1.5000000000000004,
+   "max_level_over_scale": 1.5000000000000049,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": 0.11433470249176028,
+   "pass": true
+  },
+  "L6_raw": {
+   "a": 3.0,
+   "b": 2.0,
+   "dev": 0.020851471433369028,
+   "dev_median": 0.0014983343633835971,
+   "worst_level_over_scale": 14.570051133427347,
+   "max_level_over_scale": 87.78996222943745,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "L6_stress": {
+   "a": 100.0,
+   "b": 0.5,
+   "dev": 0.018473444165488333,
+   "dev_median": 0.0017282630618682242,
+   "worst_level_over_scale": 59.63270140731532,
+   "max_level_over_scale": 342.68475841588725,
+   "n_windows": 64,
+   "n_constant_skipped": 0,
+   "threshold": null,
+   "pass": null
+  },
+  "identity": {
+   "dev": 0.020438636157506695,
+   "threshold": 0.11433470249176028,
+   "pass": true
+  },
+  "hook_live": {
+   "dev": 6.023740516816772,
+   "threshold_min": 0.001,
+   "pass": true
+  },
+  "repeat": {
+   "dev": 0.0,
+   "threshold": 1e-06,
+   "pass": true
+  },
+  "batch_order": {
+   "dev": 0.0,
+   "threshold": 0.11433470249176028,
+   "pass": true
+  },
+  "cross_gpu": {
+   "pass": null,
+   "note": "1 GPU(s) visible"
+  },
+  "speed": {
+   "windows": 512,
+   "seconds": 2.888,
+   "windows_per_s": 177.3,
+   "pass": true
+  }
+ },
+ "torch": "2.5.1+cu121",
+ "cuda": "12.1",
+ "load_seconds": 579.2,
+ "describe": {
+  "model": "tirex",
+  "missing_path": "NaN -> 0 + per-point mask; observed-moment StandardScaler",
+  "native_levels": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "supports": {
+   "loc_scale": true,
+   "covariates": false,
+   "multivariate": false,
+   "retrospective": false
+  }
+ },
+ "all_pass": true
+}
