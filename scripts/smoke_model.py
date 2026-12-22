@@ -101,7 +101,7 @@ def scaled_dev(qa: np.ndarray, qb: np.ndarray, s: np.ndarray) -> float:
     return float(np.max(np.abs(qa - qb) / s[:, None, None]))
 
 
-def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, seed: int = 3) -> dict:
+def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, seed: int = 3, n_seeds: int = 5) -> dict:
     """Q14 (R008, R009): is Sundial's under-dispersion ours or the model's? Our wrapper calls forward() with our
     own RevIN; upstream's notebook calls model.generate(..., num_samples). On full contexts (no NaN, so no
     interpolation) with the same CPU seed, both should give the same samples. Predicted: max |dev| / s < 1e-4
@@ -121,28 +121,43 @@ def sundial_vs_generate(m, dataset: str, L: int, H: int, taus, n: int = 256, see
             xs.append(x)
             tg.append(t)
     x, t = np.stack(xs), np.stack(tg)
-    ours = m.predict_quantiles(x, H, taus, batch_size=n)  # one batch: the same noise layout as one generate call
     levels = np.asarray(taus, float)
-    with torch.no_grad(), torch.random.fork_rng(devices=[]):
-        torch.manual_seed(m.seed)
-        g = m.model.generate(torch.from_numpy(x.astype(np.float32)).to(m.device), max_new_tokens=H,
-                             num_samples=m.num_samples)
-    g = g.double().cpu().numpy()
-    if g.shape != (n, m.num_samples, H):
-        g = g.reshape(n, m.num_samples, H)
-    up = np.moveaxis(np.quantile(g, levels, axis=1, method="linear"), 0, -1)  # (n, H, K)
-    s = m.own_loc_scale(x)[:, 1]
     lo, hi = list(np.round(levels, 6)).index(0.1), list(np.round(levels, 6)).index(0.9)
+    s = m.own_loc_scale(x)[:, 1]
 
     def cov(q, lead=None):
         inn = (t >= q[..., lo]) & (t <= q[..., hi])
         return float(inn.mean() if lead is None else inn[:, lead].mean())
 
-    dev = float(np.max(np.abs(ours - up) / s[:, None, None]))
-    return {"n": n, "max_dev_over_s": dev, "cov80_ours": cov(ours), "cov80_generate": cov(up),
-            "cov80_ours_lead1": cov(ours, 0), "cov80_generate_lead1": cov(up, 0),
-            "median_width80_over_s": float(np.median((ours[..., hi] - ours[..., lo]) / s[:, None])),
-            "pass": dev < 1e-3}
+    # R019 (2026-12-22): the wrapper now gives every window the same base noise (batch independence), so its draws
+    # no longer equal generate()'s position-dependent ones; faithfulness is checked on the distribution over seeds.
+    # Predicted: mean cov80 and median width agree within 2 seed-sd; ours varies more across seeds (shared noise).
+    seed0, rows = m.seed, []
+    try:
+        for sd in range(n_seeds):
+            m.seed = sd
+            ours = m.predict_quantiles(x, H, taus, batch_size=n)
+            with torch.no_grad(), torch.random.fork_rng(devices=[]):
+                torch.manual_seed(sd)
+                g = m.model.generate(torch.from_numpy(x.astype(np.float32)).to(m.device), max_new_tokens=H,
+                                     num_samples=m.num_samples)
+            g = g.double().cpu().numpy().reshape(n, m.num_samples, H)
+            up = np.moveaxis(np.quantile(g, levels, axis=1, method="linear"), 0, -1)  # (n, H, K)
+            rows.append({"seed": sd, "cov80_ours": cov(ours), "cov80_generate": cov(up),
+                         "width80_ours": float(np.median((ours[..., hi] - ours[..., lo]) / s[:, None])),
+                         "width80_generate": float(np.median((up[..., hi] - up[..., lo]) / s[:, None]))})
+    finally:
+        m.seed = seed0
+    a = {k: np.array([r[k] for r in rows]) for k in rows[0] if k != "seed"}
+
+    def agree(k1, k2):
+        sd = np.sqrt((a[k1].var(ddof=1) + a[k2].var(ddof=1)) / n_seeds)
+        return float(abs(a[k1].mean() - a[k2].mean()) / max(sd, 1e-9))
+
+    z_cov, z_w = agree("cov80_ours", "cov80_generate"), agree("width80_ours", "width80_generate")
+    return {"n": n, "n_seeds": n_seeds, "per_seed": rows,
+            **{f"{k}_mean": float(v.mean()) for k, v in a.items()}, **{f"{k}_sd": float(v.std(ddof=1)) for k, v in a.items()},
+            "z_cov80": z_cov, "z_width80": z_w, "pass": bool(z_cov < 2 and z_w < 2)}
 
 
 def chronos3_parity(m, x: np.ndarray, H: int, taus, q: np.ndarray, s: np.ndarray) -> dict:
