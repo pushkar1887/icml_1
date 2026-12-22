@@ -186,13 +186,51 @@ def common_predictions(df: pd.DataFrame, task: str) -> pd.DataFrame:
 
 @lru_cache(maxsize=4)
 def _series(data_dir: str, ds: str):
-    base = ds.split("@")[0]
+    base = ds.split(":")[0].split("@")[0]  # subgroup labels ("d10_finance:exchange") and views read their file
     p = Path(data_dir) / f"{base}.parquet"
     from mnarfm.data import ensure
 
     ensure(p)
     meta = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
     return io.load_series(p), meta.get("entities") or meta.get("entity_names")
+
+
+# --- R14 reporting subgroups (plan.md §9.2) ---------------------------------------------------------------------------
+def subgroup_label(ds: str, entity_name: str, native_ctx: int | None) -> str | None:
+    """The R14 subgroup of one row, reported beside its whole set: D10 per source (exchange / stock), D7's unseen test
+    patients, D2 by native missingness in the context (rows with real gaps in the target are already excluded)."""
+    base = ds.split("@")[0]
+    if base == "d10_finance":
+        return f"{base}:{entity_name.split('/')[0]}"
+    if base == "d07_cgm":
+        return f"{base}:test" if entity_name.startswith("test/") else None
+    if base == "d02_aqs" and native_ctx is not None:
+        return f"{base}:{'ctx_native' if native_ctx > 0 else 'ctx_clean'}"
+    return None
+
+
+def add_subgroups(df: pd.DataFrame, data_dir: str, geom: dict, origin_col: str) -> pd.DataFrame:
+    """Rows of every R14 subgroup appended under the label ``<dataset>:<group>`` (same geometry, same resampling rule as
+    their set), so every table reports them beside the whole set."""
+    if df.empty:
+        return df
+    extra = []
+    for ds, sub in df.groupby("dataset"):
+        base = ds.split("@")[0]
+        if base not in ("d10_finance", "d07_cgm", "d02_aqs"):
+            continue
+        ys, names = _series(data_dir, ds)
+        L = geom.get(ds, (512, 24))[0]
+        keys = sub[["entity", origin_col]].drop_duplicates()
+        lab = {}
+        for e, o in keys.itertuples(index=False):
+            nat = int((~np.isfinite(ys[e][max(o - L, 0) : o])).sum()) if base == "d02_aqs" else None
+            lab[(e, o)] = subgroup_label(ds, str(names[e]), nat)
+        g = pd.Series([lab[(e, o)] for e, o in zip(sub["entity"], sub[origin_col])], index=sub.index)
+        for label, part in sub.groupby(g):
+            extra.append(part.assign(dataset=label))
+            geom.setdefault(label, geom.get(ds, (512, 24)))
+    return pd.concat([df, *extra], ignore_index=True) if extra else df
 
 
 # --- T-fc: H1 four-arm decomposition ---------------------------------------------------------------------------------
@@ -797,6 +835,8 @@ def main():
         pts = complete_cohort(pts, receipt)
     fc = common_predictions(fc, "tfc")
     pts = common_predictions(pts, "tnow")
+    fc = add_subgroups(fc, a.data_dir, geom, "origin")  # R14: D10 per source, D7 unseen patients, D2 native strata
+    pts = add_subgroups(pts, a.data_dir, geom, "onset")
     h1 = h1_table(fc, taus, geom, names_of, rng)
     h2 = h2_table(pts, geom, names_of, rng)
     tables = {"h1": h1, "h3": h3_table(fc, a.data_dir, geom, names_of, rng, eligible_fc=eligible_fc),

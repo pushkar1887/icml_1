@@ -177,3 +177,25 @@ def test_cli_refuses_primary_effect_for_incomplete_model_cohort(tmp_path, monkey
     receipt = pd.read_csv(dest / "cohort.csv")
     assert receipt.query("model == 'missing'").missing_shards.eq(1).all()
     assert not (dest / "h1.csv").read_text().strip()
+
+
+def test_r14_subgroup_labels():
+    """plan.md §9.2 R14: D10 per source, D7 unseen test patients, D2 by native missingness in the context."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("agg_v2_r14", root / "scripts" / "aggregate_v2.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(root / "src"))
+    spec.loader.exec_module(mod)
+    assert mod.subgroup_label("d10_finance", "exchange/3", None) == "d10_finance:exchange"
+    assert mod.subgroup_label("d10_finance", "stock/Volume", None) == "d10_finance:stock"
+    assert mod.subgroup_label("d07_cgm", "test/S11", None) == "d07_cgm:test"
+    assert mod.subgroup_label("d07_cgm", "calibration/S01", None) is None
+    assert mod.subgroup_label("d02_aqs", "06-037-1103-88101-3", 4) == "d02_aqs:ctx_native"
+    assert mod.subgroup_label("d02_aqs", "06-037-1103-88101-3", 0) == "d02_aqs:ctx_clean"
+    assert mod.subgroup_label("d11_pemsbay", "400052", 0) is None
+    from mnarfm import resample
+    assert resample.kind_of("d10_finance:exchange") == resample.kind_of("d10_finance")
