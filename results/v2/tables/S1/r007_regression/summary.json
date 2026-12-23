@@ -9,7 +9,7 @@
   },
   "length": 1024,
   "slope_b": 1.5,
-  "runtime_s": 37.419426918029785,
+  "runtime_s": 76.11709141731262,
   "not_done": [
    "T6 (Gamma bounds)",
    "T7 (lag vs shadow GMM)",
