@@ -216,3 +216,10 @@ def test_auth_kind_is_read_from_the_credential_file(tmp_path):
     assert kaggle_ops.auth_kind("A1", str(wrapped)) == "kgat"
     assert kaggle_ops._token_text(str(bare)) == "KGAT_dummy_value" == kaggle_ops._token_text(str(wrapped))
     assert kaggle_ops.auth_kind("A2") == "json" and kaggle_ops.auth_kind("A6") == "kgat"  # no file: as before
+
+
+def test_slug_turns_dots_into_dashes_like_kaggle():
+    """R021: Kaggle stored units/v2/R021_s1_timesfm2.5.json's kernel as ...-timesfm2-5; status / pull must use that."""
+    from kaggle_ops import slug_for
+
+    assert slug_for("units/v2/R021_s1_timesfm2.5.json", False) == "mnarfm-r021-s1-timesfm2-5"

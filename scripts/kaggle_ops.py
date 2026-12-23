@@ -99,7 +99,7 @@ def slug_for(units: str, smoke_only: bool = False, agg: bool = False, pool: bool
     stem = Path(units).stem.lower()
     if pool:  # one pooled kernel per model: drop the part suffix (R010_S3_b1_sundial_p1 -> ..._sundial)
         stem = re.sub(r"_p\d+$", "", stem)
-    stem = stem.replace("_", "-")
+    stem = stem.replace("_", "-").replace(".", "-")  # Kaggle turns dots into dashes (timesfm2.5 -> timesfm2-5)
     return (f"mnarfm-{'smoke-' if smoke_only else ''}{'agg-' if agg else ''}{'pool-' if pool else ''}{stem}")[:50]
 
 
