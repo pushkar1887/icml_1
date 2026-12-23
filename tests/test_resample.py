@@ -59,3 +59,29 @@ def test_recordings_are_the_unit_for_skab():
     ent = np.repeat(np.arange(32), 10)
     cells = resample.Cells("d12_skab", ent, np.zeros(ent.size), names=names)
     assert cells.n == 4
+
+
+def test_small_sample_interval_is_t_corrected():
+    """S1 (R020): with few independent units the percentile interval under-covers; ci_p(units=G) gives
+    est ± t_{G−1}·se·√(G/(G−1)) and the matching t-test p-value. Two-way (pigeonhole) keeps its percentile interval."""
+    import numpy as np
+    from scipy.stats import t as student_t
+
+    from mnarfm import resample
+
+    rng = np.random.default_rng(0)
+    boots = rng.normal(0.1, 0.05, 4000)
+    lo, hi, p = resample.ci_p(0.1, boots, units=5)
+    se = np.std(boots) * np.sqrt(5 / 4)
+    assert np.isclose(hi - 0.1, student_t.ppf(0.975, 4) * se) and np.isclose(0.1 - lo, hi - 0.1)
+    assert np.isclose(p, 2 * student_t.sf(0.1 / se, 4))
+    plo, phi, _ = resample.ci_p(0.1, boots)
+    assert (hi - lo) > (phi - plo)  # wider than the percentile interval
+    ent = resample.Cells("d07_cgm", np.repeat(np.arange(5), 10), np.zeros(50), None, 512, 24)
+    assert ent.units == 5 and ent.small_sample_units == 5
+    big = resample.Cells("d07_cgm", np.arange(200), np.zeros(200), None, 512, 24)
+    assert big.small_sample_units is None
+    two = resample.Cells("d11_pemsbay", np.repeat(np.arange(4), 30), np.tile(np.arange(30) * 600.0, 4), None, 512, 24)
+    assert two.small_sample_units is None  # pigeonhole is conservative already (R020: 96-99%)
+    mbb = resample.Cells("d09_weather", np.repeat(np.arange(3), 480), np.tile(np.arange(480) * 24.0, 3), None, 512, 24)
+    assert mbb.units == int(np.ceil(480 / mbb.k))

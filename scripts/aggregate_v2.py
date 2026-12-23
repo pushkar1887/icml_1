@@ -102,14 +102,19 @@ def ratio_stats(cells, num, den, rng, level=0.95):
     d = cells.draw(B_BOOT, rng)
     with np.errstate(divide="ignore", invalid="ignore"):
         boots = cells.apply(d, num) / cells.apply(d, den)
-    lo, hi, p = resample.ci_p(est, boots, level)
+    lo, hi, p = resample.ci_p(est, boots, level, units=cells.small_sample_units)
     return float(est), lo, hi, p, boots
 
 
-def tost(boots, margin=0.02) -> bool:
-    """Two one-sided tests at α = 0.05 ⇔ the 90% bootstrap interval lies inside (−margin, margin)."""
+def tost(boots, margin=0.02, est=None, units=None) -> bool:
+    """Two one-sided tests at α = 0.05 ⇔ the 90% interval lies inside (−margin, margin). With few independent units
+    (``units``, ``Cells.small_sample_units``) the 90% interval is the t-corrected one, as in ``resample.ci_p``: a
+    too-narrow interval would claim equivalence too easily (S1, R020)."""
     if boots is None or not np.isfinite(boots).any():
         return False
+    if units is not None and est is not None and np.isfinite(est):
+        lo, hi, _ = resample.ci_p(est, boots, 0.90, units=units)
+        return bool(stats.tost_equivalent(lo, hi, margin))
     lo, hi = np.nanquantile(boots, [0.05, 0.95])
     return bool(stats.tost_equivalent(lo, hi, margin))
 
@@ -287,7 +292,7 @@ def h1_table(fc: pd.DataFrame, taus, geom: dict, names_of, rng) -> pd.DataFrame:
                 row["base_wql"] = (2 * w[H1_ARMS[z]].sum() / (len(taus) * denominator)
                                    if denominator > 0 else np.nan)
             if term == "placement":
-                row["tost_2pct"] = tost(boots)
+                row["tost_2pct"] = tost(boots, est=est, units=cells.small_sample_units)
                 row["placebo"] = info["mechanism"] == "M0b"
             rows.append(row)
     df = pd.DataFrame(rows)
@@ -393,7 +398,7 @@ def h3_table(fc: pd.DataFrame, data_dir: str, geom: dict, names_of, rng, *, elig
                     with np.errstate(divide="ignore", invalid="ignore"):
                         tail_delta = cells.apply(d, diff * is_t) / cells.apply(d, den * is_t)
                         ordinary_delta = cells.apply(d, diff * is_o) / cells.apply(d, den * is_o)
-                    lo, hi, p = resample.ci_p(est, tail_delta - ordinary_delta)
+                    lo, hi, p = resample.ci_p(est, tail_delta - ordinary_delta, units=cells.small_sample_units)
                 rows.append({"dataset": ds, "tag": tag, "model": model, "task": task, "family": fam,
                              "tail": tail, "tau": float(tau), "reference": ref, "n_events": n_events,
                              "n_independent_events": count, "n_ordinary": int(is_o.sum()),
@@ -553,7 +558,7 @@ def h2_table(pts: pd.DataFrame, geom: dict, names_of, rng) -> pd.DataFrame:
                         ba, bb = cells.apply(d, v * is_a) / na, cells.apply(d, v * is_b) / nb
                         est, boots = (ma / mb, ba / bb) if meas == "msse_ratio" else (ma - mb, ba - bb)
                     null = 1.0 if meas == "msse_ratio" else 0.0
-                    lo, hi, p = resample.ci_p(est - null, boots - null)
+                    lo, hi, p = resample.ci_p(est - null, boots - null, units=cells.small_sample_units)
                     rows.append({"dataset": ds, "model": model, "tag": tag, "reference": ref, "reference_kind": ref_kind,
                                  "task": task, "arm": arm, "family": fam, "calib": info["calib"], "link": info["link"],
                                  "mechanism": info["mechanism"], "direction": info["direction"], "b": info["b"], "m": info["m"],
