@@ -1,0 +1,1 @@
+[{"run_id": "R019_smoke", "config_id": "smoke|d11_pemsbay|tabpfn-ts", "shard_id": 0, "cost": 1, "payload": {"model": "tabpfn-ts", "task": "tfc", "dataset": "data/processed/v2/d11_pemsbay.parquet", "mask": "data/masks/v2/d11_pemsbay/M2a-up_b1_m30_s0.parquet", "L": 512, "H": 12, "taus": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9], "seed_key": "V2", "windows": []}}]

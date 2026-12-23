@@ -136,3 +136,34 @@ def test_check_verdicts():
     assert [r["verdict"] for r in ck.rows] == ["low-power", "fail", "pass"]
     est, se = jackknife_mean(np.arange(40.0), np.repeat(np.arange(20), 2), 20)
     assert est == pytest.approx(19.5) and se > 0
+
+
+def test_anchored_grid_puts_thresholds_on_cell_edges():
+    proc = AR1(0.3, "gpd")
+    for anchors in ([-0.7084], [-0.7426, 1.7664]):
+        g = Grid(proc, max_step=0.0125, anchors=anchors)
+        for c in anchors:
+            assert np.abs(g.edges - c).min() < 1e-9
+        assert abs(g.dy - 0.0125) < 0.0125 * 0.1
+
+
+def test_safe_onsets_drop_rows_that_fall_off_the_grid():
+    proc = AR1(0.9, "t3")
+    g = Grid(proc)
+    y = np.zeros((1, 700))
+    y[0, 599] = 30.0  # a recorded value beyond the grid (±20)
+    rec = np.ones((1, 700), bool)
+    rec[0, 600] = rec[0, 650] = False
+    tg = ref.tnow_targets(rec, 512, 24)
+    kept, n = ref.safe_onsets(tg, y, g, 24)
+    assert n == 1 and list(kept.o) == [650]
+
+
+def test_t_corrected_interval_counts_independent_units():
+    from mnarfm import resample
+
+    c = resample.Cells("d07_cgm", np.repeat(np.arange(5), 4), np.zeros(20), None, 512, 24)
+    assert coverage.independent_units(c) == 5
+    rep = coverage.one_replicate("entity5", 0, coverage.population_intercept(),
+                                 coverage.truths(coverage.population_intercept()), 1, B=200)
+    assert rep["units"] == 5 and rep["mean_t_hi"] - rep["mean_t_lo"] > rep["mean_hi"] - rep["mean_lo"]

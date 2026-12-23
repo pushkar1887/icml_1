@@ -48,6 +48,17 @@ for cmd in SPECIAL.get(EXTRA, []):
     sh(sys.executable, *cmd)
 sh("nvidia-smi")
 os.makedirs(OUT, exist_ok=True)
+# TabPFN-TS reads its licence token from the TABPFN_TOKEN environment variable (src/mnarfm/models/tabpfn_ts.py). On
+# Kaggle the token is a user secret attached to this notebook (Add-ons > Secrets, label TABPFN_TOKEN). It is copied
+# into this process's environment and never printed or written to the outputs.
+if EXTRA == "tabpfn":
+    try:
+        from kaggle_secrets import UserSecretsClient
+
+        os.environ["TABPFN_TOKEN"] = UserSecretsClient().get_secret("TABPFN_TOKEN")
+        print("TabPFN licence token: loaded from the Kaggle secret (value not shown)", flush=True)
+    except Exception as exc:  # the smoke then fails with the wrapper's own message
+        print("TabPFN licence token: not available on this notebook:", type(exc).__name__, flush=True)
 if SMOKE in ("first", "only"):
     # a failed check is recorded in smoke.json and does not stop the units; a model that cannot load does
     r = subprocess.run([sys.executable, f"{DST}/scripts/smoke_model.py", "--units", f"{DST}/{UNITS}", "--out", f"{OUT}/smoke"])

@@ -39,7 +39,7 @@ PRIORITY = {
     "L20_dose_fh": "SHOULD", "H2c_dose_gb": "SHOULD", "H4c_history_b": "SHOULD", "H4c_history_phi": "SHOULD",
     "H4d_markov": "MUST", "H4d_m0_arm": "SHOULD",
     "VAR_T1_exact": "MUST", "VAR_kalman_first": "MUST", "VAR_kalman_all": "SHOULD", "VAR_rates": "MUST",
-    "M3_T1": "MUST", "M3_rate": "MUST", "coverage": "SHOULD",
+    "M3_T1": "MUST", "M3_rate": "MUST", "coverage": "SHOULD", "coverage_t": "SHOULD",
 }
 
 

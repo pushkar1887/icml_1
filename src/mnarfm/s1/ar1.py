@@ -135,12 +135,23 @@ class Grid:
     it each row uses "hat" masses ∫ Λ_k dF (Λ_k the triangle of half-width dy on point k), the second difference of
     the integrated CDF, which keeps every row's mean exactly at φ·y_i."""
 
-    def __init__(self, proc: AR1, max_step: float = 0.05, cells_per_core: int = 8):
+    def __init__(self, proc: AR1, max_step: float = 0.05, cells_per_core: int = 8, anchors=None):
+        """``anchors``: one or two values (a b = ∞ mask's thresholds) placed exactly on cell edges, so every cell is
+        wholly hidden or wholly recorded and no mass is spread across a threshold."""
         lo, hi = GRID_RANGE[proc.law]
         step = min(max_step, proc.innov.core / cells_per_core)
-        n = int(np.ceil((hi - lo) / step)) + 1
         self.proc = proc
-        self.y = np.linspace(lo, hi, n)
+        if not anchors:
+            n = int(np.ceil((hi - lo) / step)) + 1
+            self.y = np.linspace(lo, hi, n)
+        else:
+            c = sorted(float(v) for v in anchors)
+            if len(c) == 2 and c[1] - c[0] > 1e-12:  # both on edges: dy divides their distance
+                step = (c[1] - c[0]) / max(1, int(np.ceil((c[1] - c[0]) / step)))
+            k_lo = int(np.ceil((c[0] - lo) / step))
+            k_hi = int(np.ceil((hi - c[0]) / step))
+            edges = c[0] + step * np.arange(-k_lo, k_hi + 1)
+            self.y = 0.5 * (edges[:-1] + edges[1:])
         self.dy = float(self.y[1] - self.y[0])
         self.edges = np.concatenate([self.y - self.dy / 2, [self.y[-1] + self.dy / 2]])
         self.K = self.rows_at(proc.phi * self.y)

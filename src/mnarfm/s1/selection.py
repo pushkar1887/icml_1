@@ -64,6 +64,21 @@ def p_missing(y, cell: Cell, params: dict) -> np.ndarray:
     return f(params["a"] + cell.b * _score(y, cell.direction))
 
 
+def thresholds(cell: Cell, params: dict) -> list[float] | None:
+    """The values of y where a b = ∞ mask switches (to anchor them on grid cell edges); None for finite b."""
+    if not np.isinf(cell.b):
+        return None
+    t0 = params["threshold_0"]
+    if cell.direction == "up":
+        return [t0]
+    if cell.direction == "down":
+        return [-t0]
+    if cell.direction == "polar":  # y² − 1 > t0  ⇔  |y| > c
+        c = float(np.sqrt(max(t0 + 1.0, 0.0)))
+        return [-c, c]
+    return [-params["threshold_1"], t0]  # balanced: y > t0 or −y > t1
+
+
 def p_missing_cells(grid, cell: Cell, params: dict) -> np.ndarray:
     """P(r = 0 | y) averaged over each grid cell (what the grid predictors and the exact values use)."""
     return grid.cell_average(lambda yy: p_missing(yy, cell, params))

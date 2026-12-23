@@ -4,7 +4,9 @@ checks that the bootstrap reaches nominal 95%".)
 Each replicate draws a D0 panel, masks it with M2a-up (b = 1, m = 30%) whose intercept and statistics are frozen at
 their population values (so π, and therefore the truth, is the same in every replicate), computes two statistics of
 the full-history predictor, and their 95% percentile CIs with ``resample.Cells`` exactly as ``aggregate_v2.py`` does
-(B = 2000). Coverage = the share of replicates whose CI contains the truth.
+(B = 2000). Coverage = the share of replicates whose CI contains the truth. Beside the production percentile interval,
+a candidate small-sample interval is measured: est ± t_{G−1} · se_boot · √(G/(G−1)), G the number of independent
+units the rule draws (R020's first run: 82% coverage with 5 entity clusters, 91.5% with 15).
 
 Statistics (both with exact truths, by Gauss–Hermite quadrature):
 
@@ -29,6 +31,7 @@ import numpy as np
 from scipy.optimize import brentq
 from scipy.special import expit
 from scipy.stats import norm
+from scipy.stats import t as student_t
 
 from .. import masks, resample
 
@@ -108,9 +111,25 @@ def one_replicate(kind: str, rep: int, a: float, truth: dict, seed, B: int = 200
     est_ratio = (cols["c_mis"].sum() / cols["n_mis"].sum()) / (cols["c_all"].sum() / cols["n_all"].sum())
     boot_mean = bs["e_mis"] / bs["n_mis"]
     boot_ratio = (bs["c_mis"] / bs["n_mis"]) / (bs["c_all"] / bs["n_all"])
-    out = {"kind": kind, "rep": rep, "n_cells": int(cells.n if hasattr(cells, "n") else 0)}
+    G = independent_units(cells)
+    out = {"kind": kind, "rep": rep, "n_cells": int(cells.n if hasattr(cells, "n") else 0), "units": G}
+    tq = student_t.ppf(0.975, max(G - 1, 1))
     for name, est, boots in (("mean", est_mean, boot_mean), ("ratio", est_ratio, boot_ratio)):
         lo, hi, _ = resample.ci_p(est, boots)
+        # candidate small-sample interval: est ± t_{G−1} · se_boot · √(G/(G−1)) (measured here, not yet in production)
+        half = tq * float(np.nanstd(boots)) * np.sqrt(G / max(G - 1, 1))
         out.update({f"{name}_est": est, f"{name}_lo": lo, f"{name}_hi": hi,
-                    f"{name}_covered": bool(lo <= truth[name] <= hi)})
+                    f"{name}_covered": bool(lo <= truth[name] <= hi),
+                    f"{name}_t_lo": est - half, f"{name}_t_hi": est + half,
+                    f"{name}_t_covered": bool(est - half <= truth[name] <= est + half)})
     return out
+
+
+def independent_units(cells) -> int:
+    """How many independent units a resampling rule draws: clusters (entity / group), moving blocks (mbb), or the
+    smaller margin of the pigeonhole design (two-way)."""
+    if cells.kind == "twoway":
+        return int(min(cells.n_e, cells.n_t))
+    if cells.kind == "mbb":
+        return int(np.ceil(cells.n / max(cells.k, 1)))
+    return int(cells.n)

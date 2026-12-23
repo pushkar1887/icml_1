@@ -73,10 +73,39 @@ def tnow_targets(rec: np.ndarray, L: int, H: int, cap: int | None = None, rng=No
     if cap is not None and e.size > cap:
         pick = np.sort((rng or np.random.default_rng(0)).choice(e.size, cap, replace=False))
         e, o, h = e[pick], o[pick], h[pick]
+    return _targets(e, o, h, H)
+
+
+def _targets(e, o, h, H) -> Targets:
     ncap = np.minimum(h, H)
     onset = np.repeat(np.arange(e.size), ncap)
     k = np.arange(onset.size) - np.repeat(np.concatenate([[0], np.cumsum(ncap)[:-1]]), ncap)
     return Targets(e, o, h, ncap, onset, k)
+
+
+SAFE_TRUNCATION = 1e-4  # largest share of a first-step kernel row allowed to fall past the grid ends
+
+
+def safe_mask(tg: Targets, y: np.ndarray, grid: Grid, pre: np.ndarray | None = None) -> np.ndarray:
+    """Per onset: does its first-step kernel row lie on the grid? The mass of the innovation law shifted to φ·a that
+    falls past the grid ends must stay below ``SAFE_TRUNCATION``. With heavy tails (t₃, GPD) a few recorded values per
+    million lie so far out that the whole row would fall off the grid; such onsets are excluded from every reference
+    (and from the TSFM decomposition) and counted."""
+    pre = np.zeros(tg.e.size, np.int64) if pre is None else np.asarray(pre, np.int64)
+    mu = grid.proc.phi * y[tg.e, tg.o - 1 - pre]
+    inn = grid.proc.innov
+    return (inn.cdf(grid.edges[0] - mu) + 1.0 - inn.cdf(grid.edges[-1] - mu)) < SAFE_TRUNCATION
+
+
+def select(tg: Targets, keep: np.ndarray, H: int) -> Targets:
+    """The targets of the onsets where ``keep`` is True."""
+    return _targets(tg.e[keep], tg.o[keep], tg.h[keep], H)
+
+
+def safe_onsets(tg: Targets, y: np.ndarray, grid: Grid, H: int) -> tuple[Targets, int]:
+    """(targets of the safe onsets, number of onsets excluded)."""
+    ok = safe_mask(tg, y, grid)
+    return select(tg, ok, H), int((~ok).sum())
 
 
 # --- summaries of a predictive distribution ----------------------------------------------------------------------
@@ -156,6 +185,13 @@ def _flags(y, q):
     return y > q[:, Q90], y < q[:, Q10]
 
 
+def qcrps(q: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The CRPS a TSFM gets from its 9 quantiles: 2·mean pinball over 0.1…0.9 (a truncated CRPS, metrics.py), so the
+    references can be compared with the TSFMs on the same footing."""
+    d = y[:, None] - q
+    return 2.0 * np.maximum(TAUS * d, (TAUS - 1.0) * d).mean(axis=1)
+
+
 # --- the predictors ------------------------------------------------------------------------------------------------
 def full_history(y: np.ndarray, te: np.ndarray, t: np.ndarray, grid: Grid, crps_tab: InnovationCRPS) -> dict:
     """(i): the predictive of y_t is the innovation law shifted to φ·y_{t−1}, with the true y_{t−1}."""
@@ -164,8 +200,8 @@ def full_history(y: np.ndarray, te: np.ndarray, t: np.ndarray, grid: Grid, crps_
     yt = y[te, t]
     q = mu[:, None] + innov.ppf(TAUS)[None, :]
     above, below = _flags(yt, q)
-    return {"err": mu - yt, "crps": crps_tab(yt - mu), "pit": innov.cdf(yt - mu), "above90": above, "below10": below,
-            "z2": (yt - mu) ** 2 / innov.s**2}
+    return {"err": mu - yt, "err50": q[:, 4] - yt, "crps": crps_tab(yt - mu), "qcrps": qcrps(q, yt),
+            "pit": innov.cdf(yt - mu), "above90": above, "below10": below, "z2": (yt - mu) ** 2 / innov.s**2}
 
 
 def gap_references(y: np.ndarray, tg: Targets, grid: Grid, D: np.ndarray, pre: np.ndarray | None = None,
@@ -182,7 +218,7 @@ def gap_references(y: np.ndarray, tg: Targets, grid: Grid, D: np.ndarray, pre: n
     pre = np.zeros(tg.e.size, np.int64) if pre is None else np.asarray(pre, np.int64)
     a = y[tg.e, tg.o - 1 - pre]
     tstart = np.concatenate([[0], np.cumsum(tg.ncap)[:-1]])
-    out = {p: {q: np.empty(n_t) for q in ("err", "crps", "pit", "z2")} for p in ("gb", "or")}
+    out = {p: {q: np.empty(n_t) for q in ("err", "err50", "crps", "qcrps", "pit", "z2")} for p in ("gb", "or")}
     for p in out:
         out[p]["above90"] = np.empty(n_t, bool)
         out[p]["below10"] = np.empty(n_t, bool)
@@ -212,7 +248,9 @@ def gap_references(y: np.ndarray, tg: Targets, grid: Grid, D: np.ndarray, pre: n
                     disc = max(disc, float(np.abs(s["mean"] - exact_mean).max()))
                 o = out[name]
                 o["err"][pos] = mean - yt
+                o["err50"][pos] = s["q"][:, 4] - yt  # median error (TSFMs are scored on their median)
                 o["crps"][pos] = s["crps"]
+                o["qcrps"][pos] = qcrps(s["q"], yt)
                 o["pit"][pos] = s["pit"]
                 o["z2"][pos] = (yt - s["mean"]) ** 2 / s["var"]
                 o["above90"][pos], o["below10"][pos] = _flags(yt, s["q"])

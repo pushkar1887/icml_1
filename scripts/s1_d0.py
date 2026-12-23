@@ -50,10 +50,20 @@ from mnarfm.s1.checks import TOL, Checks, jackknife_mean, jackknife_moments, spe
 
 SEED = 20261223  # S1 V2 seed (frozen before the run)
 L, H = 512, 24  # D0's context and horizon (plan.md §9.2)
+FINE_STEP = 0.0125  # grid step for b = ∞ cells, whose thresholds sit on cell edges (see cell_grid)
 SIZES = {  # series, length, onsets per cell, onsets for the H4d arms
     "full": dict(S=400, T=4096, cap=30000, cap_h4d=4000, var_S=200, m3_S=200, cov_R=1000),
     "quick": dict(S=16, T=2048, cap=3000, cap_h4d=600, var_S=16, m3_S=16, cov_R=40),
 }
+
+
+def cell_grid(grid: Grid, cell: sel.Cell, params: dict) -> Grid:
+    """The grid for one mask cell. Finite b: the AR(1)'s standard grid. b = ∞: a grid 4× finer with the mask's
+    threshold(s) on cell edges, so no cell straddles a threshold (exceedance shares jump at a threshold, and with
+    t₃ / GPD at small φ the hidden region can be a few cells wide; found in R020's first run)."""
+    if not np.isinf(cell.b):
+        return grid
+    return Grid(grid.proc, max_step=FINE_STEP, anchors=sel.thresholds(cell, params))
 
 
 def b_label(b: float) -> str:
@@ -89,19 +99,21 @@ def run_ar1(phi: float, law: str, sz: dict, quick: bool) -> tuple[list[dict], Ch
         # 1. the mask, from the production generator
         rec, prm = sel.make_mask(y, cell, mseed)
         n_l21 = sel.l21_mismatches(y, rec, cell, prm, mseed)
-        D = sel.p_missing_cells(grid, cell, prm)
+        g = cell_grid(grid, cell, prm)
+        D = sel.p_missing_cells(g, cell, prm)
         # 2. exact population values
-        pop = exact.population(grid, D, H, q10, q90)
-        # 3. T-now targets
+        pop = exact.population(g, D, H, q10, q90)
+        # 3. T-now targets (onsets whose first kernel row would fall off the grid are excluded and counted)
         tg = ref.tnow_targets(rec, L, H, cap=sz["cap"], rng=masks.rng_for(SEED, "s1-onsets", phi, law, cell.tag))
+        tg, n_unsafe = ref.safe_onsets(tg, y, g, H)
         te = tg.te
         # 4. the three references on the targets; the full-history predictor also on every masked point
-        fh = ref.full_history(y, te, tg.t, grid, crps_tab)
-        gr = ref.gap_references(y, tg, grid, D)
+        fh = ref.full_history(y, te, tg.t, g, crps_tab)
+        gr = ref.gap_references(y, tg, g, D)
         gb, orc = gr["gb"], gr["or"]
         es, ts = np.nonzero(~rec[:, 1:])
         ts = ts + 1
-        fh_all = ref.full_history(y, es, ts, grid, crps_tab)
+        fh_all = ref.full_history(y, es, ts, g, crps_tab)
         # 5. the cell's numbers (jackknife s.e. over series) and its checks
         J = lambda v, ser=te: jackknife_mean(v, ser, S)  # noqa: E731
         m_hat = float((~rec).mean())
@@ -109,6 +121,7 @@ def run_ar1(phi: float, law: str, sz: dict, quick: bool) -> tuple[list[dict], Ch
                "m": cell.m, "link": cell.link, "tag": cell.tag, "m_realised": m_hat,
                "m_expected": prm.get("expected_m", np.nan), "m_sd": prm.get("sd_m", np.nan), "l21_mismatches": n_l21,
                "n_masked": int(es.size), "n_onsets": int(tg.e.size), "n_targets": int(len(tg)),
+               "n_onsets_excluded": n_unsafe, "grid_points": g.n, "grid_step": g.dy,
                "gb_mean_discretisation": gr["gb_mean_discretisation"], **{f"exact_{k}": v for k, v in pop.items()}}
         row["t1_all"], row["t1_all_se"] = jackknife_mean(fh_all["err"], es, S)
         row["above_fh_all"], row["above_fh_all_se"] = jackknife_mean(fh_all["above90"], es, S)
@@ -121,7 +134,7 @@ def run_ar1(phi: float, law: str, sz: dict, quick: bool) -> tuple[list[dict], Ch
                     "rec_var_se": rec_mom["var_se"], "mis_mean": mis_mom["mean"], "mis_mean_se": mis_mom["mean_se"],
                     "n_points": int(rec.size)})
         for name, p in (("fh", fh), ("gb", gb), ("or", orc)):
-            for q in ("err", "crps", "above90", "below10", "z2"):
+            for q in ("err", "err50", "crps", "above90", "below10", "z2"):
                 row[f"{name}_{q}"], row[f"{name}_{q}_se"] = J(p[q])
         row["hist"], row["hist_se"] = J(gb["err"] - fh["err"])  # H4c history term
         row["crps_gb_minus_or"], row["crps_gb_minus_or_se"] = J(gb["crps"] - orc["crps"])
@@ -237,7 +250,8 @@ def _h4d_reference_arms(ck: Checks, case0: str, proc: AR1, grid: Grid, y: np.nda
                  for b in ((1.0,) if quick else (1.0, float("inf")))]:
         mseed = (SEED, "s1-mask", phi, proc.law, cell.m)
         rec, prm = sel.make_mask(y, cell, mseed)
-        D = sel.p_missing_cells(grid, cell, prm)
+        g = cell_grid(grid, cell, prm)
+        D = sel.p_missing_cells(g, cell, prm)
         tg = ref.tnow_targets(rec, L, H, cap=sz["cap_h4d"], rng=masks.rng_for(SEED, "s1-h4d", phi, proc.law, cell.tag))
         key = (SEED, cell.tag)
         lost_c, pre_b = 0, np.zeros(tg.e.size, np.int64)
@@ -251,8 +265,10 @@ def _h4d_reference_arms(ck: Checks, case0: str, proc: AR1, grid: Grid, y: np.nda
         case = f"{case0},{cell.tag}"
         ck.add("H4d_markov", case, "onsets whose C context loses the point before the onset", 0, lost_c, 0, 0, kind="eq",
                note="0 ⇒ the references' C and D forecasts are identical (D − C = 0 exactly)")
-        crps_d = ref.gap_references(y, tg, grid, D)["gb"]["crps"]
-        crps_b = ref.gap_references(y, tg, grid, D, pre=pre_b)["gb"]["crps"]
+        ok = ref.safe_mask(tg, y, g) & ref.safe_mask(tg, y, g, pre=pre_b)
+        tg, pre_b = ref.select(tg, ok, H), pre_b[ok]
+        crps_d = ref.gap_references(y, tg, g, D)["gb"]["crps"]
+        crps_b = ref.gap_references(y, tg, g, D, pre=pre_b)["gb"]["crps"]
         dlt, se = jackknife_mean(crps_b - crps_d, tg.te, y.shape[0])
         lost = f"{int((pre_b > 0).sum())} of {pre_b.size} B contexts lose it"
         if phi == 0:  # the past carries no information: the arms cannot differ
@@ -381,10 +397,15 @@ def run_coverage(sz: dict, quick: bool) -> tuple[list[dict], Checks, dict]:
         for stat in ("mean", "ratio"):
             c = float(g[f"{stat}_covered"].mean())
             width = float((g[f"{stat}_hi"] - g[f"{stat}_lo"]).mean())
-            rows.append({"kind": kind, "statistic": stat, "truth": truth[stat], "coverage": c, "binomial_se": se,
-                         "mean_width": width, "mean_estimate": float(g[f"{stat}_est"].mean()), "replicates": R})
-            ck.add("coverage", f"{kind},{stat}", "95% CI coverage ≥ 95% − 3 s.e.", 0.95, c, se, 3.0, kind="ge",
-                   note=f"mean width {width:.4f}; over-coverage is conservative, not a failure")
+            ct = float(g[f"{stat}_t_covered"].mean())
+            width_t = float((g[f"{stat}_t_hi"] - g[f"{stat}_t_lo"]).mean())
+            rows.append({"kind": kind, "statistic": stat, "truth": truth[stat], "units": int(g["units"].iloc[0]),
+                         "coverage": c, "binomial_se": se, "mean_width": width, "coverage_t": ct,
+                         "mean_width_t": width_t, "mean_estimate": float(g[f"{stat}_est"].mean()), "replicates": R})
+            ck.add("coverage", f"{kind},{stat}", "95% CI coverage ≥ 95% − 3 s.e. (production percentile)", 0.95, c,
+                   se, 3.0, kind="ge", note=f"mean width {width:.4f}; over-coverage is conservative, not a failure")
+            ck.add("coverage_t", f"{kind},{stat}", "95% CI coverage ≥ 95% − 3 s.e. (t-corrected candidate)", 0.95,
+                   ct, se, 3.0, kind="ge", note=f"mean width {width_t:.4f}; G = {int(g['units'].iloc[0])} units")
     return rows, ck, {"R": R, "truth": truth, "intercept": a, "replicates": df.to_dict(orient="list")}
 
 

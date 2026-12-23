@@ -56,6 +56,7 @@ EXPLAIN = {
     "M3_rate": "generative M3 meets its rate law",
     "M3_T1": "T1 holds under latent-regime selection with the induced recording probability",
     "coverage": "the production bootstrap's 95% CIs cover the known truth ≥ 95% − 3 s.e.",
+    "coverage_t": "the candidate t-corrected interval (t_{G−1}, factor √(G/(G−1))) covers ≥ 95% − 3 s.e.",
 }
 
 
@@ -167,9 +168,11 @@ def report_md(checks, by, cells, regression, must_fail, must_low) -> str:
     if "coverage" in cells:
         c = cells["coverage"]
         L += ["## Bootstrap coverage (production `resample.Cells`, B = 2000)", "",
-              "| Panel | Statistic | Coverage | Binomial s.e. | Mean CI width |", "|---|---|---|---|---|"]
+              "| Panel | Statistic | Units G | Coverage (production) | Width | Coverage (t-corrected) | Width | Binomial s.e. |",
+              "|---|---|---|---|---|---|---|---|"]
         for _, r in c.iterrows():
-            L.append(f"| {r.kind} | {r.statistic} | {r.coverage:.3f} | {r.binomial_se:.3f} | {r.mean_width:.4f} |")
+            L.append(f"| {r.kind} | {r.statistic} | {r.units} | {r.coverage:.3f} | {r.mean_width:.4f} | {r.coverage_t:.3f} | "
+                     f"{r.mean_width_t:.4f} | {r.binomial_se:.3f} |")
         L.append("")
     if "m3" in cells:
         L += ["## Generative M3", "", "| b | m | T1 predicted | T1 measured | s.e. |", "|---|---|---|---|---|"]
