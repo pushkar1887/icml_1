@@ -1,7 +1,12 @@
 name: theory
-# S1 theory checks on D0-type simulations (plan.md §5.3, §11 S1 row): predicted vs measured with Monte-Carlo SE.
-# CPU only. Commits results/$VERSION/tables/S1 (CSV per check + summary.json; v1 tables are archived in results/v1); failures of SHOULD checks are findings,
-# so the job fails only if a MUST check fails (T1, history decomposition and iteration, T2 scale).
+# Stage S1 on D0 (plan.md §11 S1 row; code in src/mnarfm/s1, scripts/s1_d0.py, scripts/s1_report.py), CPU only.
+#   ar1        one job per AR(1): φ ∈ {0, 0.3, 0.9, 0.98} × innovations {gauss, t3, gpd}; every M2a cell, the three
+#              H4c reference predictors, the exact laws, the b-sweep shapes and H4d's arms for the references
+#   blocks     D0-VAR (H12's law), generative M3, bootstrap coverage
+#   regression V1's T1–T5 checks (scripts/theory_checks.py) re-run at this commit
+#   report     merges everything into results/v2/tables/S1 (checks.csv, cells_*.csv, coverage.csv, summary.json,
+#              S1_report.md) and commits it in full mode. The run fails only if a MUST check signals a bug
+#              (outside its tolerance with |z| >= 4); low-power rows are reported, not failed.
 on:
   workflow_dispatch:
     inputs:
@@ -14,11 +19,17 @@ permissions:
 
 env:
   VERSION: v2
+  PYTHONUTF8: "1"
 
 jobs:
-  theory:
+  ar1:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        phi: ["0", "0.3", "0.9", "0.98"]
+        law: [gauss, t3, gpd]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,31 +37,107 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -e .[dev]
-      - name: Run S1 checks
+      - name: S1 ar1 phi=${{ matrix.phi }} ${{ matrix.law }}
         run: |
           FLAG=""; [ "${{ inputs.mode }}" = "quick" ] && FLAG="--quick"
-          python scripts/theory_checks.py $FLAG --out "results/$VERSION/tables/S1" | tee results_S1_log.txt
-      - name: Fail if a MUST check failed
+          python scripts/s1_d0.py ar1 --phi ${{ matrix.phi }} --law ${{ matrix.law }} --out parts $FLAG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-ar1-${{ matrix.phi }}-${{ matrix.law }}
+          path: parts
+
+  blocks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [var, m3, coverage]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .[dev]
+      - name: S1 ${{ matrix.block }}
         run: |
-          python - <<'EOF'
-          import json, os, sys
-          s = json.load(open(f"results/{os.environ['VERSION']}/tables/S1/summary.json"))
-          must = ["T1_bias", "T1_pit", "H_decomp", "H_iter", "T2_scale"]
-          bad = [k for k in must if not s["checks"].get(k, {}).get("pass")]
-          print("MUST:", {k: s["checks"].get(k, {}).get("pass") for k in must})
-          sys.exit(1 if bad else 0)
-          EOF
+          FLAG=""; [ "${{ inputs.mode }}" = "quick" ] && FLAG="--quick"
+          python scripts/s1_d0.py ${{ matrix.block }} --out parts $FLAG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.block }}
+          path: parts
+
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .[dev]
+      - name: V1 T1-T5 checks at this commit (R007 regression)
+        run: |
+          FLAG=""; [ "${{ inputs.mode }}" = "quick" ] && FLAG="--quick"
+          mkdir -p regression
+          python scripts/theory_checks.py $FLAG --out regression | tee regression/log.txt || true
+          test -f regression/summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regression
+          path: regression
+
+  report:
+    needs: [ar1, blocks, regression]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .[dev]
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: regression
+          path: regression
+        continue-on-error: true
+      - name: Merge into results/${{ env.VERSION }}/tables/S1
+        run: |
+          OUT="results/$VERSION/tables/S1"
+          [ "${{ inputs.mode }}" = "quick" ] && OUT="results_S1_quick"
+          python scripts/s1_report.py --parts parts --regression regression --out "$OUT"
+          if [ -d regression ]; then mkdir -p "$OUT/r007_regression" && cp regression/*.csv regression/summary.json "$OUT/r007_regression/" 2>/dev/null || true; fi
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          cat "$OUT/S1_report.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: S1-${{ inputs.mode }}-${{ github.run_id }}
-          path: |
-            results/${{ env.VERSION }}/tables/S1
-            results_S1_log.txt
+          path: ${{ env.OUT }}
       - name: Commit tables
         if: inputs.mode == 'full'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "results/$VERSION/tables/S1"
-          git diff --cached --quiet || git commit -m "theory: S1 checks (run ${{ github.run_id }})"
-          git push
+          git diff --cached --quiet || git commit -m "theory: S1 on D0 (run ${{ github.run_id }})"
+          git pull --rebase --autostash && git push
+      - name: Fail if a MUST check signals a bug
+        run: |
+          python - <<'EOF'
+          import json, os
+          s = json.load(open(os.path.join(os.environ["OUT"], "summary.json")))
+          print("checks", s["checks"], "passed", s["passed"], "MUST bug signals", s["must_failures"],
+                "MUST low-power", s["must_low_power"], "R007 regression", s.get("r007_regression"))
+          raise SystemExit(1 if s["must_failures"] else 0)
+          EOF

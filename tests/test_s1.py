@@ -1,0 +1,138 @@
+"""Unit tests for the S1 package (src/mnarfm/s1): each pins one exact property the S1 checks rely on."""
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+from scipy.special import expit
+from scipy.stats import norm
+
+from mnarfm import windows
+from mnarfm.masks import rng_for
+from mnarfm.s1 import coverage, exact, regime
+from mnarfm.s1 import references as ref
+from mnarfm.s1 import selection as sel
+from mnarfm.s1 import var as d0var
+from mnarfm.s1.ar1 import AR1, Grid
+from mnarfm.s1.checks import Checks, jackknife_mean
+
+
+def test_gaussian_grid_has_the_exact_stationary_law():
+    g = Grid(AR1(0.9, "gauss"))
+    gn = norm.pdf(g.y)
+    assert np.abs(g.g - gn / gn.sum()).max() < 1e-12
+
+
+@pytest.mark.parametrize("law", ["gauss", "t3", "gpd"])
+def test_integrated_cdf_matches_quadrature(law):
+    inn = AR1(0.9, law).innov
+    lo = float(inn.ppf(1e-12))  # start at the support's lower end: adaptive quadrature misses GPD's narrow support
+    for x in (-0.2, 0.0, 0.5):
+        num = quad(lambda u: float(inn.cdf(u)), lo, x, limit=400)[0]
+        assert abs(float(inn.integrated_cdf(np.array([x]))[0]) - num) < 1e-5
+
+
+def test_gpd_hat_kernel_keeps_every_row_mean():
+    g = Grid(AR1(0.98, "gpd"))
+    inner = np.abs(g.y) < 4
+    assert np.abs((g.K @ g.y - 0.98 * g.y)[inner]).max() < 1e-5
+    assert abs(g.g @ g.y) < 1e-3  # no drift of the stationary mean
+
+
+def test_summaries_match_gaussian_closed_forms():
+    g = Grid(AR1(0.0, "gauss"))
+    P = g.rows_at(np.array([0.3, -0.5]))  # N(mu, 1) on the grid
+    yv = np.array([1.1, -2.0])
+    s = ref.summarise_rows(P, g, yv)
+    z = yv - np.array([0.3, -0.5])
+    crps = z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / np.sqrt(np.pi)
+    assert np.allclose(s["crps"], crps, atol=2e-4)
+    assert np.allclose(s["pit"], norm.cdf(z), atol=2e-4)
+    assert np.allclose(s["q"][:, ref.Q90], np.array([0.3, -0.5]) + norm.ppf(0.9), atol=2e-3)
+    tab = ref.InnovationCRPS(AR1(0.0, "gauss").innov)
+    assert np.allclose(tab(z), crps, atol=1e-5)
+
+
+@pytest.mark.parametrize("cell", [sel.Cell("up", 1.5, 0.3), sel.Cell("polar", 1.0, 0.1), sel.Cell("down", float("inf"), 0.3),
+                                  sel.Cell("balanced", 1.0, 0.3), sel.Cell("balanced", float("inf"), 0.3),
+                                  sel.Cell("up", 0.5, 0.3, "probit")])
+def test_p_missing_reproduces_the_production_masks(cell):
+    y = AR1(0.9, "gauss").simulate(4, 600, rng_for(1, "t"))
+    rec, prm = sel.make_mask(y, cell, (3, cell.m))
+    assert sel.l21_mismatches(y, rec, cell, prm, (3, cell.m)) == 0
+
+
+def test_t1_term_equals_steins_formula():
+    """φ = 0: T1 term (prediction − truth) = −E[D'(y)]/m with D = σ(a + b y), y ~ N(0, 1)."""
+    g = Grid(AR1(0.0, "gauss"))
+    a, b = -1.0, 1.0
+    D = g.cell_average(lambda yy: expit(a + b * yy))
+    pop = exact.population(g, D, 24, *norm.ppf([0.1, 0.9]))
+    x, w = np.polynomial.hermite_e.hermegauss(80)
+    w = w / w.sum()
+    d = expit(a + b * x)
+    assert abs(pop["t1_all"] - (-b * w @ (d * (1 - d)) / (w @ d))) < 2e-4
+    assert pop["bias_or"] == 0.0
+
+
+def test_oracle_equals_gapblind_when_selection_is_random():
+    proc = AR1(0.9, "gauss")
+    g = Grid(proc)
+    y = proc.simulate(3, 1500, rng_for(2, "t"))
+    rec = rng_for(4, "r").random(y.shape) > 0.3
+    tg = ref.tnow_targets(rec, 100, 24)
+    out = ref.gap_references(y, tg, g, np.full(g.n, 0.3))
+    assert np.allclose(out["or"]["crps"], out["gb"]["crps"], atol=1e-12)
+    assert out["gb_mean_discretisation"] < 1e-6
+
+
+def test_kalman_identities():
+    phi, rho = 0.9, 0.7
+    from mnarfm.data.d00_var import pair
+
+    Y, X = map(np.stack, zip(*[pair(800, phi, rho, rng_for(5, i)) for i in range(3)]))
+    rec = rng_for(6, "r").random(Y.shape) > 0.3
+    tg = ref.tnow_targets(rec, 50, 24)
+    first = tg.k == 0
+    km, _ = d0var.kalman_nowcast(Y, rec, X, np.ones_like(rec), phi, rho)
+    fh = d0var.full_history_mc(Y, X, phi, rho, tg.te, tg.t)
+    assert np.abs(km[tg.te, tg.t][first] - fh[first]).max() < 1e-9
+    ku, _ = d0var.kalman_nowcast(Y, rec, None, None, phi, rho)  # U mode = AR(1) gap-blind
+    assert np.allclose(ku[tg.te, tg.t], phi ** (tg.k + 1) * Y[tg.te, tg.o[tg.onset] - 1], atol=1e-9)
+
+
+def test_hamilton_covariance_vanishes_without_selection():
+    y, s = regime.simulate(2, 300, rng_for(7, "m3"))
+    q = np.array([0.3, 0.3])
+    hf = regime.hamilton(y, q)
+    assert np.nanmax(np.abs(hf["cov"])) < 1e-12
+
+
+def test_shape_matched_arm_keeps_the_onsets_neighbour():
+    """H4d on D0 rests on this: arm C never removes the point just before a T-now onset."""
+    rng = rng_for(8, "c")
+    for k in range(200):
+        r = rng.random(64) > 0.3
+        r[-1] = True  # an onset follows a recorded point
+        c = windows.matched_blocks_context(r, np.ones(64, bool), seed=9, window_key=k)
+        assert c[-1] and c.sum() == r.sum()
+
+
+def test_coverage_truth_matches_simulation():
+    a = coverage.population_intercept()
+    t = coverage.truths(a)
+    proc = AR1(0.9, "gauss")
+    y = proc.simulate(200, 4000, rng_for(10, "cov"))
+    u = rng_for(11, "u").random(y.shape)
+    miss = u[:, 1:] < expit(a + y[:, 1:])
+    err = (0.9 * y[:, :-1] - y[:, 1:])[miss]
+    assert abs(err.mean() - t["mean"]) < 0.01
+
+
+def test_check_verdicts():
+    ck = Checks()
+    ck.add("T1_all", "c", "q", 0.0, 0.03, 0.02, 0.02)  # outside, |z| = 1.5: low power
+    ck.add("T1_all", "c", "q", 0.0, 0.03, 0.005, 0.02)  # outside, |z| = 6: a bug signal
+    ck.add("T1_all", "c", "q", 0.0, 0.01, 0.005, 0.02)
+    assert [r["verdict"] for r in ck.rows] == ["low-power", "fail", "pass"]
+    est, se = jackknife_mean(np.arange(40.0), np.repeat(np.arange(20), 2), 20)
+    assert est == pytest.approx(19.5) and se > 0
