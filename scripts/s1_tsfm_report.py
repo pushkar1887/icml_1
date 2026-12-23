@@ -15,7 +15,8 @@ Tables (biases in units of the series' sd; prediction − truth; s.e. by a delet
                 each reference (the same truncated score for all).
 * ``h2c.csv``   per model × group × direction × m: the TSFM's distortion over b and Spearman's ρ with b (with and without
                 b = 0): |median bias| for up / down; U + L, the excess exceedance over b = 0, for polar.
-* ``h4d.csv``   per model × cell with the four histories: CRPS under full / m0 / m0b / mnar and the contrasts
+* ``h4d.csv``   per model × cell × series group (φ; group "all" pools them) with the four histories: CRPS under
+                full / m0 / m0b / mnar and the contrasts
                 (mnar − m0b)/m0b — on D0 the references give exactly 0 here (plan.md §19), so any value is the network
                 reading the selected context — and (m0b − m0)/m0.
 """
@@ -39,6 +40,15 @@ from mnarfm.s1.checks import jackknife_mean, spearman
 
 TAUS = np.round(np.arange(1, 10) / 10, 2)
 REF = "results/v2/tables/S1/tsfm_targets_reference.parquet"
+
+
+def jk(values, entity) -> tuple[float, float]:
+    """Mean and delete-one-block jackknife s.e. over the series present in this cell.
+
+    The series are renumbered 0..n-1 first: a cell holds one φ group (40 of the 240 series), and blocking the global
+    ids would leave only ~4 of the 20 blocks populated (a ~3-df s.e.; fixed 2026-12-23, R021)."""
+    codes, uniq = pd.factorize(np.asarray(entity), sort=True)
+    return jackknife_mean(values, codes, len(uniq))
 
 
 def load_runs(dirs: list[str]) -> pd.DataFrame:
@@ -76,7 +86,6 @@ def main(argv=None):
     ref["m"] = ref["mask"].str.extract(r"_m(\d+)$")[0].astype(int) / 100
     runs = tsfm_scores(load_runs(a.runs))
     key = ["mask_tag", "entity", "onset", "step"]
-    n_series = int(ref.entity.max()) + 1
 
     # --- H4c on the MNAR history -----------------------------------------------------------------------------------
     rows = []
@@ -84,7 +93,7 @@ def main(argv=None):
     if len(mn) and not np.allclose(mn.y, mn.y_ref, atol=1e-6):
         raise SystemExit("targets do not match the references (y differs)")
     for (model, tag, grp), g in mn.groupby(["model", "mask_tag", "group"]):
-        J = lambda v: jackknife_mean(v, g.entity.to_numpy(), n_series)  # noqa: E731
+        J = lambda v: jk(v, g.entity.to_numpy())  # noqa: E731
         sel_t, sel_se = J(g.fh_err50)
         hist, hist_se = J(g.gb_err50 - g.fh_err50)
         merr, merr_se = J(g.err50 - g.gb_err50)
@@ -119,16 +128,21 @@ def main(argv=None):
     pd.DataFrame(rows).to_csv(dest / "h2c.csv", index=False)
 
     # --- H4d: the four histories -----------------------------------------------------------------------------------
+    # one row per model × mask × series group (φ), plus a pooled row (group "all")
     rows = []
     four = runs[runs.arm.isin(["full", "m0", "m0b", "mnar"])]
-    for (model, tag), g in four.groupby(["model", "mask_tag"]):
+    four = four.merge(ref[["entity", "group", "phi"]].drop_duplicates("entity"), on="entity")
+    by_group = [((model, tag, str(grp), phi), g) for (model, tag, grp, phi), g in four.groupby(["model", "mask_tag", "group", "phi"])]
+    pooled = [((model, tag, "all", np.nan), g) for (model, tag), g in four.groupby(["model", "mask_tag"])]
+    for (model, tag, grp, phi), g in by_group + pooled:
         if g.arm.nunique() < 4:
             continue
         w = g.pivot_table(index=["entity", "onset", "step"], columns="arm", values="crps").dropna()
         ent = w.index.get_level_values("entity").to_numpy()
-        r = {"model": model, "mask": tag, "targets": len(w), **{f"crps_{k}": w[k].mean() for k in ("full", "m0", "m0b", "mnar")}}
+        r = {"model": model, "mask": tag, "group": grp, "phi": phi, "targets": len(w),
+             **{f"crps_{k}": w[k].mean() for k in ("full", "m0", "m0b", "mnar")}}
         for name, num, den in (("placement_D_minus_C", "mnar", "m0b"), ("structure_C_minus_B", "m0b", "m0")):
-            est, se = jackknife_mean(w[num] - w[den], ent, n_series)
+            est, se = jk(w[num] - w[den], ent)
             r[name] = est / w[den].mean()
             r[f"{name}_se"] = se / w[den].mean()
         rows.append(r)

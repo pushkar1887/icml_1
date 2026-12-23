@@ -167,3 +167,21 @@ def test_t_corrected_interval_counts_independent_units():
     rep = coverage.one_replicate("entity5", 0, coverage.population_intercept(),
                                  coverage.truths(coverage.population_intercept()), 1, B=200)
     assert rep["units"] == 5 and rep["mean_t_hi"] - rep["mean_t_lo"] > rep["mean_hi"] - rep["mean_lo"]
+
+
+def test_tsfm_report_jackknife_blocks_the_series_present_in_the_cell():
+    """R021: a cell holds one φ group (series 120..159 of 240). Blocking the global ids filled ~4 of 20 blocks."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "s1_tsfm_report.py"
+    spec = importlib.util.spec_from_file_location("s1_tsfm_report", path)
+    rep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rep)
+    rng = np.random.default_rng(0)
+    ent = np.repeat(np.arange(120, 160), 50)
+    v = rng.normal(size=ent.size) + 0.5 * (ent % 7)  # series effects, so the block s.e. matters
+    est, se = rep.jk(v, ent)
+    est0, se0 = jackknife_mean(v, ent - 120, 40)  # the same series numbered 0..39: 20 blocks of 2
+    assert est == pytest.approx(est0) and se == pytest.approx(se0)
+    assert se != pytest.approx(jackknife_mean(v, ent, 240)[1])  # the old call on global ids differs
