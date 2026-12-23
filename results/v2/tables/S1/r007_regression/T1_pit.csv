@@ -1,0 +1,13 @@
+check,priority,case,quantity,predicted,measured,mc_se,tolerance,kind,diff,z,se_ok,passed,note
+T1_pit,MUST,"phi=0.5,m=0.1",pit_max_bin_error,0.0,0.0007059447498185545,0.0007051656659779257,0.01,abs,0.0007059447498185545,1.0011048238424205,True,True,max over 10 bins |measured - (1-pi)-tilted density|; predicted 0
+T1_pit,MUST,"phi=0.5,m=0.1",pit_top_bin,0.3584485258411005,0.35915447059091904,0.0007051656659779257,0.01,abs,0.0007059447498185545,1.0011048238424205,True,True,"mass in u in [0.9, 1]"
+T1_pit,MUST,"phi=0.5,m=0.1",pit_density_increasing,1.0,1.0,0.0,0.0,eq,0.0,nan,,True,up masking: PIT density increasing in u (L5)
+T1_pit,MUST,"phi=0.5,m=0.3",pit_max_bin_error,0.0,0.000518869251608961,0.00028445514000898187,0.01,abs,0.000518869251608961,1.8240811243297532,True,True,max over 10 bins |measured - (1-pi)-tilted density|; predicted 0
+T1_pit,MUST,"phi=0.5,m=0.3",pit_top_bin,0.23883341764157962,0.23831454838997065,0.00028445514000898187,0.01,abs,-0.000518869251608961,-1.8240811243297532,True,True,"mass in u in [0.9, 1]"
+T1_pit,MUST,"phi=0.5,m=0.3",pit_density_increasing,1.0,1.0,0.0,0.0,eq,0.0,nan,,True,up masking: PIT density increasing in u (L5)
+T1_pit,MUST,"phi=0.9,m=0.1",pit_max_bin_error,0.0,0.0005515563244357785,0.00027058615486675865,0.01,abs,0.0005515563244357785,2.038376001563622,True,True,max over 10 bins |measured - (1-pi)-tilted density|; predicted 0
+T1_pit,MUST,"phi=0.9,m=0.1",pit_top_bin,0.20468562788275949,0.2047711353640658,0.000507649367001157,0.01,abs,8.55074813063128e-05,0.16843807333284416,True,True,"mass in u in [0.9, 1]"
+T1_pit,MUST,"phi=0.9,m=0.1",pit_density_increasing,1.0,1.0,0.0,0.0,eq,0.0,nan,,True,up masking: PIT density increasing in u (L5)
+T1_pit,MUST,"phi=0.9,m=0.3",pit_max_bin_error,0.0,0.0003271350799799455,0.00021151047109713291,0.01,abs,0.0003271350799799455,1.5466613935615214,True,True,max over 10 bins |measured - (1-pi)-tilted density|; predicted 0
+T1_pit,MUST,"phi=0.9,m=0.3",pit_top_bin,0.1640983685295751,0.16442550360955505,0.00021151047109713291,0.01,abs,0.0003271350799799455,1.5466613935615214,True,True,"mass in u in [0.9, 1]"
+T1_pit,MUST,"phi=0.9,m=0.3",pit_density_increasing,1.0,1.0,0.0,0.0,eq,0.0,nan,,True,up masking: PIT density increasing in u (L5)
