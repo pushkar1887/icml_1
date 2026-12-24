@@ -74,3 +74,53 @@ def kalman_nowcast(y: np.ndarray, rec_y: np.ndarray, x: np.ndarray | None, obs_x
 def full_history_mc(y: np.ndarray, x: np.ndarray, phi: float, rho: float, te: np.ndarray, t: np.ndarray) -> np.ndarray:
     """(i) with the channel read at t: E[y_t | true past, x_t] = φ y_{t−1} + ρ (x_t − φ x_{t−1})."""
     return phi * y[te, t - 1] + rho * (x[te, t] - phi * x[te, t - 1])
+
+
+def kalman_window(y: np.ndarray, rec_y: np.ndarray, x: np.ndarray | None, obs_x: np.ndarray | None, phi: float,
+                  rho: float) -> tuple[np.ndarray, np.ndarray]:
+    """Smoothed (mean, var) of y_t given every observation in the window — the exact reference of a T-now forecast
+    that also reads the channel over the horizon (R023). Rows are windows (N, W); stationary prior at the first step.
+
+    Forward Kalman filter (as ``kalman_nowcast``), then the Rauch–Tung–Striebel pass backwards. With the channel read
+    at every step the smoother equals the filter for y (x_{t+1} − φ x_t is independent of the state at t); with gaps
+    in the channel (MV) a later x carries information about y_t and only the smoother is exact (test_s1)."""
+    N, W = y.shape
+    s2, kap = 1.0 - phi**2, np.sqrt(1.0 - rho**2)
+    hx = np.array([rho, kap])
+    m, P = np.zeros((N, 2)), np.tile(np.eye(2), (N, 1, 1))
+    mp, Pp = np.empty((W, N, 2)), np.empty((W, N, 2, 2))  # predicted (before step t's observations)
+    mf, Pf = np.empty((W, N, 2)), np.empty((W, N, 2, 2))  # filtered
+
+    def update(idx, h, z):
+        Ph = P[idx] @ h
+        sv = Ph @ h
+        ok = sv > 1e-14
+        idx, Ph, sv = idx[ok], Ph[ok], sv[ok]
+        G = Ph / sv[:, None]
+        m[idx] += G * (z[ok] - m[idx] @ h)[:, None]
+        P[idx] -= G[:, :, None] * Ph[:, None, :]
+
+    hy = np.array([1.0, 0.0])
+    for t in range(W):
+        if t > 0:
+            m = phi * m
+            P = phi**2 * P
+            P[:, 0, 0] += s2
+            P[:, 1, 1] += s2
+        mp[t], Pp[t] = m, P
+        if x is not None and obs_x[:, t].any():
+            idx = np.flatnonzero(obs_x[:, t])
+            update(idx, hx, x[idx, t])
+        if rec_y[:, t].any():
+            idx = np.flatnonzero(rec_y[:, t])
+            update(idx, hy, y[idx, t])
+        mf[t], Pf[t] = m, P
+    mean, var = np.empty((N, W)), np.empty((N, W))
+    ms, Ps = mf[-1].copy(), Pf[-1].copy()
+    mean[:, -1], var[:, -1] = ms[:, 0], Ps[:, 0, 0]
+    for t in range(W - 2, -1, -1):
+        J = phi * Pf[t] @ np.linalg.inv(Pp[t + 1])  # F = φ I; Pp[t + 1] ⪰ (1 − φ²) I, so it is invertible
+        ms = mf[t] + np.einsum("nij,nj->ni", J, ms - mp[t + 1])
+        Ps = Pf[t] + J @ (Ps - Pp[t + 1]) @ np.transpose(J, (0, 2, 1))
+        mean[:, t], var[:, t] = ms[:, 0], Ps[:, 0, 0]
+    return mean, np.maximum(var, 0.0)

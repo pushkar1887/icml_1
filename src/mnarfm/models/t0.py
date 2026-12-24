@@ -95,7 +95,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .base import Forecaster, check_covariates, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, check_future_covariates, select_levels, set_deterministic
 
 _GAMMA_LEVELS = (0.01, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
                  0.8, 0.85, 0.9, 0.95, 0.99)  # config.json of t0-gamma
@@ -113,6 +113,7 @@ class T0(Forecaster):
     native_levels = _GAMMA_LEVELS
     supports_loc_scale = False
     supports_covariates = True  # MC: HISTORICAL rows (past-only covariates)
+    supports_future_covariates = True  # MC: FUTURE rows over context + horizon (from_array, data.py:150-200)
     supports_multivariate = True  # MV: [B, V, T] groups
 
     def __init__(
@@ -183,8 +184,10 @@ class T0(Forecaster):
         scale = np.sqrt(var + sc.eps) if sc.eps_mode == "variance_offset" else np.maximum(np.sqrt(var), sc.eps)
         return np.stack([loc, scale], axis=-1)
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None,
+                          future_covariates=None):
         cov = check_covariates(self, contexts, covariates)
+        fut = check_future_covariates(self, cov, future_covariates, H)
         if loc_scale is not None:
             raise NotImplementedError(
                 "t0 normalises each step with causal running statistics (scaler.py:32-53); one (loc, scale) "
@@ -199,6 +202,9 @@ class T0(Forecaster):
         n = len(x)
         if n == 0:
             return np.zeros((0, H, len(taus)), np.float32)
+        if fut is not None and cov.shape[1] > 0:
+            return self._predict_future(x, cov.astype(np.float32), fut.astype(np.float32), H, taus,
+                                        batch_size or self.batch_size)
         if cov is not None and cov.shape[1] > 0:
             return self._predict_mc(x, cov.astype(np.float32), H, taus, batch_size or self.batch_size)
         bs = batch_size or self.batch_size
@@ -244,6 +250,24 @@ class T0(Forecaster):
             q = f.quantiles.float().cpu().numpy()  # (m, H, K): target rows only, in window order
             if q.shape != (len(x[i : i + per]), H, len(self.native_levels)):
                 raise RuntimeError(f"unexpected t0 MC output shape {q.shape}")
+            out.append(q)
+        return select_levels(np.concatenate(out).astype(np.float32, copy=False), self.native_levels, taus)
+
+    def _predict_future(self, x: np.ndarray, cov: np.ndarray, fut: np.ndarray, H: int, taus, bs: int) -> np.ndarray:
+        """Known-future covariates (R023): upstream's own recipe, ``predict(targets (B, L), future_covariates (B, C,
+        L + H))``. Each covariate is one FUTURE row over context and horizon, VALID where finite and MISSING on NaN
+        (data.py:150-200); upstream checks ``horizon`` against the width they imply. Rows constant over the context are dropped upstream
+        (forecaster.py:340-352)."""
+        select_levels(np.zeros((1, len(self.native_levels))), self.native_levels, taus)
+        full = np.concatenate([cov, fut], axis=2)  # (N, C, L + H)
+        per = max(1, bs // (cov.shape[1] + 1))
+        out = []
+        for i in range(0, len(x), per):
+            f = self.model.predict(x[i : i + per], horizon=H, future_covariates=full[i : i + per],
+                                   quantile_levels=self.native_levels, **self._flags)
+            q = f.quantiles.float().cpu().numpy()
+            if q.shape != (len(x[i : i + per]), H, len(self.native_levels)):
+                raise RuntimeError(f"unexpected t0 future-covariate output shape {q.shape}")
             out.append(q)
         return select_levels(np.concatenate(out).astype(np.float32, copy=False), self.native_levels, taus)
 

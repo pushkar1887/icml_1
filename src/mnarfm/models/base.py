@@ -15,6 +15,9 @@ Input modes (plan.md §2.3; V2 S0, R16). Shapes: N windows, C channels, L contex
 - **MC** (``supports_covariates``): the same call with ``covariates`` = (N, C, L), the panel's other channels over
   the same context steps, **past only** (NaN = not recorded). The forecast is still of the target channel only.
   A model without a covariate path raises if ``covariates`` is given (never silently ignores them).
+- **MC with known-future covariates** (``supports_future_covariates``; R023, D0-VAR): ``future_covariates`` =
+  (N, C, H), the same C channels over the forecast steps [o, o + H) (NaN = not recorded). Given together with the
+  past block ``covariates``; a model without that path raises.
 - **MV** (``supports_multivariate``): ``predict_quantiles_mv(panels (N, C, L), H, taus) -> (N, C, H, K)``, every
   channel forecast jointly. The base implementation is the channel-independent reference (each channel alone),
   used for univariate models and as the CI arm of joint models (``joint=False``).
@@ -33,6 +36,7 @@ class Forecaster:
     native_levels: tuple = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale: bool = False
     supports_covariates: bool = False  # MC mode: past-only covariates (N, C, L)
+    supports_future_covariates: bool = False  # MC mode with the same channels known over the horizon (N, C, H)
     supports_multivariate: bool = False  # MV mode: joint forecast of a panel (N, C, L)
     supports_retrospective: bool = False  # two-sided T-now track: impute_quantiles
 
@@ -63,6 +67,7 @@ class Forecaster:
     def describe(self) -> dict:
         return {"model": self.name, "missing_path": self.missing_path, "native_levels": list(self.native_levels),
                 "supports": {"loc_scale": self.supports_loc_scale, "covariates": self.supports_covariates,
+                             "future_covariates": self.supports_future_covariates,
                              "multivariate": self.supports_multivariate, "retrospective": self.supports_retrospective}}
 
 
@@ -77,6 +82,20 @@ def check_covariates(model: "Forecaster", contexts, covariates):
     if cov.ndim != 3 or cov.shape[0] != x.shape[0] or cov.shape[2] != x.shape[-1]:
         raise ValueError(f"covariates must be (N, C, L) aligned with contexts {x.shape}, got {cov.shape}")
     return cov
+
+
+def check_future_covariates(model: "Forecaster", covariates, future_covariates, H: int):
+    """Validate the known-future block: it needs the past block of the same channels, shape (N, C, H)."""
+    if future_covariates is None:
+        return None
+    if not model.supports_future_covariates:
+        raise ValueError(f"{model.name} has no known-future covariate path")
+    if covariates is None:
+        raise ValueError("future_covariates need the past block of the same channels (covariates)")
+    fut, cov = np.asarray(future_covariates, float), np.asarray(covariates)
+    if fut.ndim != 3 or fut.shape[:2] != cov.shape[:2] or fut.shape[2] != H:
+        raise ValueError(f"future_covariates must be (N, C, H) = ({cov.shape[0]}, {cov.shape[1]}, {H}), got {fut.shape}")
+    return fut
 
 
 def set_deterministic(torch) -> None:

@@ -71,7 +71,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, check_covariates, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, check_future_covariates, select_levels, set_deterministic
 
 
 class Moirai2(Forecaster):
@@ -82,6 +82,7 @@ class Moirai2(Forecaster):
     native_levels = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale = True
     supports_covariates = True  # MC: past_feat_dynamic_real (entry="transform", H <= 64)
+    supports_future_covariates = True  # MC: feat_dynamic_real over context + horizon (forecast.py:771-800)
     supports_multivariate = True  # MV: target_dim = C, one packed sequence per window
     # PackedStdScaler defaults as shipped (packed_scaler.py; module.py:78). __init__ re-reads them from the loaded
     # scaler; the class values let own_loc_scale run without weights (aggregate.py's OS-out arm, on the CPU)
@@ -196,12 +197,12 @@ class Moirai2(Forecaster):
         return out.detach().float().cpu().numpy()
 
     # ---- MC / MV ----------------------------------------------------------------------------------
-    def _joint_forecaster(self, L: int, H: int, target_dim: int, past_dim: int):
-        key = (L, H, target_dim, past_dim)
+    def _joint_forecaster(self, L: int, H: int, target_dim: int, past_dim: int, future_dim: int = 0):
+        key = (L, H, target_dim, past_dim, future_dim)
         if key not in self._fc:
             from uni2ts.model.moirai2 import Moirai2Forecast
 
-            fc = Moirai2Forecast(prediction_length=H, target_dim=target_dim, feat_dynamic_real_dim=0,
+            fc = Moirai2Forecast(prediction_length=H, target_dim=target_dim, feat_dynamic_real_dim=future_dim,
                                  past_feat_dynamic_real_dim=past_dim, context_length=L, module=self.module)
             self._fc[key] = fc.to(self.device)
         return self._fc[key]
@@ -214,8 +215,15 @@ class Moirai2(Forecaster):
         obs = np.stack([e["observed_target"][0] for e in entries]).astype(bool)
         return vals, obs
 
-    def _forward_joint(self, targets: np.ndarray, past: np.ndarray | None, H: int, bs: int) -> np.ndarray:
-        """targets (N, Ct, L), past-only covariates (N, Cp, L) or None -> (N, K, H, Ct). One batch row per window."""
+    def _forward_joint(self, targets: np.ndarray, past: np.ndarray | None, H: int, bs: int,
+                       known: np.ndarray | None = None) -> np.ndarray:
+        """targets (N, Ct, L), past-only covariates (N, Cp, L) or None -> (N, K, H, Ct). One batch row per window.
+
+        ``known`` (N, Cf, L + H): covariates known over context and horizon (R023), sent as ``feat_dynamic_real`` with
+        ``observed_feat_dynamic_real``; upstream splits them at ``context_length`` into context and future tokens
+        (forecast.py:771-800). NaN is filled like the other covariate rows here (causal mean, observed mask taken
+        before filling); upstream's own transform would fill 0 (gluonts' default imputation) — only the MV arm,
+        where the channel has gaps, can tell the two apart."""
         torch = self.torch
         if self.entry != "transform":
             raise NotImplementedError("MC / MV are implemented for entry='transform' only (predict() is univariate)")
@@ -224,9 +232,10 @@ class Moirai2(Forecaster):
                                       "untested upstream")
         n, ct, L = targets.shape
         cp = 0 if past is None else past.shape[1]
-        fc = self._joint_forecaster(L, int(H), ct, cp)
+        cf = 0 if known is None else known.shape[1]
+        fc = self._joint_forecaster(L, int(H), ct, cp, cf)
         fc1 = self._forecaster(L, int(H))  # one-channel forecaster: only its transform is used
-        per = max(1, bs // (ct + cp))
+        per = max(1, bs // (ct + cp + cf))
         dev = fc.device
         out = []
         for i in range(0, n, per):
@@ -245,6 +254,13 @@ class Moirai2(Forecaster):
                                                                dtype=torch.float32, device=dev)
                 kw["past_observed_feat_dynamic_real"] = torch.as_tensor(co.reshape(m, cp, L).transpose(0, 2, 1).copy(),
                                                                         dtype=torch.bool, device=dev)
+            if cf:
+                w = known.shape[2]
+                kv, ko = self._fill_rows(fc1, np.ascontiguousarray(known[i : i + per].reshape(m * cf, w), dtype=np.float32))
+                kw["feat_dynamic_real"] = torch.as_tensor(kv.reshape(m, cf, w).transpose(0, 2, 1).copy(),
+                                                          dtype=torch.float32, device=dev)
+                kw["observed_feat_dynamic_real"] = torch.as_tensor(ko.reshape(m, cf, w).transpose(0, 2, 1).copy(),
+                                                                   dtype=torch.bool, device=dev)
             with torch.no_grad():
                 q = fc(**kw).detach().float().cpu().numpy()
             q = np.asarray(q, np.float32)
@@ -266,14 +282,20 @@ class Moirai2(Forecaster):
         q = self._forward_joint(x, None, int(H), batch_size or self.batch_size)  # (N, K, H, C)
         return select_levels(q.transpose(0, 3, 2, 1), self.native_levels, taus)
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None,
+                          future_covariates=None):
         cov = check_covariates(self, contexts, covariates)
+        fut = check_future_covariates(self, cov, future_covariates, H)
         if cov is not None and cov.shape[1] > 0:
             if loc_scale is not None:
                 raise NotImplementedError("loc_scale with covariates is not defined (the scaler is per variate)")
             x = np.array(contexts, dtype=np.float32, copy=True)
-            q = self._forward_joint(x[:, None, :], np.array(cov, dtype=np.float32), int(H),
-                                    batch_size or self.batch_size)  # (N, K, H, 1)
+            if fut is not None:  # the channels are known over context + horizon: feat_dynamic_real only
+                known = np.concatenate([cov, fut], axis=2).astype(np.float32)
+                q = self._forward_joint(x[:, None, :], None, int(H), batch_size or self.batch_size, known=known)
+            else:
+                q = self._forward_joint(x[:, None, :], np.array(cov, dtype=np.float32), int(H),
+                                        batch_size or self.batch_size)  # (N, K, H, 1)
             return select_levels(q[..., 0].transpose(0, 2, 1), self.native_levels, taus)
         bs = batch_size or self.batch_size
         x = np.array(contexts, dtype=np.float32, copy=True)  # never let upstream mutate the caller's array

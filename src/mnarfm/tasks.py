@@ -127,7 +127,8 @@ def _window_rows(q, y, taus, base: dict) -> dict:
 
 
 # --- MC covariates (plan.md §2.3; H12 with the R24 controls) ------------------------------------------------
-COV_KINDS = ("rec", "m4b", "m4", "shuf", "shift", "irr")
+COV_KINDS = ("rec", "m4b", "m4", "shuf", "shift", "irr", "fut", "futown")
+FUTURE_KINDS = ("fut", "futown")  # the channels are also known over the horizon [o, o + H) (R023, D0-VAR)
 
 
 def split_arm(arm: str) -> tuple[str, str | None]:
@@ -206,10 +207,33 @@ def covariate_context(p: dict, unit: dict, kind: str, e: int, o: int, target_hid
     return _irrelevant(cov, rng)  # irr
 
 
-def _predict(model, x, H, taus, bs, ls=None, cov=None):
+def future_covariate_context(p: dict, kind: str, e: int, o: int, L: int, H: int) -> tuple[np.ndarray, np.ndarray]:
+    """(past (C, L), future (C, H)) covariate blocks of window (e, o) for a known-future kind (R023):
+    ``fut``    the channels as recorded in their file, over [o − L, o + H) (NaN past the series end);
+    ``futown`` the same, masked by the channels' own mask ``p["covariates"]["mask"]`` (MV: each channel loses the
+               points its own mechanism hides, in the context and over the horizon)."""
+    cv = p["covariates"]
+    path = cv.get("file") or p["dataset"]
+    src = _series(path)
+    chans = cv["of"][str(e)]
+    full = np.full((len(chans), L + H), np.nan)
+    for i, c in enumerate(chans):
+        seg = np.asarray(src[c][o - L : o + H], float)
+        full[i, : seg.size] = seg
+    if kind == "futown":
+        recs = _recorded(cv["mask"], path)
+        for i, c in enumerate(chans):
+            r = recs[c][o - L : o + H]
+            full[i, : r.size] = np.where(r, full[i, : r.size], np.nan)
+    return full[:, :L], full[:, L:]
+
+
+def _predict(model, x, H, taus, bs, ls=None, cov=None, fut=None):
     if cov is None:
         return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs)
-    return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs, covariates=cov)
+    if fut is None:
+        return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs, covariates=cov)
+    return model.predict_quantiles(x, H, taus, loc_scale=ls, batch_size=bs, covariates=cov, future_covariates=fut)
 
 
 def tfc_task(unit: dict, device: str) -> pd.DataFrame:
@@ -342,7 +366,7 @@ def tnow_task(unit: dict, device: str) -> pd.DataFrame:
     ``payload["arms"]`` (default ``["mnar"]``, V1's only arm): the same gap's targets after different contexts —
     ``full`` (every eligible point), ``m0`` (matched count, random places), ``m0b`` (shape-matched runs), ``mnar``
     (the mask): H4d, fixed target with different histories. ``+rec`` / ``+m4b`` / ``+m4`` / ``+shuf`` / ``+shift`` /
-    ``+irr`` add covariates (MC mode)."""
+    ``+irr`` add covariates (MC mode); ``+fut`` / ``+futown`` also give them over the horizon (known-future, R023)."""
     p = unit["payload"]
     ys = _series(p["dataset"])
     recs = _recorded(p["mask"], p["dataset"])
@@ -351,11 +375,13 @@ def tnow_task(unit: dict, device: str) -> pd.DataFrame:
     arms = list(p.get("arms", ["mnar"]))
     if not model.supports_covariates:
         arms = [a for a in arms if "+" not in a]
+    if not getattr(model, "supports_future_covariates", False):
+        arms = [a for a in arms if split_arm(a)[1] not in FUTURE_KINDS]
     onsets = resolve_items(p["onsets"], "onsets")
     rows = []
     for a in arms:
         base, kind = split_arm(a)
-        x, cov, meta = [], [], []
+        x, cov, fut, meta = [], [], [], []
         for e, o, h in onsets:
             c = ys[e][o - L : o]
             el = np.isfinite(c)
@@ -372,10 +398,15 @@ def tnow_task(unit: dict, device: str) -> pd.DataFrame:
             else:
                 raise ValueError(f"T-now arm {a!r}")
             x.append(apply_mask(c, r))
-            if kind is not None:
+            if kind in FUTURE_KINDS:
+                pc, fc = future_covariate_context(p, kind, e, o, L, H)
+                cov.append(pc)
+                fut.append(fc)
+            elif kind is not None:
                 cov.append(covariate_context(p, unit, kind, e, o, el & ~rec, L))
             meta.append((e, o, min(h, H)))
-        q = _predict(model, np.stack(x), H, taus, p.get("batch_size"), cov=np.stack(cov) if cov else None)
+        q = _predict(model, np.stack(x), H, taus, p.get("batch_size"), cov=np.stack(cov) if cov else None,
+                     fut=np.stack(fut) if fut else None)
         for i, (e, o, h) in enumerate(meta):
             for s in range(h):
                 rows.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "model": p["model"],

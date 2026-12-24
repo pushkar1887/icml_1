@@ -30,6 +30,7 @@ from mnarfm.models.base import Forecaster
 
 TAUS = [0.1, 0.5, 0.9]
 COUPLING = 0.5
+FUT = 0.25  # the fakes add FUT * (mean of the known-future covariate values of the window) to every median
 H = 6
 L = 32
 
@@ -105,12 +106,12 @@ class FakeChronosPipe:
     def from_pretrained(cls, model_id, device_map=None, torch_dtype=None):
         return cls()
 
-    def _group(self, rows, n_targets, prediction_length, levels):
+    def _group(self, rows, n_targets, prediction_length, levels, fut_shift=0.0):
         lo = np.array([last_obs(r) for r in rows])
         out = np.zeros((n_targets, prediction_length, len(levels)), np.float32)
         for v in range(n_targets):
             others = np.delete(lo, v)
-            base = lo[v] + (COUPLING * others.mean() if others.size else 0.0)
+            base = lo[v] + (COUPLING * others.mean() if others.size else 0.0) + fut_shift
             out[v] = base + (np.array(levels)[None, :] - 0.5) + 0.01 * np.arange(prediction_length)[:, None]
         return FT(out)
 
@@ -124,9 +125,13 @@ class FakeChronosPipe:
                 out.append(self._group(list(w), len(w), prediction_length, quantile_levels))
         else:
             for d in inputs:
-                assert set(d) <= {"target", "past_covariates"}, "no future values may be passed"
+                assert set(d) <= {"target", "past_covariates", "future_covariates"}
                 rows = [np.asarray(d["target"])] + [np.asarray(v) for _, v in sorted(d.get("past_covariates", {}).items())]
-                out.append(self._group(rows, 1, prediction_length, quantile_levels))
+                fut = d.get("future_covariates", {})
+                assert set(fut) <= set(d.get("past_covariates", {}))  # pipeline.py:500-502
+                assert all(np.asarray(v).shape == (prediction_length,) for v in fut.values())
+                shift = FUT * float(np.nanmean(np.stack([np.asarray(v) for _, v in sorted(fut.items())]))) if fut else 0.0
+                out.append(self._group(rows, 1, prediction_length, quantile_levels, shift))
         return out, None
 
 
@@ -513,8 +518,18 @@ class FakeMoiraiForecast:
         return FakeMoiraiTransform()
 
     def __call__(self, past_target, past_observed_target, past_is_pad, past_feat_dynamic_real=None,
-                 past_observed_feat_dynamic_real=None, **unexpected):
+                 past_observed_feat_dynamic_real=None, feat_dynamic_real=None, observed_feat_dynamic_real=None,
+                 **unexpected):
         assert not unexpected
+        fdim = 0 if feat_dynamic_real is None else np.asarray(feat_dynamic_real).shape[-1]
+        assert fdim == self.h.feat_dynamic_real_dim
+        fshift = np.zeros(np.asarray(past_target).shape[0])
+        if fdim:
+            fd, fo = np.asarray(feat_dynamic_real), np.asarray(observed_feat_dynamic_real)
+            assert fd.shape[1] == self.h.context_length + self.h.prediction_length and fo.shape == fd.shape
+            assert not np.isnan(fd).any()
+            fshift = FUT * fd[:, self.h.context_length :, :].mean(axis=(1, 2))
+            FakeMoiraiForecast.known.append(dict(values=fd.copy(), observed=fo.copy()))
         pt, po = np.asarray(past_target), np.asarray(past_observed_target)
         FakeMoiraiForecast.calls.append(dict(
             td=self.h.target_dim, pd=self.h.past_feat_dynamic_real_dim, H=self.h.prediction_length,
@@ -534,7 +549,7 @@ class FakeMoiraiForecast:
             lastc = [] if not pdim else [np.asarray(past_feat_dynamic_real)[b, -1, k] for k in range(pdim)]
             for v in range(td):
                 others = [lastv[u] for u in range(td) if u != v] + lastc
-                base = lastv[v] + (COUPLING * np.mean(others) if others else 0.0)
+                base = lastv[v] + (COUPLING * np.mean(others) if others else 0.0) + fshift[b]
                 out[b, :, :, v] = (base + (np.array(self.module.quantile_levels)[:, None] - 0.5)
                                    + 0.01 * np.arange(Hh)[None, :])
         return FT(out[..., 0] if td == 1 else out)
@@ -548,6 +563,7 @@ def moirai(fake_torch, monkeypatch):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "uni2ts.model.moirai2", pkg)
     FakeMoiraiForecast.calls = []
+    FakeMoiraiForecast.known = []
     return lambda **kw: moirai_mod.Moirai2(device="cpu", module=FakeMoiraiModule(), **kw)
 
 
@@ -767,6 +783,11 @@ class FakeT0Model:
         FakeT0Model.calls.append(rec)
         if x.ndim == 2:
             lo = np.array([last_obs(r) for r in x])
+            fc = kwargs.get("future_covariates")
+            if fc is not None:  # (B, F, T + H): upstream checks horizon against the implied width (data.py:150-160)
+                fc = np.asarray(fc)
+                assert fc.ndim == 3 and fc.shape[0] == x.shape[0] and fc.shape[2] == x.shape[1] + horizon
+                lo = lo + FUT * np.nanmean(fc[:, :, x.shape[1] :], axis=(1, 2))
             q = lo[:, None, None] + (levels[None, None, :] - 0.5) + 0.01 * np.arange(horizon)[None, :, None]
             return FakeT0Forecast(q.astype(np.float32))
         out = np.zeros((x.shape[0], x.shape[1], horizon, len(levels)), np.float32)
@@ -926,3 +947,71 @@ def test_sundial_noise_is_batch_independent():
         np.testing.assert_allclose(other, q, atol=1e-5)
     np.testing.assert_allclose(m.predict_quantiles(3 + 2 * x, 12, taus), 3 + 2 * q, atol=1e-4)  # L6 shares noise
     assert torch.randn is not None and torch.randn(2, 3).shape == (2, 3)  # patch removed
+
+
+# ================================================================================ known-future covariates (R023)
+def future_block(n, c, seed=3, nan_share=0.3):
+    rng = np.random.default_rng(seed)
+    f = (rng.standard_normal((n, c, H)) + 4).astype(np.float32)
+    f[rng.random(f.shape) < nan_share] = np.nan
+    f[:, :, 0] = 4.0  # at least one known value per channel
+    return f
+
+
+def test_chronos2_future_covariates_share_the_past_names_and_keep_nan(chronos):
+    panels = make_panels(4, 3)
+    x, cov, fut = panels[:, 0], panels[:, 1:], future_block(4, 2)
+    m = chronos(batch_size=6)
+    q = m.predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
+    dicts = [d for c in FakeChronosPipe.calls for d in c["inputs"]]
+    assert len(dicts) == 4
+    for j, d in enumerate(dicts):
+        assert sorted(d["future_covariates"]) == sorted(d["past_covariates"]) == ["c0000", "c0001"]
+        for k in range(2):
+            np.testing.assert_array_equal(d["future_covariates"][f"c{k:04d}"], fut[j, k])  # NaN passed as NaN
+    plain = m.predict_quantiles(x, H, TAUS, covariates=cov)
+    np.testing.assert_allclose(q - plain, (FUT * np.nanmean(fut, axis=(1, 2)))[:, None, None] * np.ones_like(q), atol=1e-5)
+    assert all("future_covariates" not in d for c in FakeChronosPipe.calls[-1:] for d in c["inputs"])
+
+
+def test_future_covariates_are_refused_without_the_past_block_or_with_a_bad_shape(chronos, t0, moirai):
+    panels = make_panels(2, 2)
+    for m in (chronos(), t0(), moirai()):
+        assert m.supports_future_covariates
+        with pytest.raises(ValueError):
+            m.predict_quantiles(panels[:, 0], H, TAUS, future_covariates=future_block(2, 1))
+        with pytest.raises(ValueError):
+            m.predict_quantiles(panels[:, 0], H, TAUS, covariates=panels[:, 1:], future_covariates=future_block(2, 1)[:, :, :-1])
+
+
+def test_t0_future_covariates_are_one_row_over_context_and_horizon(t0):
+    panels = make_panels(5, 2)
+    x, cov, fut = panels[:, 0], panels[:, 1:], future_block(5, 1)
+    m = t0(batch_size=4)  # 4 // 2 = 2 windows per call
+    q = m.predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
+    calls = FakeT0Model.calls
+    assert [c["input"].shape for c in calls] == [(2, L), (2, L), (1, L)] and all(c["horizon"] == H for c in calls)
+    full = np.concatenate([np.concatenate([cov, fut], axis=2)[i : i + 2] for i in range(0, 5, 2)])
+    np.testing.assert_array_equal(np.concatenate([c["kwargs"]["future_covariates"] for c in calls]), full)
+    lo = np.array([last_obs(r) for r in x]) + FUT * np.nanmean(fut, axis=(1, 2))
+    np.testing.assert_allclose(q[:, :, 1], lo[:, None] + 0.01 * np.arange(H)[None, :], atol=1e-5)
+    for j in range(5):  # windows do not interact
+        assert_same(q[j : j + 1], m.predict_quantiles(x[j : j + 1], H, TAUS, covariates=cov[j : j + 1],
+                                                      future_covariates=fut[j : j + 1]))
+
+
+def test_moirai_future_covariates_are_feat_dynamic_real_with_the_same_fill(moirai):
+    panels = make_panels(3, 2)
+    x, cov, fut = panels[:, 0], panels[:, 1:], future_block(3, 1)
+    m = moirai()
+    q = m.predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
+    call = FakeMoiraiForecast.calls[-1]
+    assert call["past"] is None  # known channels go only to feat_dynamic_real
+    k = FakeMoiraiForecast.known[-1]
+    for j in range(3):
+        row = np.concatenate([cov[j, 0], fut[j, 0]])
+        np.testing.assert_array_equal(k["values"][j, :, 0], filled(row))
+        np.testing.assert_array_equal(k["observed"][j, :, 0], ~np.isnan(row))
+    plain = m.predict_quantiles(x, H, TAUS)
+    shift = FUT * np.array([filled(np.concatenate([cov[j, 0], fut[j, 0]]))[L:].mean() for j in range(3)])
+    np.testing.assert_allclose(q[:, :, 1] - plain[:, :, 1], shift[:, None] * np.ones((3, H)), atol=1e-5)

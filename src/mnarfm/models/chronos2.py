@@ -40,7 +40,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .base import Forecaster, check_covariates, select_levels, set_deterministic
+from .base import Forecaster, check_covariates, check_future_covariates, select_levels, set_deterministic
 
 
 class Chronos2(Forecaster):
@@ -50,6 +50,7 @@ class Chronos2(Forecaster):
     native_levels = (0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99)
     supports_loc_scale = True
     supports_covariates = True  # MC: past-only covariates (dict inputs)
+    supports_future_covariates = True  # MC: the same names under "future_covariates" (pipeline.py:500-502)
     supports_multivariate = True  # MV: one group of C target rows per window
 
     def __init__(self, device: str = "cuda", model_id: str | None = None, batch_size: int = 256):
@@ -88,14 +89,17 @@ class Chronos2(Forecaster):
         finally:
             del norm.forward
 
-    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None):
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None,
+                          future_covariates=None):
         cov = check_covariates(self, contexts, covariates)
+        fut = check_future_covariates(self, cov, future_covariates, H)
         if cov is not None and cov.shape[1] > 0:
             if loc_scale is not None:
                 raise NotImplementedError("loc_scale with covariates is not defined: the oracle hook sets one "
                                           "(loc, scale) per window, the covariate rows have their own")
             return self._predict_mc(np.asarray(contexts, np.float32), cov.astype(np.float32), H, taus,
-                                    batch_size or self.batch_size)
+                                    batch_size or self.batch_size,
+                                    None if fut is None else fut.astype(np.float32))
         bs = batch_size or self.batch_size
         x = np.asarray(contexts, np.float32)
         out = []
@@ -109,14 +113,19 @@ class Chronos2(Forecaster):
             out.extend(qq[0].float().cpu().numpy() for qq in q)  # each (1, H, K) -> (H, K)
         return select_levels(np.stack(out), self.native_levels, taus)
 
-    def _predict_mc(self, x: np.ndarray, cov: np.ndarray, H, taus, bs: int) -> np.ndarray:
-        """Target + past-only covariates: one dict, hence one attention group, per window -> (N, H, K)."""
+    def _predict_mc(self, x: np.ndarray, cov: np.ndarray, H, taus, bs: int, fut: np.ndarray | None = None) -> np.ndarray:
+        """Target + covariates: one dict, hence one attention group, per window -> (N, H, K). With ``fut`` (N, C, H)
+        every covariate is also known over the horizon (``future_covariates``, same names; NaN there is masked by the
+        model itself, model.py:458-461) [verified in code]."""
         n, c, _ = cov.shape
         per = max(1, bs // (c + 1))
         out = []
         for i in range(0, n, per):
             inputs = [{"target": x[j], "past_covariates": {f"c{k:04d}": cov[j, k] for k in range(c)}}
                       for j in range(i, min(n, i + per))]
+            if fut is not None:
+                for j, d in zip(range(i, min(n, i + per)), inputs):
+                    d["future_covariates"] = {f"c{k:04d}": fut[j, k] for k in range(c)}
             q, _ = self.pipe.predict_quantiles(inputs, prediction_length=H, quantile_levels=list(self.native_levels),
                                                batch_size=per * (c + 1))
             out.extend(qq[0].float().cpu().numpy() for qq in q)  # each (1, H, K): the target row only

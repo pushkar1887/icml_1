@@ -208,3 +208,37 @@ def test_plugin_gap_blind_is_the_kalman_filter_with_the_context_moments(phi):
     crps = s * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / np.sqrt(np.pi))
     assert np.abs(out["err50"] - (m - yt)).max() < 2e-3
     assert np.abs(out["crps"] - crps).max() < 2e-3
+
+
+@pytest.mark.parametrize("mode", ["MC", "MV", "U"])
+def test_window_kalman_is_the_exact_posterior_with_the_channel_known_over_the_horizon(mode):
+    """R023's reference: on a T-now window (y recorded only before the onset, x read over context AND horizon)
+    `kalman_window` (filter + RTS smoother) equals E[y_t | every observation in the window], by brute-force Gaussian
+    conditioning. With x read everywhere the causal filter is already exact; with gaps in x (MV) it is not."""
+    phi, rho, W, Lc = 0.9, 0.7, 30, 20
+    from mnarfm.data.d00_var import pair
+
+    y, x = pair(W, phi, rho, rng_for(12, mode))
+    rng = np.random.default_rng(5)
+    rec = np.zeros(W, bool)
+    rec[:Lc] = rng.random(Lc) > 0.3
+    rec[Lc - 1] = True  # an onset follows a recorded point
+    obs = {"MC": np.ones(W, bool), "MV": rng.random(W) > 0.3, "U": np.zeros(W, bool)}[mode]
+    xs = None if mode == "U" else x[None]
+    mean, var = d0var.kalman_window(y[None], rec[None], xs, obs[None], phi, rho)
+    filt, _ = d0var.kalman_nowcast(y[None], rec[None], xs, obs[None], phi, rho)
+    if mode != "MV":  # with the channel read everywhere (or absent) the filter is already exact for y
+        assert np.abs(filt[0, Lc:] - mean[0, Lc:]).max() < 1e-8
+    kap = np.sqrt(1 - rho**2)
+    lag = np.abs(np.subtract.outer(np.arange(W), np.arange(W)))
+    C = np.kron(np.eye(2), phi**lag)  # (y_0..y_{W-1}, η_0..η_{W-1}), independent unit AR(1)s
+    A = [np.eye(2 * W)[t] for t in np.flatnonzero(rec)]
+    A += [rho * np.eye(2 * W)[t] + kap * np.eye(2 * W)[W + t] for t in np.flatnonzero(obs)]
+    A = np.array(A)
+    z = A @ np.concatenate([y, (x - rho * y) / kap])
+    S = A @ C @ A.T
+    for t in range(Lc, W):
+        c = C[t] @ A.T
+        m_t = c @ np.linalg.solve(S, z)
+        v_t = 1.0 - c @ np.linalg.solve(S, c)
+        assert abs(mean[0, t] - m_t) < 1e-8 and abs(var[0, t] - v_t) < 1e-8
