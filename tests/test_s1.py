@@ -242,3 +242,42 @@ def test_window_kalman_is_the_exact_posterior_with_the_channel_known_over_the_ho
         m_t = c @ np.linalg.solve(S, z)
         v_t = 1.0 - c @ np.linalg.solve(S, c)
         assert abs(mean[0, t] - m_t) < 1e-8 and abs(var[0, t] - v_t) < 1e-8
+
+
+def test_var_report_recovers_a_planted_reference(tmp_path):
+    """R023's report: a fake TSFM whose 9 quantiles all sit at the reference's prediction must give the reference's
+    biases and ratios exactly (joins, arm names, the median and the ratio are wired right)."""
+    import importlib.util
+    from pathlib import Path
+
+    import pandas as pd
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "s1_var_report.py"
+    spec = importlib.util.spec_from_file_location("s1_var_report", path)
+    rep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rep)
+    rng = np.random.default_rng(1)
+    n = 400
+    ent = rng.integers(40, 80, n)
+    ref_tab = pd.DataFrame({"mask": "M2a-up_logistic_b1_m30", "group": 1, "rho": 0.5, "entity": ent,
+                            "onset": np.arange(n) + 600, "step": 0, "y": rng.normal(size=n),
+                            "fh_U_err": rng.normal(-0.1, 1, n), "fh_MC_err": rng.normal(-0.07, 1, n)})
+    for arm, mu in (("U", -0.3), ("MCpast", -0.3), ("MCfut", -0.2), ("MV", -0.25)):
+        ref_tab[f"r{arm}_err"] = rng.normal(mu, 1, n)
+        ref_tab[f"r{arm}_qcrps"] = rng.uniform(0.3, 0.6, n)
+    ref_path = tmp_path / "ref.parquet"
+    ref_tab.to_parquet(ref_path)
+    runs = []
+    for spec_arm, arm in rep.ARMS.items():
+        pred = ref_tab.y + ref_tab[f"r{arm}_err"]
+        runs.append(pd.DataFrame({"model": "fake", "mask": "data/masks/v2/d00var_s1/M2a-up_logistic_b1_m30.parquet",
+                                  "arm": spec_arm, "entity": ent, "onset": ref_tab.onset, "step": 0, "y": ref_tab.y,
+                                  "q": [[p] * 9 for p in pred]}))
+    (tmp_path / "run").mkdir()
+    pd.concat(runs).to_parquet(tmp_path / "run" / "part-00000.parquet")
+    rep.main(["--runs", str(tmp_path / "run"), "--ref", str(ref_path), "--dest", str(tmp_path / "out")])
+    out = pd.read_csv(tmp_path / "out" / "ratios.csv").iloc[0]
+    for arm in ("U", "MCpast", "MCfut", "MV"):
+        assert out[f"bias_{arm}"] == pytest.approx(out[f"ref_bias_{arm}"], abs=1e-6)
+        assert out[f"ratio_{arm}"] == pytest.approx(out[f"ref_ratio_{arm}"], abs=1e-6)
+    assert out["ratio_U"] == pytest.approx(1.0)
