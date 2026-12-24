@@ -185,3 +185,26 @@ def test_tsfm_report_jackknife_blocks_the_series_present_in_the_cell():
     est0, se0 = jackknife_mean(v, ent - 120, 40)  # the same series numbered 0..39: 20 blocks of 2
     assert est == pytest.approx(est0) and se == pytest.approx(se0)
     assert se != pytest.approx(jackknife_mean(v, ent, 240)[1])  # the old call on global ids differs
+
+
+@pytest.mark.parametrize("phi", [0.0, 0.9])
+def test_plugin_gap_blind_is_the_kalman_filter_with_the_context_moments(phi):
+    """R022's reference (iv) for Gaussian innovations: median μ̂ + φ^j (a − μ̂), CRPS of N(that, σ̂²(1 − φ^{2j}))."""
+    proc = AR1(phi, "gauss")
+    g = Grid(proc)
+    y = proc.simulate(3, 1500, rng_for(11, "plugin"))
+    rec = expit(-1.0 + 1.5 * y) < np.random.default_rng(3).uniform(size=y.shape)  # up-selection, so μ̂ < 0
+    L = 200
+    tg = ref.tnow_targets(rec, L, 24)
+    out = ref.plugin_gap_blind(y, rec, tg, g, L)
+    assert out["unsafe"] == 0 and out["mean_discretisation"] < 1e-6
+    mu, sd = out["mu"][tg.onset], out["sd"][tg.onset]
+    assert out["mu"].mean() < -0.05  # the recorded context is selected
+    j = tg.k + 1
+    a, yt = y[tg.te, tg.o[tg.onset] - 1], y[tg.te, tg.t]
+    m = mu + phi**j * (a - mu)
+    s = sd * np.sqrt(np.maximum(1 - phi ** (2 * j), 1e-12))
+    z = (yt - m) / s
+    crps = s * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / np.sqrt(np.pi))
+    assert np.abs(out["err50"] - (m - yt)).max() < 2e-3
+    assert np.abs(out["crps"] - crps).max() < 2e-3

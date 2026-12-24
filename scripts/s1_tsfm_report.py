@@ -10,7 +10,8 @@ Tables (biases in units of the series' sd; prediction − truth; s.e. by a delet
 
 * ``h4c.csv``   per model × cell (group, direction, b, m): on the same hidden targets, the selection term = bias of the
                 full-history predictor, the history term = gap-blind − full-history, the model error = TSFM − gap-blind,
-                all on medians (a TSFM's point forecast is its median); the H4c criterion |TSFM − gap-blind| ≤
+                all on medians (a TSFM's point forecast is its median); with R022's plug-in reference (iv) the
+                model error splits into normalisation = plug-in − gap-blind and network = TSFM − plug-in; the H4c criterion |TSFM − gap-blind| ≤
                 max(0.2·|selection term|, 0.02σ) (plan.md §2.4 H4c), and the 9-quantile CRPS of the TSFM and of
                 each reference (the same truncated score for all).
 * ``h2c.csv``   per model × group × direction × m: the TSFM's distortion over b and Spearman's ρ with b (with and without
@@ -40,6 +41,7 @@ from mnarfm.s1.checks import jackknife_mean, spearman
 
 TAUS = np.round(np.arange(1, 10) / 10, 2)
 REF = "results/v2/tables/S1/tsfm_targets_reference.parquet"
+PLUGIN = "results/v2/tables/S1/tsfm_targets_plugin.parquet"  # R022, scripts/s1_plugin.py (optional)
 
 
 def jk(values, entity) -> tuple[float, float]:
@@ -81,6 +83,8 @@ def main(argv=None):
     dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
     ref = pd.read_parquet(a.ref)
+    if Path(PLUGIN).exists():  # (iv) plug-in gap-blind: splits the model error into normalisation + network (R022)
+        ref = ref.merge(pd.read_parquet(PLUGIN), on=["mask", "entity", "onset", "step"], how="left", validate="1:1")
     ref["b"] = ref["mask"].str.extract(r"_b([^_]+)_")[0]
     ref["direction"] = ref["mask"].str.extract(r"M2a-([a-z]+)_")[0]
     ref["m"] = ref["mask"].str.extract(r"_m(\d+)$")[0].astype(int) / 100
@@ -107,6 +111,13 @@ def main(argv=None):
              "above90": g.above90.mean(), "below10": g.below10.mean()}
         r["h4c_bound"] = max(0.2 * abs(sel_t), 0.02)
         r["h4c_within"] = bool(abs(merr) <= r["h4c_bound"])
+        if "pi_err50" in g:  # normalisation = plug-in − gap-blind; network = TSFM − plug-in (they add to the model error)
+            norm, norm_se = J(g.pi_err50 - g.gb_err50)
+            net, net_se = J(g.err50 - g.pi_err50)
+            r.update(plugin_bias=J(g.pi_err50)[0], normalisation_term=norm, normalisation_se=norm_se,
+                     network_term=net, network_se=net_se, network_within=bool(abs(net) <= r["h4c_bound"]),
+                     qcrps_plugin=g.pi_qcrps.mean(), plugin_above90=g.pi_above90.mean(),
+                     plugin_below10=g.pi_below10.mean())
         rows.append(r)
     h4c = pd.DataFrame(rows)
     h4c.to_csv(dest / "h4c.csv", index=False)

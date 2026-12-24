@@ -262,3 +262,63 @@ def gap_references(y: np.ndarray, tg: Targets, grid: Grid, D: np.ndarray, pre: n
                 Po /= np.maximum(Po.sum(axis=1, keepdims=True), 1e-300)
     out["gb_mean_discretisation"] = disc
     return out
+
+
+# --- (iv) plug-in gap-blind (R022) ---------------------------------------------------------------------------------
+def context_moments(y: np.ndarray, rec: np.ndarray, e: np.ndarray, o: np.ndarray, L: int) -> tuple[np.ndarray, np.ndarray]:
+    """Mean and sd (ddof 0) of the *recorded* values in each onset's context [o − L, o) — the window a TSFM sees
+    (``tasks.tnow_task``) and the statistics instance normalisation takes from it."""
+    idx = o[:, None] - L + np.arange(L)[None, :]
+    v, r = y[e[:, None], idx], rec[e[:, None], idx].astype(float)
+    n = r.sum(axis=1)
+    mu = (v * r).sum(axis=1) / n
+    sd = np.sqrt((((v - mu[:, None]) ** 2) * r).sum(axis=1) / n)
+    return mu, sd
+
+
+def plugin_gap_blind(y: np.ndarray, rec: np.ndarray, tg: Targets, grid: Grid, L: int,
+                     chunk_cells: float = 1.2e7) -> dict:
+    """(iv) the gap-blind predictor (ii) with the stationary mean and sd replaced by the context's own (μ̂, σ̂).
+
+    It forecasts like (ii) but in standardised units: Z ~ K^j((a − μ̂)/σ̂, ·), y = μ̂ + σ̂·Z (for Gaussian innovations,
+    the Kalman filter with plug-in moments; φ and the innovation law stay known). Against (ii) it isolates T2's
+    normalisation term: what a forecaster gets wrong by estimating the level and scale from a selected record.
+    Onsets whose standardised first-step row would fall off the grid (``SAFE_TRUNCATION``) get NaN and are counted.
+    Returns per-target arrays (onset-major, aligned with ``tg``), the per-onset ``mu`` / ``sd``, ``unsafe`` and the
+    largest gap between the grid mean of Z and its exact value φ^j·(a − μ̂)/σ̂ (``mean_discretisation``)."""
+    phi, K, inn = grid.proc.phi, grid.K, grid.proc.innov
+    mu, sd = context_moments(y, rec, tg.e, tg.o, L)
+    za = (y[tg.e, tg.o - 1] - mu) / sd
+    m1 = phi * za
+    ok = (inn.cdf(grid.edges[0] - m1) + 1.0 - inn.cdf(grid.edges[-1] - m1)) < SAFE_TRUNCATION
+    n_t = len(tg)
+    out = {q: np.full(n_t, np.nan) for q in ("err", "err50", "crps", "qcrps", "pit")}
+    out["above90"], out["below10"] = np.zeros(n_t, bool), np.zeros(n_t, bool)
+    tstart = np.concatenate([[0], np.cumsum(tg.ncap)[:-1]])
+    order = np.argsort(-tg.ncap, kind="stable")
+    order = order[ok[order]]
+    disc = 0.0
+    step = max(64, int(chunk_cells / grid.n))
+    for c0 in range(0, order.size, step):
+        ids_all = order[c0 : c0 + step]
+        nc = tg.ncap[ids_all]
+        P = grid.row_from(za[ids_all])
+        for k in range(int(nc[0])):
+            ids = ids_all[: int((nc > k).sum())]
+            yt = y[tg.e[ids], tg.o[ids] + k]
+            m, s_ = mu[ids], sd[ids]
+            s = summarise_rows(P, grid, (yt - m) / s_)
+            disc = max(disc, float(np.abs(s["mean"] - phi ** (k + 1) * za[ids]).max()))
+            q = m[:, None] + s_[:, None] * s["q"]
+            pos = tstart[ids] + k
+            out["err"][pos] = m + s_ * s["mean"] - yt
+            out["err50"][pos] = q[:, 4] - yt
+            out["crps"][pos] = s_ * s["crps"]  # CRPS scales with the scale of the predictive
+            out["qcrps"][pos] = qcrps(q, yt)
+            out["pit"][pos] = s["pit"]
+            out["above90"][pos], out["below10"][pos] = _flags(yt, q)
+            if k + 1 < int(nc[0]):
+                P = P[: int((nc > k + 1).sum())] @ K
+                P /= P.sum(axis=1, keepdims=True)
+    out.update(mu=mu, sd=sd, unsafe=int((~ok).sum()), mean_discretisation=disc)
+    return out
