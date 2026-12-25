@@ -148,6 +148,26 @@ def _from_release(path, expected: str | None) -> bool:
     return True
 
 
+def _laptop_guard(path) -> None:
+    """AGENTS.md rule 8: the laptop is not a data store. Fetching a processed set (release) or rebuilding one from raw
+    source into this repository's own ``data/`` runs only on Kaggle or Actions, or with ``MNARFM_ALLOW_RAW=1``.
+    Paths outside the repository (tests' temporary folders) are not affected. R024: a local check called ``ensure``
+    and pulled D1 (262 MB) and the raw D8 / D10 files onto the laptop."""
+    import os
+    from pathlib import Path
+
+    if (os.environ.get("KAGGLE_KERNEL_RUN_TYPE") or os.path.isdir("/kaggle/working") or os.environ.get("GITHUB_ACTIONS")
+            or os.environ.get("MNARFM_ALLOW_RAW")):
+        return
+    repo_data = Path(__file__).resolve().parents[3] / "data"
+    try:
+        Path(path).resolve().relative_to(repo_data)
+    except ValueError:
+        return
+    raise RuntimeError(f"{path} is not local and would be fetched or rebuilt from raw data on this machine; the laptop "
+                       "holds no raw data (AGENTS.md rule 8): run on Kaggle or Actions, or set MNARFM_ALLOW_RAW=1")
+
+
 def ensure(path) -> None:
     """Make a processed dataset available: the local file, else the data release (large sets), else a rebuild
     from source (licence-restricted sets); always checked against the committed hash."""
@@ -162,6 +182,7 @@ def ensure(path) -> None:
     name = path.stem
     meta_path = path.with_suffix(".json")
     expected = json.loads(meta_path.read_text()).get("values_sha256") if meta_path.exists() else None
+    _laptop_guard(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if name not in BUILD_IN_SESSION and expected and _from_release(path, expected):
         return

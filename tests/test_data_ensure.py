@@ -270,3 +270,27 @@ def test_in_session_rebuild_checks_the_spec(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "builder", lambda name: (Mod, "build"))
     with pytest.raises(RuntimeError, match="specification differs"):
         data.ensure(p)
+
+
+def test_laptop_guard_refuses_fetching_into_the_repository_data(monkeypatch):
+    """AGENTS.md rule 8 (R024): outside Kaggle / Actions, ensure() never fetches or rebuilds into the repo's data/."""
+    import os
+    from pathlib import Path
+
+    for k in ("KAGGLE_KERNEL_RUN_TYPE", "GITHUB_ACTIONS", "MNARFM_ALLOW_RAW"):
+        monkeypatch.delenv(k, raising=False)
+    real_isdir = os.path.isdir
+    monkeypatch.setattr(os.path, "isdir", lambda q: False if str(q) == "/kaggle/working" else real_isdir(q))
+    monkeypatch.setattr(data, "builder", lambda name: pytest.fail("must not rebuild"))
+    target = Path(data.__file__).resolve().parents[3] / "data" / "processed" / "v2" / "d99_absent.parquet"
+    with pytest.raises(RuntimeError, match="rule 8"):
+        data.ensure(target)
+    assert not target.exists()
+
+    def reached(name):
+        raise LookupError("reached the build")
+
+    monkeypatch.setenv("MNARFM_ALLOW_RAW", "1")
+    monkeypatch.setattr(data, "builder", reached)
+    with pytest.raises(LookupError):
+        data.ensure(target)

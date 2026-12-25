@@ -4,7 +4,8 @@
 # tables are rebuilt from the pooled rows, so the bootstrap sees every window once. D8/D10 (not in git, licence)
 # are rebuilt in this session for the OS-out arm, which is why this runs on Kaggle and not on the laptop (rule 8).
 # V2 (units/v2/...): the dataset holds one <units>.slim.tar per part (scripts/slim_v2.py output of every model);
-# they are unpacked and aggregate_v2, s2_caps and s2_precision run once on all of them (cross-model cohorts).
+# they are unpacked and s2_pipeline_check, aggregate_v2, s2_caps and s2_precision run once on all of them
+# (cross-model cohorts; exact empty-context counts need the series).
 import os
 import subprocess
 import sys
@@ -50,6 +51,8 @@ def run_v2() -> int:
         parts.append(str(d))
     py, units = sys.executable, [f"{DST}/{u}" for u in UNITS.split(",")]
     steps = [
+        ("pipeline", [py, "scripts/s2_pipeline_check.py", *[x for d in parts for x in ("--slim", d)], "--run-id", RUN_ID,
+                      "--units", *units, "--dest", str(OUT / "pipeline"), "--data-dir", "data/processed/v2"]),
         ("aggregate", [py, "scripts/aggregate_v2.py", *[x for d in parts for x in ("--out-dir", d)], "--run-id", RUN_ID,
                        "--data-dir", "data/processed/v2", "--dest", str(OUT / "tables"),
                        *[x for u in units for x in ("--units", u)]]),
