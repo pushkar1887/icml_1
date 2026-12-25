@@ -152,7 +152,9 @@ jobs:
         if: inputs.config != 'none' && inputs.config != ''
         run: |
           # only files git would add: release archives fetched by ensure_mask (_archives/, git-ignored) may be large (R024)
-          BIG=$( { git ls-files -m -o --exclude-standard -- "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"; } | while read -r f; do [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 52428800 ] && echo "$f"; done )
+          # (if, not &&: under bash -e a false last test would end the loop with status 1 and abort the step; attempt 3)
+          BIG=$(git ls-files -m -o --exclude-standard -- "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0" \
+                | while read -r f; do if [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 52428800 ]; then echo "$f"; fi; done)
           [ -z "$BIG" ] || { echo "file >= 50 MB: $BIG"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
