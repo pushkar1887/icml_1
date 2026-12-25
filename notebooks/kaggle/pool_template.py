@@ -51,7 +51,11 @@ def run_v2() -> int:
                     tf.extractall(d, filter="data")
                 parts.append(str(d))
         if "slim_manifest.json" in fs:
-            name = Path(r).name.removesuffix(".slim.tar").removesuffix(".slim")
+            # the part is the <units>.slim(.tar) folder above the manifest, wherever the manifest sits in it (R024b:
+            # parts uploaded from the pulled kernel folder keep it in agg/slim, and the folder name alone made all
+            # three parts "slim")
+            part = next((p for p in Path(r).parts if p.endswith((".slim", ".slim.tar"))), Path(r).name)
+            name = part.removesuffix(".slim.tar").removesuffix(".slim")
             d = merged / name
             if d.exists():
                 continue
