@@ -1,0 +1,83 @@
+[
+ {
+  "run_id": "R026b_s2controls",
+  "config_id": "control_timing|d11_pemsbay|M2a-up_b1_m30_s0|dmm",
+  "shard_id": 0,
+  "cost": 1.0,
+  "payload": {
+   "model": "controls",
+   "task": "control_timing",
+   "dataset": "data/processed/v2/d11_pemsbay.parquet",
+   "mask": "data/masks/v2/d11_pemsbay/M2a-up_b1_m30_s0.parquet",
+   "train_split": "calibration",
+   "val_split": "val",
+   "L": 512,
+   "H": 12,
+   "retro_after": 12,
+   "n_train": 2000,
+   "n_val": 300,
+   "n_infer": 500,
+   "epochs": 5,
+   "controls": [
+    "dmm"
+   ],
+   "seed": 0,
+   "window_seed": 0
+  }
+ },
+ {
+  "run_id": "R026b_s2controls",
+  "config_id": "control_timing|d11_pemsbay|M2a-up_b1_m30_s0|brits_bs64",
+  "shard_id": 1,
+  "cost": 1.0,
+  "payload": {
+   "model": "controls",
+   "task": "control_timing",
+   "dataset": "data/processed/v2/d11_pemsbay.parquet",
+   "mask": "data/masks/v2/d11_pemsbay/M2a-up_b1_m30_s0.parquet",
+   "train_split": "calibration",
+   "val_split": "val",
+   "L": 512,
+   "H": 12,
+   "retro_after": 12,
+   "n_train": 2000,
+   "n_val": 300,
+   "n_infer": 500,
+   "epochs": 5,
+   "controls": [
+    "brits"
+   ],
+   "seed": 0,
+   "window_seed": 0,
+   "batch_size": 64,
+   "predict_batch_size": 128
+  }
+ },
+ {
+  "run_id": "R026b_s2controls",
+  "config_id": "control_timing|d11_pemsbay|M2a-up_b1_m30_s0|csdi_pbs128",
+  "shard_id": 2,
+  "cost": 1.0,
+  "payload": {
+   "model": "controls",
+   "task": "control_timing",
+   "dataset": "data/processed/v2/d11_pemsbay.parquet",
+   "mask": "data/masks/v2/d11_pemsbay/M2a-up_b1_m30_s0.parquet",
+   "train_split": "calibration",
+   "val_split": "val",
+   "L": 512,
+   "H": 12,
+   "retro_after": 12,
+   "n_train": 2000,
+   "n_val": 300,
+   "n_infer": 500,
+   "epochs": 5,
+   "controls": [
+    "csdi"
+   ],
+   "seed": 0,
+   "window_seed": 0,
+   "predict_batch_size": 128
+  }
+ }
+]

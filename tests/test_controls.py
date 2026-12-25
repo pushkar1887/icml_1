@@ -337,6 +337,20 @@ def test_dmm_mnar_variant_and_point_imputation():
     assert p.shape == (4, W) and np.isfinite(p).all()
 
 
+def test_dmm_sampling_rows_keep_one_attention_tensor_under_256_mib():
+    """R026: 512 replicated rows at W = 524 (8 heads) asked for 4.19 GiB on a T4. Prediction: the default cap is 512
+    rows at small W, 30 at W = 524, and an explicit ``sample_forward_rows`` wins."""
+    c = make("dmm", n_heads=8)
+    c.width = W
+    assert c._forward_rows() == 512
+    c.width = 524
+    assert c._forward_rows() == 30 and c._forward_rows() * 8 * 524 ** 2 * 4 <= 2 ** 28
+    c.width = 10_000
+    assert c._forward_rows() == 1
+    c.hp["sample_forward_rows"] = 40
+    assert c._forward_rows() == 40
+
+
 def test_ctf_patch_pattern_does_not_depend_on_batch_mates():
     """Upstream reads missing_flag of the FIRST window only (CTF_Embed.py:225); the wrapper batches by pattern."""
     c = fitted("ctf")

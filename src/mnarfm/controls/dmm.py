@@ -27,6 +27,10 @@ quantiles we draw ``n_samples`` (default 50) posterior samples ``z = mu + std * 
 with ``training=True`` while the two KL methods are replaced by no-ops (instance attributes, removed after), so no
 Jacobian is computed. Note that upstream feeds z_std as a log-variance through a sigmoid, so the sampling std lies in
 [1, 1.65] latent units: the sample spread is the model's posterior spread, not a calibrated predictive distribution.
+Samples are drawn several per forward by replicating the batch, at most ``sample_forward_rows`` rows per forward; by
+default the cap keeps one attention-score tensor (rows x n_heads x W^2 floats) at <= 256 MiB, and 512 rows when W is
+small (R026: 512 rows at W = 524 asked for 4.19 GiB and ran out of memory on a T4; on the laptop GPU 32 windows took
+4.3 s at 32 rows per forward and 112 s at 96).
 
 Only the ``attn`` backbone is wrapped: the ``cnn`` backbone needs ``enc_in`` >= 2 (``z_dim = feature_dim // 2``,
 DMM.py:383), and our main case is a single target channel. Defaults follow the authors' configs for ETTh1 MNAR 0.2
@@ -69,7 +73,8 @@ class DMM(ImputerControl):
     defaults = {"dmm_type": "MAR", "d_model": 256, "d_inner": 128, "n_heads": 8, "d_k": 128, "n_group_inner_layers": 2,
                 "dropout": 0.0, "kld_weight": 1e-3, "tau_num": 3, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 64,
                 "epochs": 100, "patience": 6, "artificial_missing_rate": 0.1, "resample_artificial": False,
-                "val_mask_rate": 0.2, "n_samples": 50, "sample_seed": 0, "predict_batch_size": 32}
+                "val_mask_rate": 0.2, "n_samples": 50, "sample_seed": 0, "predict_batch_size": 32,
+                "sample_forward_rows": None}
     search_space = {"d_model": ("choice", [128, 256, 512]), "n_group_inner_layers": ("choice", [1, 2]),
                     "kld_weight": ("choice", [1e-5, 1e-4, 1e-3, 1e-2]), "lr": ("loguniform", 1e-4, 1e-2),
                     "batch_size": ("choice", [32, 64, 128])}
@@ -165,6 +170,13 @@ class DMM(ImputerControl):
     def _inner(self):
         return self.net.model  # DMM_attn
 
+    def _forward_rows(self) -> int:
+        """Rows per sampling forward: ``sample_forward_rows`` if set, else min(512, 2^26 / (n_heads * W^2)), i.e. one
+        float32 attention-score tensor of at most 256 MiB (512 rows for W <= 128 at 8 heads, 30 rows at W = 524)."""
+        if self.hp.get("sample_forward_rows"):
+            return int(self.hp["sample_forward_rows"])
+        return int(min(512, max(1, 2 ** 26 // (int(self.hp["n_heads"]) * int(self.width) ** 2))))
+
     def _sample_z(self, z):
         torch, S, B = self.torch, int(self.hp["n_samples"]), len(z)
         x, m = self._t(np.nan_to_num(z)), self._t(np.isfinite(z))
@@ -176,7 +188,7 @@ class DMM(ImputerControl):
         try:
             with torch.random.fork_rng(devices=devs):
                 torch.manual_seed(int(self.hp["sample_seed"]) + 1000 * int(getattr(self, "_chunk", 0)))
-                per = max(1, 512 // max(B, 1))  # samples per forward: replicate the batch
+                per = max(1, self._forward_rows() // max(B, 1))  # samples per forward: replicate the batch
                 for s0 in range(0, S, per):
                     k = min(per, S - s0)
                     out, _ = self.net((x * m).repeat(k, 1, 1), m.repeat(k, 1, 1), True)

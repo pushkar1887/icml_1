@@ -5,8 +5,8 @@ Phases per control: ``fit`` (width L + H), ``causal`` and, for imputers, ``fit_r
 needed because an imputer has a fixed number of steps: the one fitted with H refuses windows of width
 L + H + retro_after (``base.ImputerControl._run``), so the retrospective track is its own model, as
 ``train_control.py --retro-only``. Inference windows come from the validation split and its mask; ``n`` is the number
-actually available (<= n_infer). Payload ``batch_size`` sets both the training and the inference batch size (default:
-each control's own). Nothing is kept: weights go to a temporary directory.
+actually available (<= n_infer). Payload ``batch_size`` sets the training batch size and ``predict_batch_size`` the
+inference one (default: ``batch_size``, else each control's own). Nothing is kept: weights go to a temporary directory.
 """
 
 from __future__ import annotations
@@ -94,6 +94,7 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
     R = int(p.get("retro_after", H))
     seed, wseed = int(p.get("seed", 0)), int(p.get("window_seed", 0))
     epochs, n_infer, bs = int(p["epochs"]), int(p["n_infer"]), p.get("batch_size")
+    pbs = p.get("predict_batch_size", bs)  # inference batch; defaults to the training batch
     taus = [float(t) for t in p.get("taus", TAUS)]
 
     splits, recs, ents, families = {}, {}, {}, []
@@ -153,7 +154,7 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
             phase, n = "causal", 0
             x = windows("val", n_infer, wseed + 2, H)[:, :L]
             n = len(x)
-            q, seconds, mem = _measure(lambda: ctrl.predict_quantiles(x, H, levels, batch_size=bs), device)
+            q, seconds, mem = _measure(lambda: ctrl.predict_quantiles(x, H, levels, batch_size=pbs), device)
             add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
 
             if name in controls.IMPUTERS:
@@ -165,7 +166,7 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
                 phase, n = "retro", 0
                 w = windows("val", n_infer, wseed + 2, H + R)
                 n = len(w)
-                q, seconds, mem = _measure(lambda: ctrl.impute_quantiles(w, levels, batch_size=bs), device)
+                q, seconds, mem = _measure(lambda: ctrl.impute_quantiles(w, levels, batch_size=pbs), device)
                 add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
         except Exception as exc:  # noqa: BLE001 - one failed row, the next control still runs
             add(name, phase, n, status=f"failed: {type(exc).__name__}: {str(exc)[:300]}")
