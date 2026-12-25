@@ -410,3 +410,37 @@ def test_dataset_views_share_file_and_masks(v2_cfg):
     assert all(u["payload"]["mask"].replace("\\\\", "/").split("/")[-2] == "dp" for u in units)
     assert {e for u in units for e, _ in u["payload"]["windows"]} <= {0, 1, 3}  # site/a, site/b, site/d
     assert all(u["config_id"].split("|")[1] == "dp@site" for u in units)
+
+
+def test_views_on_one_mask_keep_their_own_onsets_in_shared_refs(v2_cfg):
+    """R024: with unit_refs, d08_ett@ETTh1 and @ETTm1 stored their onsets under the same mask path, so ETTm1's list
+    replaced ETTh1's and every ETTh1 T-now unit forecast ETTm1 gaps. Each view's T-now / retro units must resolve to
+    onsets of its own entities only."""
+    from build_units import build
+
+    cfg = {**v2_cfg, "datasets": ["dp@site", "dp@other"], "unit_refs": True,
+           "blocks": [{"tasks": ["tfc", "tnow", "tnow_retro"]}],  # as S2_pilot.yaml: tasks live in the blocks
+           "model_tasks": {"chronos2": ["tfc", "tnow", "tnow_retro"]}}
+    refs = {}
+    units = build(cfg, "chronos2", refs)
+    group = {"dp@site": {0, 1, 3}, "dp@other": {2}}
+    for kind in ("tnow", "tnowretro"):
+        for view, allowed in group.items():
+            us = [u for u in units if u["config_id"].startswith(f"{kind}|{view}|")]
+            assert us, (kind, view)
+            spec = [u["payload"]["onsets"] for u in us]
+            ents = {e for s in spec for e, _, _ in refs["onsets"][s["key"]][s["lo"] : s["hi"]]}
+            assert ents and ents <= allowed, (kind, view, ents)
+    tfc = {v: {e for u in units if u["config_id"].startswith(f"tfc|{v}|")
+               for e, _ in refs["windows"][u["payload"]["windows"]["key"]]} for v in group}
+    assert all(tfc[v] <= group[v] for v in group)
+
+
+def test_a_different_list_under_one_ref_key_is_refused():
+    from build_units import _put_ref
+
+    refs = {}
+    _put_ref(refs, "onsets", "m.parquet", [[0, 5, 2]])
+    _put_ref(refs, "onsets", "m.parquet", [[0, 5, 2]])  # the same mask again in another block: fine
+    with pytest.raises(ValueError, match="one key"):
+        _put_ref(refs, "onsets", "m.parquet", [[7, 5, 2]])

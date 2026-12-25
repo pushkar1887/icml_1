@@ -106,6 +106,21 @@ def gap_onsets(rec, ys, L, split, cap, seed, entities=None, ctx_lo=0):
     return out
 
 
+def _put_ref(refs: dict, kind: str, key: str, value: list) -> None:
+    """One shared-file entry; a second, different list under the same key is an error, not an overwrite (R024: D8's
+    two views share one mask file, and ETTm1's onsets silently replaced ETTh1's under the bare mask path)."""
+    old = refs.setdefault(kind, {}).get(key)
+    if old is not None and old != value:
+        raise ValueError(f"two different {kind} lists under one key {key!r}")
+    refs[kind][key] = value
+
+
+def onset_key(mpath: str, ds: str) -> str:
+    """Key of a mask's onsets in the run's onsets file: the mask path, plus the view for a dataset view, whose
+    entity filter gives it onsets of its own on the shared mask (``d08_ett@ETTh1`` and ``@ETTm1``)."""
+    return f"{mpath}@{ds.split('@', 1)[1]}" if "@" in ds else mpath
+
+
 def entity_filter(cfg, ds, meta_path):
     prefix = (cfg.get("entity_prefix") or {}).get(ds)
     if prefix is None and "@" in ds:
@@ -234,9 +249,9 @@ def build(cfg, model, refs=None):
             pm["shift"] = int(per_ds(cfg.get("cov_shift", {"default": 4 * L}), ds))
         wl_panel = [w for w in wl if pm is not None and pm["of"][str(w[0])]]  # MC/MV: targets with partner channels
         if use_refs:
-            refs.setdefault("windows", {})[ds] = wl
+            _put_ref(refs, "windows", ds, wl)
             if pm is not None:
-                refs["windows"][f"{ds}#panel"] = wl_panel
+                _put_ref(refs, "windows", f"{ds}#panel", wl_panel)
         print(f"{ds}: {len(wl)} T-fc windows", file=sys.stderr)
         for blk, tasks in mblocks:
             if ds not in blk["datasets"]:
@@ -293,19 +308,20 @@ def build(cfg, model, refs=None):
                         if t_mc and pm is None:
                             raise ValueError(f"{ds}: MC T-now arms need panels[{ds!r}] in the config")
                         ons_panel = [o for o in ons if pm is not None and pm["of"][str(o[0])]]
+                        okey = onset_key(mpath, ds)
                         if use_refs:
-                            refs.setdefault("onsets", {})[mpath] = ons
+                            _put_ref(refs, "onsets", okey, ons)
                             if t_mc:
-                                refs["onsets"][f"{mpath}#panel"] = ons_panel
+                                _put_ref(refs, "onsets", f"{okey}#panel", ons_panel)
                         if "tnow" in tasks and (t_plain is None or t_plain):
-                            emit("tnow", ons, oref, mpath, lambda ch: {} if t_plain is None else {"arms": t_plain},
+                            emit("tnow", ons, oref, okey, lambda ch: {} if t_plain is None else {"arms": t_plain},
                                  len(t_plain or [0]), None)
                         if "tnow" in tasks and t_mc:
-                            emit("tnowmc", ons_panel, oref, f"{mpath}#panel",
+                            emit("tnowmc", ons_panel, oref, f"{okey}#panel",
                                  lambda ch: {"arms": t_mc, "covariates": _restrict(pm, [e for e, _, _ in ch])}, len(t_mc), None)
                         if "tnow_retro" in tasks:
                             ra = int(per_ds(blk.get("retro_after", H), ds))
-                            emit("tnowretro", ons, oref, mpath, lambda ch: {"retro_after": ra}, 1, None)
+                            emit("tnowretro", ons, oref, okey, lambda ch: {"retro_after": ra}, 1, None)
     keys = [(u["config_id"], u["shard_id"]) for u in units]
     if len(keys) != len(set(keys)):
         raise ValueError(f"{model}: two blocks give the same (config, shard); a mask may appear once per task")
