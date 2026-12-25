@@ -143,7 +143,9 @@ def precision_h1(fc, h1, geom, taus, data_dir, caps) -> pd.DataFrame:
     for (ds, tag, model, task), sub in u.groupby(["dataset", "tag", "model", "task"]):
         W = agg._wide(sub, taus)
         shared = W.dropna(subset=list(decomposition)) if decomposition <= set(W.columns) else W
-        P = (sub.assign(loss=sub[cols].sum(axis=1, min_count=len(cols))).query("arm != @arms['A']")
+        # boolean mask, not DataFrame.query: with numexpr installed (Kaggle) query("arm != @arms['A']") raises
+        # "data type must provide an itemsize" on the string column; without it (laptop) it silently works.
+        P = (sub.assign(loss=sub[cols].sum(axis=1, min_count=len(cols))).loc[lambda s: s.arm != arms["A"]]
              .pivot_table(index=["mask", "entity", "origin"], columns="arm", values="loss", aggfunc="mean"))
         if arms["A"] in W:
             P[arms["A"]] = W[arms["A"]].reindex(P.index.droplevel("mask")).to_numpy()
