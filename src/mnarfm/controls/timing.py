@@ -53,14 +53,29 @@ def _cuda(device: str):
 def _measure(fn, device: str):
     """(result, wall seconds, peak GPU MB or NaN)."""
     torch = _cuda(device)
+    mem_ok = False
     if torch:
-        torch.cuda.reset_peak_memory_stats(device)
+        # R026 attempt 2: reset_peak_memory_stats raises "Invalid device argument" before the caching allocator of
+        # the device exists, i.e. before the first CUDA allocation; initialise it, and never let a memory read fail
+        torch.cuda.init()
+        torch.zeros(1, device=device)
+        try:
+            torch.cuda.reset_peak_memory_stats(device)
+            mem_ok = True
+        except RuntimeError:
+            pass
     t0 = time.perf_counter()
     out = fn()
     if torch:
         torch.cuda.synchronize(device)
     seconds = time.perf_counter() - t0
-    return out, seconds, torch.cuda.max_memory_allocated(device) / 2**20 if torch else np.nan
+    mem = np.nan
+    if mem_ok:
+        try:
+            mem = torch.cuda.max_memory_allocated(device) / 2**20
+        except RuntimeError:
+            pass
+    return out, seconds, mem
 
 
 def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
