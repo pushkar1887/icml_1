@@ -22,8 +22,8 @@
 | Current stage | **V2 S2 (pilot) runs complete (2026-12-25); gate G2 pending (Pushkar's review)**: R024 pilot (D1, D2, D5, D8, D11 × Chronos-2, TiRex, TimesFM 2.5, every arm; reduced checks on the other seven sets), R025 Moirai 2.0 known-future check, R026/R026b trained-control timing. S1 passed 2026-12-24 (R020–R023), S0 passed 2026-12-23 (R019). After S2: gate G2 (§11.1), Pushkar's review. Carried to before S3: D11 fresh period (PeMS export, Pushkar); TabPFN-TS smoke (kernel on A1, needs the secret attached); calibration-period training masks for the trained controls on Tier R (R024) |
 | Hypotheses | Set **v3.1** (2026-12-14; v3 of 2026-12-13 plus the two-tier counting rule, H2c on all 12 sets and H13's Tier R holdouts): **H1** forecast decomposition, **H2** imputation distortion, **H3** hidden tail, **H4** mechanism (core); **H12** other channels, **H13** beyond the audited periods (scope); **H6** method (deferred). Each has univariate, multichannel and multivariate verdicts; high-value, low-value and two-tail MNAR are co-primary (§2) |
 | Execution horizon | **V2: S0 → S1 → S2 (pilot) → G2 → S3 → G3 → S4.** S1 (D0 only) can run beside S0. G2 reviews the pilot: feasibility, precision and cost, no hypothesis verdicts. G3 chooses the framing and the method after S3 (§11.1) |
-| Last updated | 2026-12-25 (R024 closed: final tables (pool attempt 5 + R024b's ETTh1 T-now) in `results/v2/tables/S2/R024/`; verdicts 1, 3, 5 reproduce on them; precision: D2 / D5 reach MDE₈₀ 3% and the ±2% TOST at S3 size, D11 partly, D1 / D8 not; H3 subgroups have events but only D2 native-gap nears 20; D8 found absent from pooled tables (G2 item)) |
-| Next action | Claude: prepare G2 (§11.1): a §20 entry with the pipeline, precision and cost numbers, a proposed S3 grid (windows, seeds, sets, run order, budget, accounts) and the open design items for Pushkar; no §19 row until Pushkar decides. Then stop (AGENTS.md rule 2). Pushkar: on A1, attach the TabPFN key as the secret `TABPFN_TOKEN` to `mnarfm-smoke-r019-smoke-tabpfn-ts` and rerun it; authorised PeMS export for D11 fresh |
+| Last updated | 2026-12-25 (G2 prepared: §20 "G2 (V2) — pilot review" with pipeline (ladder steps 1–6; step 2 fails for TimesFM 2.5 at float level), precision at S3 size (D2 / D5 precise; D1 8.9%, D11 3.6%, D8 capped) and cost; **S3 projects to ≈ 960–1,925 session-h against ≈ 480 available before the ICML deadline** (flag); 11 decisions for Pushkar. R024 closed with final tables in `results/v2/tables/S2/R024/`) |
+| Next action | **Pushkar: G2 review** (§20 "G2 (V2) — pilot review", decisions 1–11; decision 1, venue and S3 scope, comes first). Claude: stopped at G2 (AGENTS.md rule 2); after Pushkar's decisions, write the §19 row fixing S3's grid and log G2. Pushkar also: on A1, attach the TabPFN key as the secret `TABPFN_TOKEN` to `mnarfm-smoke-r019-smoke-tabpfn-ts` and rerun it; authorised PeMS export for D11 fresh |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). `research/reports/mnar_masking_literature_review.md` (how the 24 MNAR-relevant papers in `papers/` build MNAR data, the theorem behind each of our masks, reviewer attacks and answers; 2026-12-13, input to G2b §11.2 R18–R19). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -3379,7 +3379,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
      | D8 ETTm1 | 0.39 | 0.01 (0.09) | 0.68 | 5.5% / 3.9% | 5.5% (cap 798) | 33% | 2,665 / 6,550 |
      | D11 | 0.55 | 0.01 (0.06) | 0.58 | 8.6% / 5.2% | 3.9% | 24% | 8,245 / 20,264 |
 
-     σ_d lies in 0.25–0.8 only on D8 and D11; D1 is 1.47 (heavy-tailed flows), D2 and D5 ≈ 0.2. ICC ≤ 0.15 everywhere (max 0.14). The pilot MDE ordering is inverted against the prediction: D1 is the imprecise set (23.7%, predicted 3–6%) and D5 the most precise (1.8%, predicted 5–10%). At S3's 5,000 windows (scaled from the pilot bootstrap at 3 seeds; n = n_pilot · (se / se_target)², which assumes new windows as independent as the pilot's) D2 and D5 reach MDE₈₀ ≤ 3% in every cell, D11 in 24% (median 3.9%), D1 in 14% (median 10.6%); D8 cannot (every window is used; median 5.5–7.0%), as predicted. H1b's ±2% TOST is reachable on D2 and D5 in every cell (predicted unreachable on D5) and on D8 in at most 10%. The mask-seed share of the per-window variance is 0.48–0.88, so seeds are a lever as strong as windows (3 → 5 seeds cuts D1's per-window variance by ≈ 30%). Bootstrap MDE / cluster MDE is 0.6–1.0 except D8 ETTh1 (1.2): the resampling unit (gauges, recording groups) matters most on D1 (82 units for 1,000 windows). Reduced sets (300 windows, seed 0, all mechanisms): MDE₈₀ 2.3% (D12), 2.8% (D10), 3.1% (D6), 6–7% (D4, D7), 10% (D9), 19% (D3). Also: H1c's cell count leaves D8 out (views are not counted as a set, and D8 exists only as views), 33 cells per tag at the pilot (3 models × 11 sets). T-now (H2 Δz, b = 1) at 5,000 onsets: MDE₈₀ 1.5% (D5) to 7.6% (D2), below the observed |Δz| on every pilot set except D1 (0.031 vs 0.034). H3: 20 independent events need 371–385 windows on D1, 715–1,112 on D2 / D5, 1,334–1,539 on D11 (all < 5,000), and 1,330–3,430 on D8 (> its cap), assuming events scale with windows (the tail-definition item below makes that uncertain).
+     σ_d lies in 0.25–0.8 only on D8 and D11; D1 is 1.47 (heavy-tailed flows), D2 and D5 ≈ 0.2. ICC ≤ 0.15 everywhere (max 0.14). The pilot MDE ordering is inverted against the prediction: D1 is the imprecise set (23.7%, predicted 3–6%) and D5 the most precise (1.8%, predicted 5–10%). At S3's 5,000 windows (scaled from the pilot bootstrap at 3 seeds; n = n_pilot · (se / se_target)², which assumes new windows as independent as the pilot's) D2 and D5 reach MDE₈₀ ≤ 3% in every cell, D11 in 24% (median 3.9%), D1 in 14% (median 10.6%); D8 cannot (every window is used; median 5.5–7.0%), as predicted. H1b's ±2% TOST is reachable on D2 and D5 in every cell (predicted unreachable on D5) and on D8 in at most 10%. The mask-seed share of the per-window variance is 0.48–0.88, so seeds are a lever as strong as windows (3 → 5 seeds cuts D1's per-window variance by ≈ 30%). **Correction (G2 preparation, same day):** the share is of one seed's variance, so V(S) = var_w + var_m / S and 3 → 5 seeds cuts the per-window variance by 10–28% (D1 20%, D5 28%, D8 ETTh1 10%), not 30%; windows are the stronger lever except on D5. Bootstrap MDE / cluster MDE is 0.6–1.0 except D8 ETTh1 (1.2): the resampling unit (gauges, recording groups) matters most on D1 (82 units for 1,000 windows). Reduced sets (300 windows, seed 0, all mechanisms): MDE₈₀ 2.3% (D12), 2.8% (D10), 3.1% (D6), 6–7% (D4, D7), 10% (D9), 19% (D3). Also: H1c's cell count leaves D8 out (views are not counted as a set, and D8 exists only as views), 33 cells per tag at the pilot (3 models × 11 sets). T-now (H2 Δz, b = 1) at 5,000 onsets: MDE₈₀ 1.5% (D5) to 7.6% (D2), below the observed |Δz| on every pilot set except D1 (0.031 vs 0.034). H3: 20 independent events need 371–385 windows on D1, 715–1,112 on D2 / D5, 1,334–1,539 on D11 (all < 5,000), and 1,330–3,430 on D8 (> its cap), assuming events scale with windows (the tail-definition item below makes that uncertain).
      Cost rates (GPU-s per 1,000 window-arms; from the rebuilt cost table): Chronos-2 3.9 (U), 32–33 (MC / MV); TimesFM 2.5 8.1–8.6, 41 (MV); TiRex 11.0–11.2, 59 (MV); linear-interp 1.0.
   5. H3 tails: **failed on the event rate and on D11, held elsewhere.** Window events per 1,000: D1 189, D2 76, D5 58, D8 51, D11 70 (predicted ≈ 50). The excess is the per-entity rounding of `tail_strata` (k = ⌈0.05 nₑ⌉): Σ⌈0.05 nₑ⌉ / Σnₑ predicts 200, 78, 58, 51 / 53, 70 from the window lists. Independent events per cell: D1 52–54, D5 24–28, D2 18–20, D11 13–15, D8 ETTh1 4 and ETTm1 11–12; so D1 and D5 reach 20, D2 is borderline and D11 does not at 1,000 windows.
   6. MC sanity (Chronos-2): **held on D11, failed on D5.** Recorded channels lower B0-mnar's loss on D11 by 1.9–9.7% (3 of 4 CIs exclude 0), and M4b gains less than recorded in all 8 D5 / D11 cells. The ≤ 1% bound on the controls' own gain, (mnar − mnar+ctrl) / mnar: D11 shuffled −0.9 to 1.2%, shifted 0.6–1.2%, irrelevant ≤ 0.0% (down to −8.1%); D5 shuffled 0.5–3.9%, shifted 1.4–3.5%, irrelevant −0.9 to 2.6% (D9 alike). Cause (code, `tasks.py:163-210`): `irr` takes its mean, sd and φ from the real covariate's own context window, and `shuf` permutes that window, so both keep the window's level and spread of a channel correlated with the target; they remove alignment, not information. On D5 M2a-down shuffled recovers all of recorded's gain (2.90% vs 2.86%).
@@ -3452,3 +3452,90 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 
 - **Verdict against the prediction.** (1) DMM: **held**: all four phases, inference 242–249 s per 1,000 (≤ 300) at 1.08–1.12 GiB (< 3); the fix works at L = 512 on a T4. (2) BRITS: **held**: 0.56× (fit) and 0.51× (fit_retro) of its batch-32 time per epoch (≤ 0.6×), as a launch-bound loop predicts; inference 0.64×. (3) CSDI: **failed**: inference time per window is unchanged (4,345 vs 4,347 s per 1,000) although the batch really grew (peak 0.06 → 0.33 GiB). So CSDI's cost is linear in windows × samples × diffusion steps (≈ 0.87 ms per window per denoiser pass, 5,000 passes per window), not in batches; batching is no lever. What is left changes the design: fewer samples (100 → 50 halves inference), fewer diffusion steps (25 is in its search space), fewer CSDI inference windows, or mixed precision.
 - **S3 projection, updated (estimate, same assumptions as R026: E = 20, 2,000 training windows, 1,000 + 1,000 inference windows per cell, 288 cells).** DMM is now measured: 0.46 GPU-h per cell (the R026 estimate was 0.46). With BRITS at batch 64: SAITS 0.16, BRITS 1.55, CSDI 2.68, GRU-D 0.23, DMM 0.46, ChannelTokenFormer 0.01 → **5.1 GPU-h per cell, ≈ 1,470 GPU-h ≈ 730 session-h**; CSDI is 53%, BRITS 30%. With BRITS at its default batch 32: ≈ 920 session-h. Before the 10-trial search either way. Options for G2 (Pushkar; none applied): BRITS batch 64 as the default (inside its search space {16, 32, 64}; leaves every estimand unchanged); CSDI with 50 samples (≈ 560 session-h with BRITS at 64; tails resolvable at 1/51); CSDI on 300 inference windows per cell, 150 per track (≈ 440 session-h; 300 per track ≈ 490); the 10-trial search on one seed per (set, family).
+
+### G2 (V2) — pilot review, prepared 2026-12-25 (Claude); decision pending (Pushkar)
+- Inputs: R024 (final tables `results/v2/tables/S2/R024/`), R024b, R025, R026, R026b. No hypothesis is scored on pilot data (§11.1). This entry gives items 1–3; item 4 (the §19 row fixing S3's grid) waits for Pushkar's decisions below.
+- **1. Pipeline.** Every arm ran end to end on every pilot set and every reduced set: 16,728 + 905 units ok, 0 failed. Non-finite quantiles on a context with a recorded point: 0 on T-fc; 0 on T-now for the TSFMs, 162 of 1.3 M for linear-interp. Exact empty-context share > 5% in 27 B0-mnar cells: 26 are S0-labelled stress tests, the 27th a b = ∞ endpoint (D8 ETTh1 M2b-down, 5.4%); no primary b = 1, m = 30% cell exceeds 5%. Diagnostic ladder (§5.6):
+
+  | Step | Law | Result | Source |
+  |---|---|---|---|
+  | 1 realised m, matched counts | L17, L18 | pass: 5,244 masks pass L17 / L21; the arms of a cell share their windows by construction | S0 gate (R018b) |
+  | 2 determinism | — | **fails for TimesFM 2.5 at float level**: B4-full differs across tags by a median relative 4.5·10⁻⁷–3.5·10⁻⁶, max 2·10⁻³ (D6); Chronos-2 and TiRex 0. Bound: 0.2% at most, below the smallest S3 MDE₈₀ (0.7%) | R024 verdict 2 |
+  | 3 invariants | L6, L9 | pass as at S0: six models pass L6; t0 and Chronos-3 small fail it by design | R019 |
+  | 4 M0 calibration | L5 | mixed, as in V1: 80% coverage under M0 (T-now, m = 30%) Chronos-2 0.72–0.94 (median 0.79), TimesFM 2.5 0.71–0.85 (0.76), TiRex 0.76–0.93 (0.84); the PIT KS test is not in the V2 tables; MNAR damage is read relative to M0 (§19) | final `tnow.csv` |
+  | 5 D0 recombination | L1, L2 | pass | S1 (R020–R023) |
+  | 6 sign | L3, L5 | pass: 36 / 36 TSFM cells and 12 / 12 retro cells at b = 1 against M0, 45 / 48 CIs exclude 0 | R024 verdict 3, final tables |
+
+  The ladder says to stop at the first failure. I read step 2 as non-blocking, because the spread is far below any MDE, but that needs Pushkar's acceptance or the fix in decision 8.
+- **2. Precision.** Placement term (D − C)/A on the primary cells (M2a / M2b, b = 1, m = 30%, 21 cells per set), medians. S3 values are projected to 5,000 windows (the cap where lower) at 5 seeds from the pilot's bootstrap and mask-seed share: n = n_pilot (se / se_target)², V(S) = var_w + var_m / S. Both assume new windows are as independent as the pilot's.
+
+  | Set | MDE₈₀ at S3 | cells ≤ 3% at S3 | windows for MDE₈₀ 3% / TOST ±2% (5 seeds) | eligible windows |
+  |---|---|---|---|---|
+  | D1 | 8.9% | 29% | 43,800 / 107,600 | 335,050 |
+  | D2 | 1.1% | 100% | 670 / 1,640 | 30,198 |
+  | D5 | 0.7% | 100% | 250 / 620 | 19,339 |
+  | D8 ETTh1 / ETTm1 | 6.1% / 4.8% | 10% / 43% | 2,820 / 6,940; 2,030 / 5,000 | 686 / 798 |
+  | D11 | 3.6% | 33% | 7,200 / 17,700 | 41,266 |
+
+  - Reduced sets ran one seed at 300 windows: pilot MDE₈₀ 2.3% (D12) to 19% (D3) (R024 verdict 4). Their seed share is unmeasured, so their S3 precision is [to verify at S3].
+  - D1's per-window spread is 1.47 against 0.2 on D2 and D5, and its bootstrap MDE is 1.7× the cluster formula's. Both point to a few high-flow windows dominating the summed raw losses [inferred; testable on the pilot slims].
+  - H1c needs ≥ 44 model × set cells. The pilot has 33 (3 models × 11 sets; D8 is not counted); S3 with ≥ 4 models reaches 44.
+  - H2 (T-now Δz) MDE₈₀ at 5,000 onsets: 1.5% (D5) to 7.6% (D2), ETTh1 3.2%. The observed |Δz| at b = 1 (M2a up and down) has per-set medians from 0.05 (D1) to 0.26 (D2); the MDE is below the observed effect on every pilot set except D1 (R024 verdict 4).
+  - H3 needs ≥ 20 independent events. S3 size reaches it on D1, D2, D5 and D11 (371–1,539 windows needed) but not on D8 (1,330–3,430 needed, above its cap). Of the R14 subgroups only D2 native-gap gets near 20. These counts hold only once the tail definition is fixed (decision 4).
+  - Seeds against windows: 3 → 5 seeds cuts the per-window variance by 10–28%. Windows are the stronger lever everywhere except D5.
+- **3. Cost.** Measured GPU-s per 1,000 window-arms on one T4 (R024):
+  - Chronos-2 3.9 (univariate), 33 (MC / MV).
+  - TimesFM 2.5 8.1–8.6, 41 (MV).
+  - TiRex 11.0–11.2, 59 (MV).
+  - Linear interpolation 1.0.
+
+  Five models were not timed in V2. Their rates are V1's ratio to Chronos-2 (§12.2) × 3.9 [estimate]: Moirai 2.0 ≈ 1.2, t0 ≈ 3.7, Chronos-3 small ≈ 21, TS-ICL ≈ 20 (T-now only), Sundial ≈ 45. V2's measured rates are 1.0–1.45× V1's, so these get a ×1.0–1.4 range. Trained controls, GPU-h per cell (set × direction × seed; R026b, E = 20 assumed): SAITS 0.16, BRITS 1.55 (batch 64; 2.87 at 32), CSDI 2.68, GRU-D 0.23, DMM 0.46, ChannelTokenFormer 0.01.
+
+  **S3 projection** (`scripts/s3_budget.py`). It scales R024's 17,633 units block by block: windows to 5,000 or the cap, seeds per block, and 8 TSFMs. It reproduces R024's 31.0 GPU-h from the unit decomposition. In the lean grid the extra blocks (b sweep, durations, other mechanisms) run at 1 seed; in the full grid at 3–5 seeds.
+
+  | S3 part | Session-h |
+  |---|---|
+  | TSFMs, planned windows, lean grid | 500–640 |
+  | TSFMs, planned windows, full grid | 750–965 |
+  | Extra if D1 runs 50,000 windows and D11 8,500 (MDE₈₀ 3%) | +620–1,210 |
+  | Trained controls, 288 cells (R026b options) | 440–920 |
+  | H13 fresh replicates, Tier R holdouts (§12.3) | 20–40 |
+  | **S3 total** | **≈ 960–1,925 at planned windows; ≈ 1,580–3,135 with D1 and D11 sized for 3%** |
+
+  - Where the TSFM hours go (full grid, planned windows): primary block 42%, durations 19%, other mechanisms 15%, m = 10% 9%, b sweep 8%, b = 1.5 anchors 6%.
+  - Sundial is about half of every TSFM block: 45 of 94 GPU-s per 1,000 T-fc window-arms.
+  - Capacity: 120 session-h per week on A1–A4 (A5 and A6 tokens dead since 2026-12-13), 180 with all six. That is ≈ 480 session-h from 2026-12-26 to the deadline on 2027-01-22 (≈ 720 with six accounts), and G3, S4 and the writing still come after S3.
+- **[FLAG] S3 as specified does not fit before the ICML 2027 deadline.** Even the lowest projection, 960 session-h, takes 8 weeks on four accounts (5.3 on six); the deadline is 4 weeks away. Q25 says nothing is cut for compute without Pushkar, so the scope is his choice. For scale, a confirmatory core costs about 375 session-h:
+  - the primary block (b = 1, m = 30%, every direction, 5 seeds, planned windows, 12 sets) with Chronos-2, TimesFM 2.5, TiRex, Moirai 2.0 and t0: 131;
+  - Sundial on the same block: +117;
+  - SAITS, GRU-D, DMM and ChannelTokenFormer on 288 cells: +124.
+
+  Adding BRITS costs +223, CSDI +386 (or ≈ +95 on 300 inference windows per cell), Chronos-3 small on the primary block +54, and the m = 10% block +64.
+- **Decisions for Pushkar** (my recommendation after each):
+  1. **Venue and S3 scope.** (a) Keep ICML 2027: run a pre-declared confirmatory core (above) by about 2027-01-12, submit an audit paper (C1) without a method, and run the rest after submission. (b) Move to a later deadline [venue and date to verify] and run S3 in full at G2's precision, then G3 and S4. (c) Renew A5 and A6 (+60 session-h per week): this helps (a) or (b) but closes neither gap alone. *Recommendation: decide (a) or (b) first; with (a), fix the core list in §19 before any S3 data exist, so the core cannot be chosen from results.*
+  2. **Window counts.**
+     - D2, D5: 5,000 (above the TOST need; kept for H3 and the subgroups).
+     - D11: 7,200–8,500 for MDE₈₀ 3%; the TOST needs 17,700.
+     - D1: either 44,000–50,000 windows (+620–1,210 session-h), or D1 labelled underpowered for H1 placement, or a scale-free per-window loss. The loss option changes the estimand from aggregate WQL, so check its precision first on the pilot slims (Kaggle CPU kernel, no new GPU).
+     - D8: every window, labelled underpowered for placement and H3.
+     - Reduced sets: min(5,000, cap).
+
+     *Recommendation: measure the scale-free loss on the slims before choosing D1's option.*
+  3. **D10 normalisation:** take D10's full-set rows out of every pooled table and normalise per series within a source (R024 G2 item). *Recommendation: yes.*
+  4. **H3 tail definition:** an event is a window whose maximum (minimum) passes the entity's calibration-period 95th (5th) percentile, fixed before scoring. This replaces the window-count-dependent ⌈0.05 nₑ⌉ (R024 G2 item). *Recommendation: yes; without it S2 and S3 do not share an estimand.*
+  5. **H12 controls:** `irr` takes the entity's calibration-period moments; `shuf` is reported as level-preserving (R024 G2 item). *Recommendation: yes.*
+  6. **D8 in pooled tables and in H1c:** declare one view primary, or pool both views with a time-block bootstrap (R024 G2 item). *Recommendation: ETTm1 at H = 96 as primary: its MDE is lower and V1's H = 24 error for ETTm1 was a review point.*
+  7. **Moirai 2.0 leaves the MC/MV-capable set** and becomes a channel-independent reference (§19, 2026-12-25; R025). *Recommendation: yes.*
+  8. **TimesFM 2.5 float spread:** compute B4-full once per window and share it across tags (it does not depend on the mask), so no contrast mixes two B4 passes. Alternatively accept a 2·10⁻³ relative tolerance. *Recommendation: share it; this also cuts B4-full to one pass per window instead of one per tag.*
+  9. **Trained controls** (R026b options): BRITS at batch 64; CSDI with 50 samples or 300 inference windows; the 10-trial search on one seed per (set, family). *Recommendation: all three, so CSDI stays in the core.*
+  10. **Prerequisites before S3:**
+      - Tier R calibration-period training masks for the trained controls (R024);
+      - the TabPFN-TS smoke (secret on A1);
+      - the D11 fresh period (authorised PeMS export) for H13;
+      - the A5 / A6 tokens.
+  11. **Run order and accounts**, once decisions 1 and 2 are made:
+      - the primary block first on every set, fast models first;
+      - Sundial split into kernels ≤ 4.5 h;
+      - controls on their own account;
+      - one model family per kernel (§12.6).
+- Next: Pushkar's G2 review. Nothing in S3 starts until G2 is logged here and in §19 (§11.1).
