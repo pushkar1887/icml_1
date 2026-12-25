@@ -24,13 +24,13 @@ import kaggle_ops as ops  # noqa: E402
 FINAL = {"COMPLETE", "ERROR", "CANCEL_ACKNOWLEDGED"}
 
 
-def status(account: str, cred_file: str | None, units: str, smoke_only: bool) -> tuple[str, str]:
+def status(account: str, cred_file: str | None, units: str, smoke_only: bool, agg: bool = False) -> tuple[str, str]:
     """(status name, failure message) of one kernel's latest version."""
     from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelSessionStatusRequest
 
     req = ApiGetKernelSessionStatusRequest()
     req.user_name = ops.username(account)
-    req.kernel_slug = ops.slug_for(units, smoke_only)
+    req.kernel_slug = ops.slug_for(units, smoke_only, agg)
     r = ops.client(account, cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
     return r.status.name, r.failure_message or ""
 
@@ -40,6 +40,7 @@ def main(argv=None) -> int:
     ap.add_argument("kernels", nargs="+", help="ACCOUNT=UNITS, e.g. A1=units/v2/R021_s1_chronos2.json")
     ap.add_argument("--cred-file-pattern", default=None, help='credential file per account, e.g. "D:/a{n}.txt"')
     ap.add_argument("--smoke-only", action="store_true")
+    ap.add_argument("--agg", action="store_true", help="the aggregation (slim) kernels of these units")
     ap.add_argument("--every", type=int, default=300, help="seconds between checks")
     ap.add_argument("--max-hours", type=float, default=12.0, help="give up (and say so) after this long")
     a = ap.parse_args(argv)
@@ -48,14 +49,14 @@ def main(argv=None) -> int:
     for item in a.kernels:
         account, units = item.split("=", 1)
         cred = a.cred_file_pattern.format(n=account[1:]) if a.cred_file_pattern else None
-        todo[f"{account}/{ops.slug_for(units, a.smoke_only)}"] = (account, cred, units)
+        todo[f"{account}/{ops.slug_for(units, a.smoke_only, a.agg)}"] = (account, cred, units)
 
     stop = time.time() + a.max_hours * 3600
     failures = {k: 0 for k in todo}
     while todo and time.time() < stop:
         for name, (account, cred, units) in list(todo.items()):
             try:
-                st, why = status(account, cred, units, a.smoke_only)
+                st, why = status(account, cred, units, a.smoke_only, a.agg)
                 failures[name] = 0
             except Exception as exc:  # a network blip: try again next round, report only if it keeps failing
                 failures[name] += 1
