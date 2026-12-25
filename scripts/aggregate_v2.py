@@ -146,7 +146,8 @@ def load(out_dirs, run_id) -> tuple[pd.DataFrame, pd.DataFrame]:
         x = pd.read_parquet(f)
         if x.empty:
             continue
-        x["_shard"] = int(f.stem.removeprefix("part-"))
+        if "_shard" not in x:  # slim files (scripts/slim_v2.py) carry each row's shard
+            x["_shard"] = int(f.stem.removeprefix("part-"))
         kind = str(x.config_id.iloc[0]).split("|")[0]
         if kind.startswith("tfc"):
             fc.append(x.drop(columns=[c for c in ("q",) if c in x]))

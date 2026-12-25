@@ -51,11 +51,17 @@ for s in srcs:
 print("parts linked:", n, flush=True)
 
 units = ",".join(f"{DST}/{u}" for u in UNITS.split(","))
-cmd = [sys.executable, f"{DST}/scripts/aggregate.py", "--out-dir", str(MERGED), "--run-id", RUN_ID,
-       "--dest", str(OUT / "tables"), "--units", units, "--save-slim", str(OUT / "slim.parquet")]
-EXCL = f"{DST}/results/tables/round1/tsicl_failed_gaps.csv"  # V1 Round 1 list; exists only at V1 commits
-if os.path.exists(EXCL):
-    cmd += ["--exclude-gaps", EXCL]
+if UNITS.startswith("units/v2/"):
+    # V2: slim only (scripts/slim_v2.py drops the T-fc quantile grids, keeps every row); aggregate_v2 runs on the
+    # pooled slims of all models, which no single account holds (R024)
+    cmd = [sys.executable, f"{DST}/scripts/slim_v2.py", "--out-dir", str(MERGED), "--run-id", RUN_ID,
+           "--dest", str(OUT / "slim")] + [x for s in srcs for x in ("--log-dir", str(s.parent))]
+else:
+    cmd = [sys.executable, f"{DST}/scripts/aggregate.py", "--out-dir", str(MERGED), "--run-id", RUN_ID,
+           "--dest", str(OUT / "tables"), "--units", units, "--save-slim", str(OUT / "slim.parquet")]
+    EXCL = f"{DST}/results/tables/round1/tsicl_failed_gaps.csv"  # V1 Round 1 list; exists only at V1 commits
+    if os.path.exists(EXCL):
+        cmd += ["--exclude-gaps", EXCL]
 print("+", " ".join(cmd), flush=True)
 with open(OUT / "aggregate.txt", "w") as log:
     r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
