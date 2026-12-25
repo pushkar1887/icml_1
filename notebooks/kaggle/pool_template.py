@@ -3,6 +3,8 @@
 # aggregation kernel left a slim.parquet; kaggle_ops uploaded them as one private dataset, attached here. The
 # tables are rebuilt from the pooled rows, so the bootstrap sees every window once. D8/D10 (not in git, licence)
 # are rebuilt in this session for the OS-out arm, which is why this runs on Kaggle and not on the laptop (rule 8).
+# V2 (units/v2/...): the dataset holds one <units>.slim.tar per part (scripts/slim_v2.py output of every model);
+# they are unpacked and aggregate_v2, s2_caps and s2_precision run once on all of them (cross-model cohorts).
 import os
 import subprocess
 import sys
@@ -12,6 +14,7 @@ REPO = "{repo}"
 COMMIT = "{commit}"
 UNITS = "{units}"
 RUN_ID = "{run_id}"
+CONFIG = "{extra}"  # V2 only: the run's config
 DST = "/tmp/icml_1"
 OUT = Path("/kaggle/working/agg")
 
@@ -27,6 +30,50 @@ sh("git", "-C", DST, "sparse-checkout", "set", "--no-cone", "/*", "!/papers/", "
 sh("git", "-C", DST, "checkout", COMMIT)
 sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", DST)
 OUT.mkdir(parents=True, exist_ok=True)
+
+
+
+def run_v2() -> int:
+    import tarfile
+
+    tars = sorted(str(Path(r) / f) for r, _, fs in os.walk("/kaggle/input", followlinks=True)
+                  for f in fs if f.endswith(".slim.tar"))
+    print("slim tars:", tars, flush=True)
+    if len(tars) != len(UNITS.split(",")):
+        sys.exit(f"{len(tars)} slim tars for {len(UNITS.split(','))} units files")
+    parts = []
+    for t in tars:
+        d = Path("/tmp/merged") / Path(t).name.removesuffix(".slim.tar")
+        d.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(t) as tf:
+            tf.extractall(d, filter="data")
+        parts.append(str(d))
+    py, units = sys.executable, [f"{DST}/{u}" for u in UNITS.split(",")]
+    steps = [
+        ("aggregate", [py, "scripts/aggregate_v2.py", *[x for d in parts for x in ("--out-dir", d)], "--run-id", RUN_ID,
+                       "--data-dir", "data/processed/v2", "--dest", str(OUT / "tables"),
+                       *[x for u in units for x in ("--units", u)]]),
+        ("caps", [py, "scripts/s2_caps.py", "--config", CONFIG, "--dest", str(OUT / "caps.csv")]),
+        ("precision", [py, "scripts/s2_precision.py", "--out-dir", *parts, "--run-id", RUN_ID, "--units", *units,
+                       "--agg-dir", str(OUT / "tables"), "--dest", str(OUT / "precision"), "--caps", str(OUT / "caps.csv"),
+                       "--data-dir", "data/processed/v2"]),
+    ]
+    worst = 0
+    for name, cmd in steps:
+        if name == "precision" and not (OUT / "caps.csv").exists():
+            cmd = [c for c in cmd if c not in ("--caps", str(OUT / "caps.csv"))]
+        print("+", " ".join(cmd), flush=True)
+        with open(OUT / f"{name}.txt", "w") as log:  # mask paths in the rows are repo-relative: run from the clone
+            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=DST)
+        print(open(OUT / f"{name}.txt").read()[-3000:], flush=True)
+        worst = worst or r.returncode
+        if name == "aggregate" and r.returncode:
+            break
+    return worst
+
+
+if UNITS.startswith("units/v2/"):
+    sys.exit(run_v2())
 
 # Kaggle mounts inputs through symlinks (R014: rglob found none), so walk with followlinks like aggregate_template
 slims = sorted(str(Path(r) / f) for r, _, fs in os.walk("/kaggle/input", followlinks=True)

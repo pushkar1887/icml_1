@@ -217,6 +217,24 @@ def _upload_dataset(api, user: str, slug: str, files: list[tuple[Path, str]]) ->
     print(f"dataset {user}/{slug}: {st}", flush=True)
 
 
+def _tars(dirs: list[Path], units: list[str]):
+    """One tar per slim directory, made just before its upload and deleted just after (the laptop's disk, R024)."""
+    import tarfile
+
+    tmp_dir = ROOT / "data" / "tmp" / "_pool_tars"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    for d, u in zip(dirs, units):
+        tar = tmp_dir / f"{Path(u).stem}.slim.tar"
+        with tarfile.open(tar, "w") as tf:
+            for f in sorted(d.rglob("*")):
+                if f.is_file():
+                    tf.add(f, arcname=str(f.relative_to(d)))
+        try:
+            yield tar, tar.name
+        finally:
+            tar.unlink(missing_ok=True)
+
+
 def cmd_pool(a) -> None:
     """Pool one model's slim files from several accounts (each part's aggregation kernel output, pulled) into one
     CPU kernel on ``--account``: upload them as a private dataset, then aggregate (notebooks/kaggle/pool_template.py)."""
@@ -225,9 +243,12 @@ def cmd_pool(a) -> None:
         sys.exit("one slim file per units file")
     commit, user = _head(a.commit), username(a.account)
     run_id = json.loads((ROOT / units[0]).read_text(encoding="utf-8"))[0]["run_id"]
-    slug = slug_for(units[0], pool=True)
+    v2 = all(p.is_dir() for p in slims)  # V2: slim_v2 directories of every model, pooled into one aggregate_v2 run
+    if v2 and not a.config:
+        sys.exit("a V2 pool needs --config (the run's config, for the window caps)")
+    slug = f"mnarfm-pool-{run_id.lower().replace('_', '-')}" if v2 else slug_for(units[0], pool=True)
     dslug = slug.replace("mnarfm-pool-", "mnarfm-slim-")
-    text = render(a.units, "", commit, "", template="pool_template.py", run_id=run_id)
+    text = render(a.units, a.config or "", commit, "", template="pool_template.py", run_id=run_id)
     meta = {"slug": f"{user}/{slug}", "dataset": f"{user}/{dslug}", "commit": commit, "run_id": run_id}
     if a.dry_run:
         print(json.dumps(meta, indent=1))
@@ -239,7 +260,9 @@ def cmd_pool(a) -> None:
     if a.reuse_dataset:
         print(f"reusing dataset {user}/{dslug} (no upload)", flush=True)
     else:
-        _upload_dataset(api, user, dslug, [(p, f"{Path(u).stem}.slim.parquet") for p, u in zip(slims, units)])
+        files = (_tars(slims, units) if v2 else
+                 [(p, f"{Path(u).stem}.slim.parquet") for p, u in zip(slims, units)])
+        _upload_dataset(api, user, dslug, files)
     req = ApiSaveKernelRequest()
     req.slug = f"{user}/{slug}"
     req.new_title = slug
@@ -355,6 +378,7 @@ def main():
     sub.choices["aggregate"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["aggregate"].add_argument("--dry-run", action="store_true")
     sub.choices["pool"].add_argument("--slims", required=True, help="comma-separated slim.parquet, one per units file")
+    sub.choices["pool"].add_argument("--config", default=None, help="V2: the run's config (window caps)")
     sub.choices["pool"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["pool"].add_argument("--dry-run", action="store_true")
     sub.choices["pool"].add_argument("--reuse-dataset", action="store_true", help="the slim dataset exists: push only")
