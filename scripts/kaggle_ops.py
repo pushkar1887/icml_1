@@ -284,7 +284,7 @@ def cmd_status(a) -> None:
 
     req = ApiGetKernelSessionStatusRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg, a.pool)
+    req.kernel_slug = a.slug or slug_for(a.units, a.smoke_only, a.agg, a.pool)
     r = client(a.account, a.cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
     print(json.dumps({"kernel": f"{req.user_name}/{req.kernel_slug}", "status": r.status.name,
                       "failure": r.failure_message or ""}))
@@ -299,7 +299,7 @@ def cmd_pull(a) -> None:
     api = client(a.account, a.cred_file).kernels.kernels_api_client
     req = ApiListKernelSessionOutputRequest()
     req.user_name = username(a.account)
-    req.kernel_slug = slug_for(a.units, a.smoke_only, a.agg, a.pool)
+    req.kernel_slug = a.slug or slug_for(a.units, a.smoke_only, a.agg, a.pool)
     req.page_size = 200
     files, log = [], None
     while True:
@@ -369,6 +369,7 @@ def main():
             p.add_argument("--smoke-only", action="store_true", help="the smoke-only kernel of these units")
             p.add_argument("--agg", action="store_true", help="the aggregation kernel of these units")
             p.add_argument("--pool", action="store_true", help="the pooled kernel of these (part) units")
+            p.add_argument("--slug", default=None, help="kernel slug, overriding the one derived from --units (V2 pool)")
     sub.choices["push"].add_argument("--extra", required=True, help="pip extra of the model family (chronos, tirex)")
     sub.choices["push"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["push"].add_argument("--machine", default="NvidiaTeslaT4", choices=MACHINES)

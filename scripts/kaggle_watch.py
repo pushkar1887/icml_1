@@ -30,14 +30,14 @@ def status(account: str, cred_file: str | None, units: str, smoke_only: bool, ag
 
     req = ApiGetKernelSessionStatusRequest()
     req.user_name = ops.username(account)
-    req.kernel_slug = ops.slug_for(units, smoke_only, agg)
+    req.kernel_slug = units[5:] if units.startswith("slug:") else ops.slug_for(units, smoke_only, agg)
     r = ops.client(account, cred_file).kernels.kernels_api_client.get_kernel_session_status(req)
     return r.status.name, r.failure_message or ""
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("kernels", nargs="+", help="ACCOUNT=UNITS, e.g. A1=units/v2/R021_s1_chronos2.json")
+    ap.add_argument("kernels", nargs="+", help="ACCOUNT=UNITS (A1=units/v2/R021_s1_chronos2.json) or ACCOUNT=slug:<kernel slug>")
     ap.add_argument("--cred-file-pattern", default=None, help='credential file per account, e.g. "D:/a{n}.txt"')
     ap.add_argument("--smoke-only", action="store_true")
     ap.add_argument("--agg", action="store_true", help="the aggregation (slim) kernels of these units")
@@ -49,7 +49,8 @@ def main(argv=None) -> int:
     for item in a.kernels:
         account, units = item.split("=", 1)
         cred = a.cred_file_pattern.format(n=account[1:]) if a.cred_file_pattern else None
-        todo[f"{account}/{ops.slug_for(units, a.smoke_only, a.agg)}"] = (account, cred, units)
+        slug = units[5:] if units.startswith("slug:") else ops.slug_for(units, a.smoke_only, a.agg)
+        todo[f"{account}/{slug}"] = (account, cred, units)
 
     stop = time.time() + a.max_hours * 3600
     failures = {k: 0 for k in todo}
