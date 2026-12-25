@@ -176,7 +176,8 @@ def main():
 
     loaded = {}
     for blk in blocks(cfg):
-        for ds in blk["datasets"]:
+        # a dataset view <file>@<group> (build_units.base_of, e.g. d08_ett@ETTm1) reads its file's masks
+        for ds in dict.fromkeys(d.split("@", 1)[0] for d in blk["datasets"]):
             for mech in blk["mechanisms"]:
                 for m in blk["rates"]:
                     for seed in blk["seeds"]:
