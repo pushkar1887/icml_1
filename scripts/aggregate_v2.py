@@ -139,10 +139,23 @@ def verdict(lo, hi):
 
 
 # --- loading -------------------------------------------------------------------------------------------------------
-def load(out_dirs, run_id) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(T-fc rows without quantile grids, T-now rows with them)."""
+def _dataset_of(f) -> str:
+    """The dataset of a part file from its first config_id (one column, one row group read)."""
+    import pyarrow.parquet as pq
+
+    t = pq.ParquetFile(f)
+    if t.metadata.num_rows == 0:
+        return ""
+    return str(t.read_row_group(0, columns=["config_id"]).column(0)[0]).split("|")[1]
+
+
+def load(out_dirs, run_id, datasets=None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(T-fc rows without quantile grids, T-now rows with them). ``datasets`` keeps only those sets' files: a part file
+    holds one dataset (runner output and slims alike), so a run that does not fit in memory is aggregated per set."""
     fc, now = [], []
     for f in sorted({file.resolve() for path in out_dirs for file in (Path(path) / run_id).glob("*/part-*.parquet")}):
+        if datasets and _dataset_of(f) not in datasets:
+            continue
         x = pd.read_parquet(f)
         if x.empty:
             continue
@@ -743,8 +756,8 @@ def pooled_table(h1: pd.DataFrame, h2: pd.DataFrame) -> pd.DataFrame:
 
 
 # --- main -----------------------------------------------------------------------------------------------------------------
-def unit_metadata(paths, run_id, expected: list | None = None):
-    """Read per-dataset geometry and the quantile grid from the actual runner units."""
+def unit_metadata(paths, run_id, expected: list | None = None, datasets=None):
+    """Read per-dataset geometry and the quantile grid from the actual runner units (``expected``: only ``datasets``)."""
     geom, grid = {}, None
     for file in paths:
         units = json.loads(Path(file).read_text(encoding="utf-8"))
@@ -759,7 +772,7 @@ def unit_metadata(paths, run_id, expected: list | None = None):
             if grid is not None and grid != taus:
                 raise ValueError("Mixed quantile grids need separate aggregations")
             geom[ds], grid = geometry, taus
-            if expected is not None:
+            if expected is not None and (not datasets or ds in datasets):
                 if task == "tnowretro":
                     arms = ["retro"]
                 elif task.startswith("tnow"):
@@ -809,9 +822,11 @@ def main():
     ap.add_argument("--geometry", default="{}", help='JSON {dataset: [L, H]} when unit files are unavailable')
     ap.add_argument("--taus", help="Comma-separated grid when unit files are unavailable")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--dataset", action="append", default=None,
+                    help="aggregate only these sets (repeat); cross-set tables come from aggregate_v2_by_dataset.py")
     a = ap.parse_args()
     expected = []
-    geom, taus = unit_metadata(a.units, a.run_id, expected=expected)
+    geom, taus = unit_metadata(a.units, a.run_id, expected=expected, datasets=a.dataset)
     for k, v in json.loads(a.geometry).items():
         if k in geom and geom[k] != tuple(v):
             ap.error(f"--geometry disagrees with runner units for {k}")
@@ -823,7 +838,7 @@ def main():
         taus = requested
     taus = taus or (np.arange(1, 10) / 10).tolist()
     rng = np.random.default_rng(a.seed)
-    fc, now = load(a.out_dir, a.run_id)
+    fc, now = load(a.out_dir, a.run_id, a.dataset)
     missing = set().union(*(set(s.dataset) for s in (fc, now) if not s.empty)) - geom.keys()
     if missing:
         ap.error(f"Missing geometry for {sorted(missing)}. Provide matching --units or --geometry.")

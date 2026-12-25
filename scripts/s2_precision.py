@@ -105,12 +105,12 @@ def read_csv(path: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
 
-def load_pilot(out_dirs, run_id, units, data_dir):
-    """The rows aggregate_v2.main scores: complete cohorts, common targets, R14 subgroups."""
+def load_pilot(out_dirs, run_id, units, data_dir, datasets=None):
+    """The rows aggregate_v2.main scores: complete cohorts, common targets, R14 subgroups (``datasets``: those only)."""
     expected = []
-    geom, taus = agg.unit_metadata(units, run_id, expected=expected)
+    geom, taus = agg.unit_metadata(units, run_id, expected=expected, datasets=datasets)
     taus = taus or (np.arange(1, 10) / 10).tolist()
-    fc, now = agg.load(out_dirs, run_id)
+    fc, now = agg.load(out_dirs, run_id, datasets)
     if not now.empty:
         now = now.assign(finite=np.isfinite(np.stack(now.q.to_numpy()).astype(float)).all(axis=1)
                          & np.isfinite(now.y.to_numpy(float))).drop(columns=["q"])
@@ -250,13 +250,13 @@ def unit_passes(unit: dict) -> int:
     return len(tasks.resolve_items(spec, "items")) * n_arms
 
 
-def cost_table(out_dirs, run_id, unit_files) -> pd.DataFrame:
+def cost_table(out_dirs, run_id, unit_files, datasets=None) -> pd.DataFrame:
     """GPU seconds per 1,000 window-arms. ``gpu_seconds`` is everything logged (failures and duplicates included);
     the rate uses successful attempts only."""
     units = {}
     for f in unit_files:
         for unit in json.loads(Path(f).read_text(encoding="utf-8")):
-            if unit["run_id"] == run_id:
+            if unit["run_id"] == run_id and (not datasets or unit["config_id"].split("|")[1] in datasets):
                 units[unit["config_id"], unit["shard_id"]] = unit
     logs = set()
     for d in out_dirs:
@@ -305,14 +305,18 @@ def main():
     ap.add_argument("--targets-json")
     ap.add_argument("--caps", help="CSV dataset,cap: eligible windows per set")
     ap.add_argument("--data-dir", default="data/processed/v2")
+    ap.add_argument("--dataset", action="append", default=None,
+                    help="only these sets (repeat); precision_h1c needs every set, so it is skipped here")
     a = ap.parse_args()
     targets = json.loads(Path(a.targets_json).read_text(encoding="utf-8")) if a.targets_json else {}
     caps = dict(pd.read_csv(a.caps)[["dataset", "cap"]].itertuples(index=False)) if a.caps else {}
     h1, h2, h3 = (read_csv(Path(a.agg_dir) / f"{k}.csv") for k in ("h1", "h2", "h3"))
-    fc, now, geom, taus = load_pilot(a.out_dir, a.run_id, a.units, a.data_dir)
+    fc, now, geom, taus = load_pilot(a.out_dir, a.run_id, a.units, a.data_dir, a.dataset)
     tables = {"precision_h1": precision_h1(fc, h1, geom, taus, a.data_dir, caps),
               "precision_h2": precision_h2(now, h2, targets), "precision_h3": precision_h3(fc, h3, caps),
-              "precision_h1c": precision_h1c(h1, h2), "cost": cost_table(a.out_dir, a.run_id, a.units)}
+              "cost": cost_table(a.out_dir, a.run_id, a.units, a.dataset)}
+    if not a.dataset:
+        tables["precision_h1c"] = precision_h1c(h1, h2)
     dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
     for k, v in tables.items():

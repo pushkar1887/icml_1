@@ -63,3 +63,45 @@ def test_slim_reads_back_identically_and_keeps_shards(tmp_path):
     pd.testing.assert_frame_equal(_sorted(fc_full)[sorted(fc_full)], _sorted(fc_slim)[sorted(fc_full)])
     pd.testing.assert_frame_equal(_sorted(now_full)[sorted(now_full)], _sorted(now_slim)[sorted(now_full)])
     assert set(fc_slim._shard) == {0, 3} and set(now_slim._shard) == {0, 3}
+
+
+def test_load_keeps_only_the_requested_datasets(tmp_path):
+    mask = str(tmp_path / "M2a-up_b1_m30_s0.parquet")
+    Path(mask).with_suffix(".json").write_text(json.dumps({"mechanism": "M2a", "m": 0.3}), encoding="utf-8")
+    _write_run(tmp_path / "full", "R999", mask)
+    fc, now = agg.load([str(tmp_path / "full" / "out")], "R999", {"d01_camelsh"})
+    assert set(fc.dataset) == {"d01_camelsh"} and set(now.dataset) == {"d01_camelsh"}
+    fc, now = agg.load([str(tmp_path / "full" / "out")], "R999", {"d08_ett@ETTh1"})
+    assert fc.empty and set(now.dataset) == {"d08_ett@ETTh1"}
+
+
+def test_by_dataset_driver_matches_a_single_run(tmp_path, monkeypatch):
+    """Two sets aggregated one at a time give the same per-set point estimates as one run over both, and the
+    cross-set tables (pooled, h2c) are rebuilt from the concatenation."""
+    import sys
+
+    drv = _module("aggregate_v2_by_dataset")
+    run_id, arms = "R998", ["B0-mnar", "B0-m0", "B0-m0b", "B4-full"]
+    data_dir, root, units = tmp_path / "data_dir", tmp_path / "runner", []
+    for k, ds in enumerate(("d06_sepsis", "d07_cgm")):
+        agg.io.save_series([np.arange(30.) + k], data_dir / (ds + ".parquet"), {"entities": ["sample"]})
+        mask = str(tmp_path / "M0b_m30_s0.parquet")
+        Path(mask).with_suffix(".json").write_text(json.dumps({"mechanism": "M0b", "m": 0.3}), encoding="utf-8")
+        cid = f"tfc|{ds}|M0b_m30_s0|model"
+        out = root / run_id / cid.replace("|", "__")
+        out.mkdir(parents=True)
+        pd.DataFrame([{"config_id": cid, "model": "model", "mask": mask, "arm": arm, "entity": 0, "origin": 20,
+                       "sum_abs_y": 20., "pl_0.50": loss} for arm, loss in zip(arms, (4. + k, 2., 3., 1.))]
+                     ).to_parquet(out / "part-00000.parquet")
+        units.append({"run_id": run_id, "config_id": cid, "shard_id": 0,
+                      "payload": {"L": 5, "H": 1, "taus": [0.5], "arms": arms, "mask": mask}})
+    uf = tmp_path / "units.json"
+    uf.write_text(json.dumps(units), encoding="utf-8")
+    dest = tmp_path / "by"
+    monkeypatch.setattr(sys, "argv", ["drv", "--out-dir", str(root), "--run-id", run_id, "--units", str(uf),
+                                      "--data-dir", str(data_dir), "--dest", str(dest), "--no-precision"])
+    assert drv.main() == 0
+    h1 = pd.read_csv(dest / "tables" / "h1.csv").query("term == 'placement'").set_index("dataset").est
+    assert h1.to_dict() == {"d06_sepsis": 1., "d07_cgm": 2.}
+    assert (dest / "tables" / "pooled.csv").exists() and (dest / "tables" / "cohort.csv").exists()
+    assert pd.read_csv(dest / "by_dataset_status.csv").returncode.eq(0).all()
