@@ -151,7 +151,9 @@ jobs:
       - name: Commit masks and units
         if: inputs.config != 'none' && inputs.config != ''
         run: |
-          find data/masks units -type f -size +50M -print -exec false {} + || { echo "file >= 50 MB"; exit 1; }
+          # only files git would add: release archives fetched by ensure_mask (_archives/, git-ignored) may be large (R024)
+          BIG=$( { git ls-files -m -o --exclude-standard -- "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"; } | while read -r f; do [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 52428800 ] && echo "$f"; done )
+          [ -z "$BIG" ] || { echo "file >= 50 MB: $BIG"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"
