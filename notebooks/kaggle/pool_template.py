@@ -33,22 +33,40 @@ sh(sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", DST)
 OUT.mkdir(parents=True, exist_ok=True)
 
 
-
 def run_v2() -> int:
     import tarfile
 
-    tars = sorted(str(Path(r) / f) for r, _, fs in os.walk("/kaggle/input", followlinks=True)
-                  for f in fs if f.endswith(".slim.tar"))
-    print("slim tars:", tars, flush=True)
-    if len(tars) != len(UNITS.split(",")):
-        sys.exit(f"{len(tars)} slim tars for {len(UNITS.split(','))} units files")
-    parts = []
-    for t in tars:
-        d = Path("/tmp/merged") / Path(t).name.removesuffix(".slim.tar")
-        d.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(t) as tf:
-            tf.extractall(d, filter="data")
-        parts.append(str(d))
+    # Kaggle unpacks archives when it builds a dataset (R024 pool attempt 1 found no .slim.tar), so a part is found
+    # either as <stem>.slim.tar or as the unpacked folder holding its slim_manifest.json; each is mirrored into
+    # /tmp/merged/<stem> (files symlinked: inputs are read-only and mounted through symlinks)
+    merged, parts = Path("/tmp/merged"), []
+    for r, _, fs in os.walk("/kaggle/input", followlinks=True):
+        for f in fs:
+            if f.endswith(".slim.tar"):
+                d = merged / f.removesuffix(".slim.tar")
+                if d.exists():  # the same part also found unpacked: keep one copy
+                    continue
+                d.mkdir(parents=True)
+                with tarfile.open(Path(r) / f) as tf:
+                    tf.extractall(d, filter="data")
+                parts.append(str(d))
+        if "slim_manifest.json" in fs:
+            name = Path(r).name.removesuffix(".slim.tar").removesuffix(".slim")
+            d = merged / name
+            if d.exists():
+                continue
+            for rr, _, ff in os.walk(r, followlinks=True):
+                for f in ff:
+                    tgt = d / Path(rr).relative_to(r) / f
+                    tgt.parent.mkdir(parents=True, exist_ok=True)
+                    tgt.symlink_to(Path(rr) / f)
+            parts.append(str(d))
+    parts = sorted(set(parts))
+    print("slim parts:", parts, flush=True)
+    if len(parts) != len(UNITS.split(",")):
+        for r, ds, fs in os.walk("/kaggle/input", followlinks=True):  # show what was mounted
+            print(r, ds[:8], fs[:8])
+        sys.exit(f"{len(parts)} slim parts for {len(UNITS.split(','))} units files")
     py, units = sys.executable, [f"{DST}/{u}" for u in UNITS.split(",")]
     steps = [
         ("pipeline", [py, "scripts/s2_pipeline_check.py", *[x for d in parts for x in ("--slim", d)], "--run-id", RUN_ID,
