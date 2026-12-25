@@ -122,12 +122,19 @@ def main():
         g = x.groupby(["task", "dataset", "model", "arm"])
         tnow.append(pd.DataFrame({"rows": g.size(), "nonfinite": g.size() - g.finite.sum()}))
 
-    nf = pd.concat(nonfin).groupby(level=[0, 1, 2, 3]).sum().reset_index()
+    # a run may hold one task only (R024b: T-now alone, so the T-fc lists are empty)
+    nf = (pd.concat(nonfin).groupby(level=[0, 1, 2, 3]).sum().reset_index() if nonfin else
+          pd.DataFrame(columns=["task", "dataset", "model", "arm", "nonfinite_recorded_ctx", "nonfinite_empty_ctx", "rows"]))
     nf.to_csv(dest / "nonfinite_tfc.csv", index=False)
-    pd.concat(tnow).groupby(level=[0, 1, 2, 3]).sum().reset_index().to_csv(dest / "nonfinite_tnow.csv", index=False)
-    em = pd.concat(empty).groupby(level=[0, 1, 2]).sum().reset_index()
+    tn = (pd.concat(tnow).groupby(level=[0, 1, 2, 3]).sum().reset_index() if tnow else
+          pd.DataFrame(columns=["task", "dataset", "model", "arm", "rows", "nonfinite"]))
+    tn.to_csv(dest / "nonfinite_tnow.csv", index=False)
+    em = (pd.concat(empty).groupby(level=[0, 1, 2]).sum().reset_index() if empty else
+          pd.DataFrame(columns=["dataset", "tag", "arm", "windows", "empty"]))
     em["share"] = em["empty"] / em["windows"]
     em.to_csv(dest / "empty_context.csv", index=False)
+    if tnow:
+        print("T-now non-finite:", int(tn.nonfinite.sum()), "of", int(tn.rows.sum()))
     if b4:
         b = pd.concat(b4, ignore_index=True)
         cols = list(b.filter(like="pl_")) + ["signed_err"]
