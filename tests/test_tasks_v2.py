@@ -180,3 +180,53 @@ def test_models_without_covariates_drop_mc_arms(data, monkeypatch):
     monkeypatch.setattr(tasks, "_model", lambda name, device, kwargs=None: NaiveGaussian())
     df = tasks.tfc_task(_unit(d, "tfc", windows=_windows(ys)[:2], arms=["B0-mnar", "B0-mnar+rec"]), "cpu")
     assert set(df.arm) == {"B0-mnar"}
+
+
+class FakeFuture(NaiveGaussian):
+    """Records the known-future blocks it is given (S2 delivered-vs-read check)."""
+
+    name = "fake-future"
+    supports_covariates = True
+    supports_future_covariates = True
+
+    def __init__(self):
+        super().__init__()
+        self.fut = []
+
+    def predict_quantiles(self, contexts, H, taus, loc_scale=None, batch_size=None, covariates=None,
+                          future_covariates=None):
+        q = super().predict_quantiles(contexts, H, taus, loc_scale=loc_scale)
+        if future_covariates is not None:
+            self.fut.append(np.asarray(future_covariates, float).copy())
+            q = q + np.nanmean(future_covariates, axis=(1, 2))[:, None, None]
+        return q
+
+
+def test_futperm_and_futswap_keep_the_values_and_move_them(data, monkeypatch):
+    """futperm: each window's horizon block is the fut block permuted in time (same multiset, not the same order);
+    futswap: each onset gets another onset's fut block (a derangement); the past block is unchanged."""
+    d, ys = data
+    m = FakeFuture()
+    monkeypatch.setattr(tasks, "_model", lambda name, device, kwargs=None: m)
+    onsets = [[e, o, 6] for e in range(4) for o in (900, 1700, 2500)]
+    u = _unit(d, "tnow", onsets=onsets, arms=["mnar+fut", "mnar+futperm", "mnar+futswap"])
+    df = tasks.tnow_task(u, "cpu")
+    assert set(df.arm) == {"mnar+fut", "mnar+futperm", "mnar+futswap"}
+    fut, perm, swap = m.fut
+    assert fut.shape == (12, 3, 12) and np.isfinite(fut).all()
+    for a, b in zip(fut, perm):  # same values per channel, different order
+        assert np.allclose(np.sort(a, axis=1), np.sort(b, axis=1)) and not np.allclose(a, b)
+    rows = {tuple(np.round(x.ravel(), 9)) for x in fut}
+    assert all(tuple(np.round(x.ravel(), 9)) in rows for x in swap)  # every swapped block is some onset's block
+    assert not any(np.allclose(a, b) for a, b in zip(fut, swap))  # none stays in place
+    # a repeat is identical (seeded)
+    m.fut.clear()
+    tasks.tnow_task(u, "cpu")
+    assert np.array_equal(m.fut[1], perm) and np.array_equal(m.fut[2], swap)
+
+
+def test_dispatch_routes_control_timing(monkeypatch):
+    import mnarfm.controls.timing as timing
+
+    monkeypatch.setattr(timing, "control_timing_task", lambda unit, device: ("timed", device))
+    assert tasks.dispatch_task({"payload": {"task": "control_timing"}}, "cpu") == ("timed", "cpu")

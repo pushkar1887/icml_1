@@ -127,8 +127,11 @@ def _window_rows(q, y, taus, base: dict) -> dict:
 
 
 # --- MC covariates (plan.md §2.3; H12 with the R24 controls) ------------------------------------------------
-COV_KINDS = ("rec", "m4b", "m4", "shuf", "shift", "irr", "fut", "futown")
-FUTURE_KINDS = ("fut", "futown")  # the channels are also known over the horizon [o, o + H) (R023, D0-VAR)
+COV_KINDS = ("rec", "m4b", "m4", "shuf", "shift", "irr", "fut", "futown", "futperm", "futswap")
+FUTURE_KINDS = ("fut", "futown", "futperm", "futswap")  # the channels are also known over [o, o + H) (R023, D0-VAR)
+# Delivered-vs-read check (S2, §19 2026-12-24): ``futperm`` permutes each channel's horizon block in time within the
+# window (same values, so the same horizon mean and sd; a model that reads the horizon values must change);
+# ``futswap`` gives each onset the horizon block of another onset of the unit (a seeded derangement).
 
 
 def split_arm(arm: str) -> tuple[str, str | None]:
@@ -211,7 +214,9 @@ def future_covariate_context(p: dict, kind: str, e: int, o: int, L: int, H: int)
     """(past (C, L), future (C, H)) covariate blocks of window (e, o) for a known-future kind (R023):
     ``fut``    the channels as recorded in their file, over [o − L, o + H) (NaN past the series end);
     ``futown`` the same, masked by the channels' own mask ``p["covariates"]["mask"]`` (MV: each channel loses the
-               points its own mechanism hides, in the context and over the horizon)."""
+               points its own mechanism hides, in the context and over the horizon);
+    ``futperm`` ``fut`` with each channel's horizon block permuted in time (seeded per window);
+    ``futswap`` ``fut`` here; ``tnow_task`` then swaps the horizon blocks between the unit's onsets."""
     cv = p["covariates"]
     path = cv.get("file") or p["dataset"]
     src = _series(path)
@@ -225,7 +230,26 @@ def future_covariate_context(p: dict, kind: str, e: int, o: int, L: int, H: int)
         for i, c in enumerate(chans):
             r = recs[c][o - L : o + H]
             full[i, : r.size] = np.where(r, full[i, : r.size], np.nan)
+    if kind == "futperm":
+        from .masks import rng_for
+
+        rng = rng_for(p.get("seed_key", "V2"), p["mask"], "futperm", e, o)
+        full[:, L:] = np.stack([x[rng.permutation(H)] for x in full[:, L:]])
     return full[:, :L], full[:, L:]
+
+
+def swap_future_blocks(fut: list, key) -> list:
+    """Each onset gets another onset's horizon block: a seeded derangement (no block stays in place when n >= 2)."""
+    from .masks import rng_for
+
+    n = len(fut)
+    if n < 2:
+        raise ValueError("futswap needs at least two onsets in the unit")
+    order = rng_for(*key, "futswap").permutation(n)
+    out = list(fut)
+    for i in range(n):
+        out[order[i]] = fut[order[(i + 1) % n]]
+    return out
 
 
 def _predict(model, x, H, taus, bs, ls=None, cov=None, fut=None):
@@ -405,6 +429,8 @@ def tnow_task(unit: dict, device: str) -> pd.DataFrame:
             elif kind is not None:
                 cov.append(covariate_context(p, unit, kind, e, o, el & ~rec, L))
             meta.append((e, o, min(h, H)))
+        if kind == "futswap":
+            fut = swap_future_blocks(fut, (seed_key(unit), p["mask"]))
         q = _predict(model, np.stack(x), H, taus, p.get("batch_size"), cov=np.stack(cov) if cov else None,
                      fut=np.stack(fut) if fut else None)
         for i, (e, o, h) in enumerate(meta):
@@ -446,5 +472,11 @@ def tnow_retro_task(unit: dict, device: str) -> pd.DataFrame:
 
 
 def dispatch_task(unit: dict, device: str) -> pd.DataFrame:
-    """Route a unit by ``payload["task"]`` (one queue, one model load): tfc (U, MC, MV), tnow, tnow_retro."""
-    return {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task}[unit["payload"]["task"]](unit, device)
+    """Route a unit by ``payload["task"]`` (one queue, one model load): tfc (U, MC, MV), tnow, tnow_retro,
+    control_timing."""
+    task = unit["payload"]["task"]
+    if task == "control_timing":  # trained-control timing smoke (S2): mnarfm.controls.timing
+        from .controls.timing import control_timing_task
+
+        return control_timing_task(unit, device)
+    return {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task}[task](unit, device)

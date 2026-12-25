@@ -22,6 +22,9 @@ on:
       flags:
         description: "extra flags for prepare_data.py, e.g. --no-shadow (R012b: D1's shadow alone exceeds the job limit)"
         default: ""
+      diagnostics:
+        description: "run mask_diagnostics.py (false for a stage config that only reuses the frozen bank, e.g. S2)"
+        default: "true"
 
 permissions:
   contents: write
@@ -101,7 +104,7 @@ jobs:
         if: inputs.config != 'none' && inputs.config != ''
         run: "! grep -q 'L17 FAIL' masks_log.txt"
       - name: Mask diagnostics (L17, L21, empty contexts, tail shares; the S0 gate)
-        if: inputs.config != 'none' && inputs.config != ''
+        if: inputs.config != 'none' && inputs.config != '' && inputs.diagnostics != 'false'
         shell: bash
         run: |
           RUN=$(python -c "import yaml; print(yaml.safe_load(open('${{ inputs.config }}'))['run_id'])")

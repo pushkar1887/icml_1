@@ -1,0 +1,196 @@
+"""Write the S2 pilot config (plan.md §11 S2 row, §11.1 G2; run R024). Masks come from the frozen V2 bank (R018b);
+nothing new is masked.
+
+    python scripts/make_s2_configs.py          # -> configs/v2/S2_pilot.yaml (checks every mask json exists)
+
+What the pilot runs (Pushkar 2026-12-14, Q19: D1, D2, D5, D8, D11 x Chronos-2, TiRex, TimesFM 2.5; every new arm end to
+end; reduced checks on the other seven sets). It measures precision, failure rates, empty contexts and cost for G2;
+it scores no hypothesis and picks no configuration.
+
+  P  pilot sets (1,000 T-fc windows and <= 1,000 T-now gaps per mask; D8 every window, both resolutions)
+     P1 primary, m = 30%, seeds 0-2: M0, M0b, M2a up / down / polar / balanced and M2b up / down / two-sided at b = 1.
+        T-fc arms A, B, C, C', D (H1's four-arm decomposition; under M0b, D vs C is the placebo), B0-LI on M2a / M2b,
+        OS-in (OS-mnar) and the scale-only oracle (OS-scale-mnar) on M2a. T-now: fixed target with full / m0 / m0b /
+        mnar histories (H4d) on M2a / M2b; the retrospective track (two-sided linear interpolation) on every mask.
+     P1b the same masks at m = 10% (S3's secondary rate), arms A-D and C', T-now mnar.
+     P2 durations, m = 30%, seed 0: M0b and M2b (three triggers) with mean 6 and 96, empirical durations where the set
+        has native gaps (R5), and M2b at b = inf (geometric and empirical; R19).
+     P3 robustness, m = 30%, seed 0: M0c (V2 fix) and M0c-chain (V1's, stress test), M2c, M3, M5, M1 (three sides).
+     P4 b sweep, T-now only, m = 30%, seed 0: M2a up / down / polar / balanced at b in {0, 0.5, 3, inf} (H2c's grid with
+        P1's b = 1); P4b the focused b = 1.5 reproduction anchors (Q20): M2a three directions arms A, B, D; M2b-up with C.
+     P5 MC on the pilot panels (D5, D11), Chronos-2: + recorded / M4b / M4 / shuffled / shifted / irrelevant channels
+        (H12 with the R24 controls), T-fc and T-now. P6 MV on D5, D11: joint and channel-independent (every model; the
+        univariate ones give the channel-independent reference).
+  R  reduced checks on D3, D4, D6, D7, D9, D10, D12: P1-P4 at seed 0 with 300 windows / gaps; MC on D3, D9, D12;
+     MV on D9, D12 (D3's panel is a covariate file, not jointly forecast).
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import make_v2_configs as v2  # noqa: E402
+from make_masks import mask_id  # noqa: E402
+
+OUT = ROOT / "configs" / "v2" / "S2_pilot.yaml"
+RUN_ID = "R024_S2"
+MODELS = ["chronos2", "tirex", "timesfm2.5"]
+MC_MODELS = ["chronos2"]  # of the pilot models only Chronos-2 reads other channels (§2.3)
+PILOT = ["d01_camelsh", "d02_aqs", "d05_penmanshiel", "d08_ett@ETTh1", "d08_ett@ETTm1", "d11_pemsbay"]
+REDUCED = ["d03_coops", "d04_wind", "d06_sepsis", "d07_cgm", "d09_weather", "d10_finance", "d12_skab"]
+PANELS = {"d03_coops": {"kind": "shadow", "file": "d03_coops_shadow"}, "d05_penmanshiel": {"kind": "group"},
+          "d09_weather": {"kind": "group"}, "d11_pemsbay": {"kind": "nearest", "k": 7, "period": "calibration"},
+          "d12_skab": {"kind": "group"}}
+MV_SETS = {"d05_penmanshiel", "d09_weather", "d11_pemsbay", "d12_skab"}  # channels of one file, forecast jointly
+INF = "inf"
+
+CORE = ["B4-full", "B0-m0", "B0-m0b", "B0-offedge", "B0-mnar"]  # A, B, C, C', D
+LI = ["B0LI-mnar", "B0LI-m0"]
+OS = ["OS-mnar", "OS-scale-mnar"]
+H4D = ["full", "m0", "m0b", "mnar"]
+MC_TFC = ["B4-full+rec", "B0-m0+rec", "B0-mnar+rec", "B0-mnar+m4b", "B0-mnar+m4", "B0-mnar+shuf", "B0-mnar+shift",
+          "B0-mnar+irr"]
+MC_TNOW = ["mnar+rec", "m0+rec", "mnar+m4b", "mnar+m4", "mnar+shuf"]
+MV_ARMS = ["MV-full", "MV-m0", "MV-mnar", "MV-full-ci", "MV-m0-ci", "MV-mnar-ci"]
+DIRS = ["up", "down", "polar"]
+TRIG = ["up", "down", "two-sided"]
+
+
+def base_name(ds: str) -> str:
+    return ds.split("@", 1)[0]  # a dataset view d08_ett@ETTm1 reads d08_ett's series and masks
+
+
+def m2a(d, b):
+    return {"name": "M2a", "direction": d, "b": b}
+
+
+def m2b(t, b, **kw):
+    return {"name": "M2b", "direction": t, "b": b, **kw}
+
+
+def tag(mech) -> str:
+    return mask_id(mech, 0.3, 0).rsplit("_m", 1)[0]
+
+
+PRIMARY = [{"name": "M0"}, {"name": "M0b"}] + [m2a(d, 1.0) for d in DIRS + ["balanced"]] + [m2b(t, 1.0) for t in TRIG]
+P1_ARMS = {**{tag(m2a(d, 1.0)): CORE + LI + OS for d in DIRS + ["balanced"]},
+           **{tag(m2b(t, 1.0)): CORE + LI for t in TRIG}, "M0b": CORE}
+P1_TNOW = {**{tag(m2a(d, 1.0)): H4D for d in DIRS + ["balanced"]}, **{tag(m2b(t, 1.0)): H4D for t in TRIG}}
+
+
+def durations(ds: str) -> list[dict]:
+    mechs = [{"name": "M0b", "mean_dur": md} for md in (6, 96)] + [m2b(t, 1.0, mean_dur=md) for md in (6, 96) for t in TRIG]
+    mechs += [m2b(t, INF) for t in TRIG]
+    if base_name(ds) in v2.DUR_SPAN:
+        mechs += [{"name": "M0b", "dur": "empirical"}] + [m2b(t, b, dur="empirical") for b in (1.0, INF) for t in TRIG]
+    return mechs
+
+
+ROBUST = [{"name": "M0c"}, {"name": "M0c-chain"}, {"name": "M2c"}, {"name": "M3"}, {"name": "M5"}] + [
+    {"name": "M1", "side": s} for s in ("up", "down", "two-sided")]
+SWEEP = [m2a(d, b) for b in (0.0, 0.5, 3.0, INF) for d in DIRS + ["balanced"]]
+ANCHORS = [{"name": "M2a", "direction": d} for d in DIRS] + [{"name": "M2b", "direction": "up"}]  # b = 1.5 defaults
+ANCHOR_ARMS = {**{tag({"name": "M2a", "direction": d}): ["B4-full", "B0-m0", "B0-mnar"] for d in DIRS},
+               "M2b-up": ["B4-full", "B0-m0", "B0-m0b", "B0-mnar"]}
+MC_MECHS = [m2a(d, 1.0) for d in DIRS] + [m2b("up", 1.0)]
+
+
+def blocks_for(sets: list[str], seeds: list[int], label: str) -> list[dict]:
+    """The P1-P6 grid on ``sets`` (one group of datasets sharing the per-dataset durations list)."""
+    out = [
+        {"name": f"{label}1 primary m30", "datasets": sets, "mechanisms": PRIMARY, "rates": [0.3], "seeds": seeds,
+         "tasks": ["tfc", "tnow", "tnow_retro"], "arms": P1_ARMS, "tnow_arms": P1_TNOW},
+        {"name": f"{label}4 b sweep (T-now)", "datasets": sets, "mechanisms": SWEEP, "rates": [0.3], "seeds": [0],
+         "tasks": ["tnow"]},
+        {"name": f"{label}4b b = 1.5 anchors", "datasets": sets, "mechanisms": ANCHORS, "rates": [0.3], "seeds": [0],
+         "arms": ANCHOR_ARMS},
+        {"name": f"{label}3 robustness", "datasets": sets, "mechanisms": ROBUST, "rates": [0.3], "seeds": [0],
+         "arms": {tag(m): ["B4-full", "B0-m0", "B0-m0b", "B0-mnar"] for m in ROBUST}},
+    ]
+    if label == "P":
+        out.insert(1, {"name": "P1b primary m10", "datasets": sets, "mechanisms": PRIMARY, "rates": [0.1], "seeds": seeds,
+                       "arms": {tag(m): CORE for m in PRIMARY if m["name"] != "M0"}})
+    # durations: the list depends on whether the set has native gaps (empirical pool)
+    for has_native in (True, False):
+        group = [d for d in sets if (base_name(d) in v2.DUR_SPAN) == has_native]
+        if not group:
+            continue
+        mechs = durations(group[0])
+        out.append({"name": f"{label}2 durations" + (" (+ empirical)" if has_native else ""), "datasets": group,
+                    "mechanisms": mechs, "rates": [0.3], "seeds": [0], "arms": {tag(m): CORE for m in mechs}})
+    mc_sets = [d for d in sets if d in PANELS]
+    if mc_sets:
+        out.append({"name": f"{label}5 MC", "datasets": mc_sets, "mechanisms": MC_MECHS, "rates": [0.3], "seeds": seeds,
+                    "models": MC_MODELS, "tasks": ["tfc", "tnow"], "arms": {tag(m): MC_TFC for m in MC_MECHS},
+                    "tnow_arms": {tag(m): MC_TNOW for m in MC_MECHS}})
+    mv_sets = [d for d in sets if d in MV_SETS]
+    if mv_sets:
+        mv_mechs = [m2a(d, 1.0) for d in DIRS]
+        out.append({"name": f"{label}6 MV", "datasets": mv_sets, "mechanisms": mv_mechs, "rates": [0.3], "seeds": seeds,
+                    "mode": "MV", "tasks": ["tfc"], "arms": {tag(m): MV_ARMS for m in mv_mechs}})
+    return out
+
+
+def config() -> dict:
+    allsets = PILOT + REDUCED
+    per = lambda table: {**{d: table[base_name(d)] for d in allsets if base_name(d) in table}}  # noqa: E731
+    L = {"default": 512, **{d: v2.L[d] for d in REDUCED if d in v2.L}}
+    H = {"default": 24, **{d: v2._per(v2.H, d) for d in PILOT + REDUCED if "@" not in d},
+         "d08_ett@ETTh1": 24, "d08_ett@ETTm1": 96}
+    n_windows = {"default": 1000, "d08_ett@ETTh1": "all", "d08_ett@ETTm1": "all", **{d: 300 for d in REDUCED}}
+    onsets = {"default": 1000, **{d: 300 for d in REDUCED}}
+    cfg = {
+        "run_id": RUN_ID, "data_dir": "data/processed/v2", "mask_dir": "data/masks/v2", "units_dir": "units/v2",
+        # S2's own seeds: pilot windows and matched arms are drawn independently of S3's ("V2")
+        "window_seed": "V2-S2", "gap_seed": "V2-S2", "unit_seed": "V2-S2",
+        "L": L, "H": H, "stride": dict(H),
+        "split": {"default": "test", **{d: v2.SPLIT[base_name(d)] for d in allsets if base_name(d) in v2.SPLIT}},
+        "n_windows": n_windows, "tnow_onsets": onsets,
+        "taus": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9], "shard_size": 250, "unit_refs": True, "b4_seeds": [0],
+        "mask_span": per(v2.MASK_SPAN), "entity_prefix": per(v2.ENTITY_PREFIX),
+        "panels": PANELS, "model_tasks": {"linear-interp": ["tnow_retro"]},
+        "datasets": allsets,
+        "blocks": blocks_for(PILOT, [0, 1, 2], "P") + blocks_for(REDUCED, [0], "R"),
+    }
+    for b in cfg["blocks"]:
+        b.pop("name")  # make_masks / build_units do not read block names (kept in the docstring)
+    return cfg
+
+
+def check_masks(cfg: dict) -> int:
+    """Every mask the config names must exist in the frozen bank (its json is in git)."""
+    n, missing = 0, []
+    for b in cfg["blocks"]:
+        for ds in b["datasets"]:
+            for mech in b["mechanisms"]:
+                for m in b["rates"]:
+                    for s in b["seeds"]:
+                        p = ROOT / cfg["mask_dir"] / base_name(ds) / f"{mask_id(mech, m, s)}.json"
+                        n += 1
+                        if not p.exists():
+                            missing.append(str(p.relative_to(ROOT)))
+    if missing:
+        raise SystemExit(f"{len(missing)} masks not in the bank, e.g. {missing[:5]}")
+    return n
+
+
+def main():
+    cfg = config()
+    n = check_masks(cfg)
+    header = ("# Generated by scripts/make_s2_configs.py (S2 pilot, R024; plan.md §11 S2, §11.1 G2). Do not edit by hand.\n")
+    class NoAlias(yaml.SafeDumper):
+        def ignore_aliases(self, data):
+            return True
+
+    OUT.write_text(header + yaml.dump(cfg, Dumper=NoAlias, sort_keys=False, width=120), encoding="utf-8")
+    print(f"{OUT.relative_to(ROOT)}: {len(cfg['blocks'])} blocks, {n} (dataset, mask) pairs, all in the bank", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

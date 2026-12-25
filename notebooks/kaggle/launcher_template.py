@@ -26,6 +26,15 @@ SPECIAL = {  # argv after the python executable, run after the extra is installe
     "moirai": [["-m", "pip", "install", "-q", "--no-deps", "uni2ts==2.0.0"]],
     "sundial": [["-m", "pip", "install", "-q", "--no-deps", "transformers==4.40.1"], ["-c", RELAX_TOKENIZERS]],
     "tsicl": [["-m", "pip", "install", "-q", "--no-deps", "tsicl==0.2.1"]],
+    # trained controls (src/mnarfm/controls/__init__.py): PyPOTS without its deps, so Kaggle's torch is kept
+    "controls": [["-m", "pip", "install", "-q", "--no-deps", "pypots==2.1", "pygrinder==0.7", "tsdb==0.8", "benchpots==1",
+                  "nonlinear_benchmarks==1.0.1", "progressbar==2.5", "einops"]],
+}
+# upstream clones a family imports from (third_party/repos.txt pins), fetched at the pinned commit only
+CLONES = {
+    "controls": [("DMM", "https://github.com/DMIRLAB-Group/DMM", "a7ba2f1ecd9ae46eab305224b851966a4439ed19"),
+                 ("ChannelTokenFormer", "https://github.com/jinkwan1115/ChannelTokenFormer",
+                  "b1c100effb9c27cd25de07e91de7f9005d18d5e7")],
 }
 
 
@@ -46,6 +55,11 @@ sh(sys.executable, "-m", "pip", "install", "-q", "-c", "/tmp/keep.txt", "-e", f"
 # model families whose upstream pins clash with Kaggle's Python 3.13 / torch stack (plan.md §12.7)
 for cmd in SPECIAL.get(EXTRA, []):
     sh(sys.executable, *cmd)
+for name, url, sha in CLONES.get(EXTRA, []):
+    dst = f"{DST}/third_party/{name}"
+    sh("git", "init", "-q", dst)
+    sh("git", "-C", dst, "fetch", "-q", "--depth", "1", url, sha)
+    sh("git", "-C", dst, "checkout", "-q", "FETCH_HEAD")
 sh("nvidia-smi")
 os.makedirs(OUT, exist_ok=True)
 # TabPFN-TS reads its licence token from the TABPFN_TOKEN environment variable (src/mnarfm/models/tabpfn_ts.py). On

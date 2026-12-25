@@ -1,0 +1,162 @@
+"""Timing smoke for the trained controls (plan.md §11 S2, §12.3): one unit = one dataset, one mask, a list of controls.
+
+Windows are built by the functions of ``scripts/train_control.py`` (recorded values only, no truth in training).
+Phases per control: ``fit`` (width L + H), ``causal`` and, for imputers, ``fit_retro`` + ``retro``. The second fit is
+needed because an imputer has a fixed number of steps: the one fitted with H refuses windows of width
+L + H + retro_after (``base.ImputerControl._run``), so the retrospective track is its own model, as
+``train_control.py --retro-only``. Inference windows come from the validation split and its mask; ``n`` is the number
+actually available (<= n_infer). Payload ``batch_size`` sets both the training and the inference batch size (default:
+each control's own). Nothing is kept: weights go to a temporary directory.
+"""
+
+from __future__ import annotations
+
+import functools
+import gc
+import importlib.util
+import json
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .. import controls, io
+from ..windows import sample_windows, split_bounds
+
+ROOT = Path(__file__).resolve().parents[3]
+TAUS = [round(0.1 * i, 1) for i in range(1, 10)]
+COLUMNS = ["run_id", "config_id", "control", "phase", "n", "seconds", "seconds_per_1000", "epochs_run",
+           "seconds_per_epoch", "peak_mem_mb", "finite_share", "status", "device"]
+
+
+@functools.lru_cache(maxsize=1)
+def _train_script():
+    spec = importlib.util.spec_from_file_location("mnarfm_train_control", ROOT / "scripts" / "train_control.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _cuda(device: str):
+    """torch if peak memory can be measured on ``device``, else None."""
+    if not str(device).startswith("cuda"):
+        return None
+    try:
+        import torch
+    except ImportError:
+        return None
+    return torch if torch.cuda.is_available() else None
+
+
+def _measure(fn, device: str):
+    """(result, wall seconds, peak GPU MB or NaN)."""
+    torch = _cuda(device)
+    if torch:
+        torch.cuda.reset_peak_memory_stats(device)
+    t0 = time.perf_counter()
+    out = fn()
+    if torch:
+        torch.cuda.synchronize(device)
+    seconds = time.perf_counter() - t0
+    return out, seconds, torch.cuda.max_memory_allocated(device) / 2**20 if torch else np.nan
+
+
+def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
+    p = unit["payload"]
+    tc = _train_script()
+    from ..data import ensure, ensure_mask  # release assets (large sets, masks): fetched and hash-checked
+
+    ensure(p["dataset"])
+    for m in {p["mask"], p.get("val_mask") or p["mask"]}:
+        ensure_mask(m)
+    data = Path(p["dataset"])
+    ys = io.load_series(data)
+    meta_path = data.with_suffix(".json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    L, H = int(p["L"]), int(p["H"])
+    R = int(p.get("retro_after", H))
+    seed, wseed = int(p.get("seed", 0)), int(p.get("window_seed", 0))
+    epochs, n_infer, bs = int(p["epochs"]), int(p["n_infer"]), p.get("batch_size")
+    taus = [float(t) for t in p.get("taus", TAUS)]
+
+    splits, recs, ents, families = {}, {}, {}, []
+    for part, role, mask in (("train", "calibration", p["mask"]), ("val", "val", p.get("val_mask") or p["mask"])):
+        spec = p[f"{part}_split"]
+        sp = tc.resolve_split(spec, meta_path, p.get("source")) if isinstance(spec, str) else list(spec)
+        splits[part] = sp
+        ents[part] = tc._partition(meta, ys, sp, role, None, None, p.get("source"))
+        recs[part], family = tc._mask(mask, data, ys, sp, ents[part])
+        families.append(family)
+    if families[0] != families[1]:
+        raise ValueError("training and validation need the same mask family")
+    for e in set(ents["train"]) & set(ents["val"]):
+        if split_bounds(splits["train"], len(ys[e]))[1] > split_bounds(splits["val"], len(ys[e]))[0]:
+            raise ValueError("training and validation must be chronological and non-overlapping")
+
+    def windows(part, n, ws, hi_off):
+        wins = sample_windows(ys, L, hi_off, splits[part], H, n, ws, min_target_obs=1.0, entities=ents[part])
+        if not wins:
+            raise ValueError(f"no window in the {part} split (L={L}, width after origin {hi_off})")
+        if not any((np.isfinite(ys[w.entity][w.origin - L:w.origin])
+                    & ~recs[part][w.entity][w.origin - L:w.origin]).any() for w in wins):
+            raise ValueError(f"no induced missingness in the sampled {part} contexts")
+        return tc.cut_windows(ys, recs[part], wins, hi_off, None)
+
+    rows = []
+
+    def add(name, phase, n, seconds=np.nan, mem=np.nan, epochs_run=np.nan, finite=np.nan, status="ok"):
+        rows.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "control": name, "phase": phase,
+                     "n": int(n), "seconds": float(seconds),
+                     "seconds_per_1000": float(seconds) / n * 1000 if n else np.nan,
+                     "epochs_run": float(epochs_run), "seconds_per_epoch": float(seconds) / max(epochs_run, 1)
+                     if np.isfinite(epochs_run) else np.nan, "peak_mem_mb": float(mem),
+                     "finite_share": float(finite), "status": status, "device": device})
+
+    def fit(name, hi_off, horizon):
+        tr = windows("train", int(p["n_train"]), wseed, hi_off)
+        va = windows("val", int(p["n_val"]), wseed + 1, hi_off)
+        hp = {"epochs": epochs, "patience": epochs}
+        if bs:
+            hp["batch_size"] = int(bs)
+        ctrl = controls.get_control(name, device=device, **hp)
+        if str(device).startswith("cuda") and ctrl.device.type != "cuda":
+            raise RuntimeError("requested GPU unavailable, refusing silent CPU training")
+        log, seconds, mem = _measure(lambda: ctrl.fit(tr, va, seed=seed, L=L, H=horizon), device)
+        with tempfile.TemporaryDirectory() as tmp:
+            ctrl.save(tmp)
+        return ctrl, (len(tr), seconds, mem, log.get("epochs_run", epochs))
+
+    for name in p["controls"]:
+        phase, n, ctrl = "fit", 0, None
+        try:
+            ctrl, (n, seconds, mem, ran) = fit(name, H, H)
+            add(name, phase, n, seconds, mem, ran)
+            levels = [0.5] if ctrl.point_only else taus
+
+            phase, n = "causal", 0
+            x = windows("val", n_infer, wseed + 2, H)[:, :L]
+            n = len(x)
+            q, seconds, mem = _measure(lambda: ctrl.predict_quantiles(x, H, levels, batch_size=bs), device)
+            add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
+
+            if name in controls.IMPUTERS:
+                ctrl = q = None
+                phase, n = "fit_retro", 0
+                ctrl, (n, seconds, mem, ran) = fit(name, H + R, None)
+                add(name, phase, n, seconds, mem, ran)
+
+                phase, n = "retro", 0
+                w = windows("val", n_infer, wseed + 2, H + R)
+                n = len(w)
+                q, seconds, mem = _measure(lambda: ctrl.impute_quantiles(w, levels, batch_size=bs), device)
+                add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
+        except Exception as exc:  # noqa: BLE001 - one failed row, the next control still runs
+            add(name, phase, n, status=f"failed: {type(exc).__name__}: {str(exc)[:300]}")
+        ctrl = q = None
+        gc.collect()
+        torch = _cuda(device)
+        if torch:
+            torch.cuda.empty_cache()
+    return pd.DataFrame(rows, columns=COLUMNS)
