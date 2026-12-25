@@ -158,6 +158,12 @@ jobs:
           [ -z "$BIG" ] || { echo "file >= 50 MB: $BIG"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # release masks that ensure_mask unpacked to build units (their tracked json names the release asset) are
+          # deleted, never committed: R024's units commit 788b5de added 864 of them (350 MB) before this rule
+          git ls-files --others --exclude-standard -- "data/masks/$VERSION" | grep '\.parquet$' | while read -r f; do
+            j="${f%.parquet}.json"
+            if git ls-files --error-unmatch "$j" >/dev/null 2>&1 && grep -q '"release_asset"' "$j"; then rm "$f"; fi
+          done
           git add "data/masks/$VERSION" "units/$VERSION" "results/$VERSION/tables/S0"
           git diff --cached --quiet || git commit -m "prepare: masks and units via ${{ inputs.config }} (run ${{ github.run_id }})"
           for i in 1 2 3 4 5 6; do
