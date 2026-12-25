@@ -1,0 +1,5 @@
+model,status,units,gpu_s
+chronos2,ok,5483,29555.62
+linear-interp,ok,743,173.01
+timesfm2.5,ok,5251,34747.99
+tirex,ok,5251,47076.1

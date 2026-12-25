@@ -1,0 +1,14 @@
+task,dataset,model,arm,rows,nonfinite
+tnow,d08_ett@ETTh1,chronos2,full,54925,0
+tnow,d08_ett@ETTh1,chronos2,m0,54925,0
+tnow,d08_ett@ETTh1,chronos2,m0b,54925,0
+tnow,d08_ett@ETTh1,chronos2,mnar,220804,0
+tnow,d08_ett@ETTh1,timesfm2.5,full,54925,0
+tnow,d08_ett@ETTh1,timesfm2.5,m0,54925,0
+tnow,d08_ett@ETTh1,timesfm2.5,m0b,54925,0
+tnow,d08_ett@ETTh1,timesfm2.5,mnar,220804,0
+tnow,d08_ett@ETTh1,tirex,full,54925,0
+tnow,d08_ett@ETTh1,tirex,m0,54925,0
+tnow,d08_ett@ETTh1,tirex,m0b,54925,0
+tnow,d08_ett@ETTh1,tirex,mnar,220804,0
+tnowretro,d08_ett@ETTh1,linear-interp,retro,70756,0

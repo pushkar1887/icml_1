@@ -1,0 +1,5 @@
+model,dataset,kind,units,units_run,units_failed,window_arms,window_arms_ok,gpu_seconds,s_per_1000
+chronos2,d08_ett@ETTh1,tnow,275,275,0,105069,105069,388.26,3.695285954943894
+linear-interp,d08_ett@ETTh1,tnowretro,80,80,0,18031,18031,7.0200000000000005,0.38932948810382123
+timesfm2.5,d08_ett@ETTh1,tnow,275,275,0,105069,105069,604.91,5.757264273953307
+tirex,d08_ett@ETTh1,tnow,275,275,0,105069,105069,778.1300000000001,7.405895173647794
