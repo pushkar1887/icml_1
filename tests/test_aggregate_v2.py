@@ -86,6 +86,29 @@ def test_h3_requires_distinct_shared_time_events(tmp_path, monkeypatch):
     assert out.p_holm.isna().all()
 
 
+def test_h3_subgroup_rows_take_the_whole_set_strata(tmp_path, monkeypatch):
+    """R024: subgroup rows (added after the eligible universe was taken) found no strata and reported 0 events."""
+    ds = "d10_finance"
+    mask = make_mask(tmp_path, "M2a-up_m30_s0", mechanism="M2a", m=0.3)
+    rows = [{"dataset": d, "tag": "M2a-up_m30", "model": "test", "task": "tfc", "entity": e, "origin": t, "mask": mask,
+             "arm": arm, "pl_0.90": loss}
+            for d, ents in ((ds, range(4)), (f"{ds}:stock", (2, 3)))
+            for e in ents for t in (10, 50, 100) for arm, loss in (("B0-mnar", 2.), ("B0-m0", 1.))]
+    seen = []
+
+    def synthetic_strata(name, data_dir, windows, horizon):
+        seen.append(name)
+        w = windows[["entity", "origin"]].drop_duplicates()
+        return pd.Series(np.where(w.origin == 10, "upper", "ordinary"), index=pd.MultiIndex.from_frame(w), name="stratum")
+
+    monkeypatch.setattr(agg, "tail_strata", synthetic_strata)
+    fc = pd.DataFrame(rows)
+    out = agg.h3_table(fc, "", {ds: (5, 4), f"{ds}:stock": (5, 4)}, lambda d: None, np.random.default_rng(1),
+                       eligible_fc=fc[fc.dataset == ds]).set_index("dataset")
+    assert out.loc[ds, "n_events"] == 4 and out.loc[f"{ds}:stock", "n_events"] == 2  # one upper window per entity
+    assert seen == [ds]  # strata computed once, on the whole set
+
+
 def test_tnow_mean_ignores_failed_prediction_and_uses_point_reference(tmp_path, monkeypatch):
     monkeypatch.setattr(agg, "B_BOOT", 60)
     m0 = make_mask(tmp_path, "M0_m30_s0", mechanism="M0", m=0.3, entity_std=[1., 1.])

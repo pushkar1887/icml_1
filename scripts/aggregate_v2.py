@@ -375,10 +375,14 @@ def h3_table(fc: pd.DataFrame, data_dir: str, geom: dict, names_of, rng, *, elig
         if fam == "none":
             continue
         L, H = geom.get(ds, (512, 24))
-        if (ds, task) not in strata_by_ds:
-            eligible = universe[(universe.dataset == ds) & (universe.task == task)]
-            strata_by_ds[ds, task] = tail_strata(ds, data_dir, eligible, H)
-        strata = strata_by_ds[ds, task]
+        # an R14 subgroup ("d10_finance:stock") takes its windows' strata from the whole set: a window's stratum is its
+        # rank among its entity's eligible windows, a property of the window (R024: the universe is taken before
+        # add_subgroups, so subgroup labels found no eligible rows and every subgroup row reported 0 events)
+        parent = ds.split(":", 1)[0]
+        if (parent, task) not in strata_by_ds:
+            eligible = universe[(universe.dataset == parent) & (universe.task == task)]
+            strata_by_ds[parent, task] = tail_strata(parent, data_dir, eligible, geom.get(parent, (L, H))[1])
+        strata = strata_by_ds[parent, task]
         for tau, tail in (("0.90", "upper"), ("0.10", "lower")):
             if (fam == "up" and tail == "lower") or (fam == "down" and tail == "upper"):
                 continue
