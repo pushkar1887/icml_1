@@ -105,3 +105,27 @@ def test_by_dataset_driver_matches_a_single_run(tmp_path, monkeypatch):
     assert h1.to_dict() == {"d06_sepsis": 1., "d07_cgm": 2.}
     assert (dest / "tables" / "pooled.csv").exists() and (dest / "tables" / "cohort.csv").exists()
     assert pd.read_csv(dest / "by_dataset_status.csv").returncode.eq(0).all()
+
+
+def test_merge_replaces_one_sets_task_rows_only(tmp_path):
+    """R024b: d08_ett@ETTh1's T-now rows come from the rerun; its T-fc rows and every other set stay."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("merge_v2_tables", ROOT / "scripts" / "merge_v2_tables.py")
+    mt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mt)
+    base, patch, dest = tmp_path / "base", tmp_path / "patch", tmp_path / "out"
+    for d in (base / "tables", patch / "tables", base / "precision", patch / "precision"):
+        d.mkdir(parents=True)
+    v = "d08_ett@ETTh1"
+    pd.DataFrame({"dataset": [v, v, "d08_ett@ETTm1"], "task": ["tnow", "tfc", "tnow"], "est": [1.0, 2.0, 3.0]}
+                 ).to_csv(base / "tables" / "tnow.csv", index=False)
+    pd.DataFrame({"dataset": [v, v], "task": ["tnow", "tnowretro"], "est": [10.0, 11.0]}
+                 ).to_csv(patch / "tables" / "tnow.csv", index=False)
+    pd.DataFrame({"task": ["tfc"], "failed": [0]}).to_csv(base / "tables" / "fallback_coverage.csv", index=False)
+    rep = mt.merge(base, patch, dest, v, ["tnow", "tnowretro", "tnowmc"]).set_index("table")
+    out = pd.read_csv(dest / "tables" / "tnow.csv")
+    assert sorted(out.est) == [2.0, 3.0, 10.0, 11.0]  # ETTh1 tnow 1.0 replaced; its tfc row and ETTm1 kept
+    assert rep.loc["tables/tnow", "dropped"] == 1 and rep.loc["tables/tnow", "added"] == 2
+    assert pd.read_csv(dest / "tables" / "fallback_coverage.csv").shape == (1, 2)
+    assert (dest / "tables" / "pooled.csv").exists() and (dest / "precision" / "precision_h1c.csv").exists()
