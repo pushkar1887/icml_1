@@ -976,7 +976,7 @@ def test_chronos2_future_covariates_share_the_past_names_and_keep_nan(chronos):
 
 def test_future_covariates_are_refused_without_the_past_block_or_with_a_bad_shape(chronos, t0, moirai):
     panels = make_panels(2, 2)
-    for m in (chronos(), t0(), moirai()):
+    for m in (chronos(), t0(), moirai(known_future=True)):
         assert m.supports_future_covariates
         with pytest.raises(ValueError):
             m.predict_quantiles(panels[:, 0], H, TAUS, future_covariates=future_block(2, 1))
@@ -1003,7 +1003,9 @@ def test_t0_future_covariates_are_one_row_over_context_and_horizon(t0):
 def test_moirai_future_covariates_are_feat_dynamic_real_with_the_same_fill(moirai):
     panels = make_panels(3, 2)
     x, cov, fut = panels[:, 0], panels[:, 1:], future_block(3, 1)
-    m = moirai()
+    with pytest.raises(ValueError, match="no known-future"):  # off by default since R025 (the forecast cannot see it)
+        moirai().predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
+    m = moirai(known_future=True)
     q = m.predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
     call = FakeMoiraiForecast.calls[-1]
     assert call["past"] is None  # known channels go only to feat_dynamic_real

@@ -34,6 +34,9 @@ def env_info(model_name: str) -> dict:
         pass
     from mnarfm.models import REGISTRY
 
+    info["model"] = model_name
+    if model_name not in REGISTRY:  # e.g. the trained-control timing unit (task control_timing, R026): no one model
+        return info
     module, cls = REGISTRY[model_name]
     import importlib
 

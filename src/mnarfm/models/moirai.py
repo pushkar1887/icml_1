@@ -82,7 +82,13 @@ class Moirai2(Forecaster):
     native_levels = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale = True
     supports_covariates = True  # MC: past_feat_dynamic_real (entry="transform", H <= 64)
-    supports_future_covariates = True  # MC: feat_dynamic_real over context + horizon (forecast.py:771-800)
+    # Known-future covariates do NOT reach the forecast (R025, §19 2026-12-25): the forecast (H <= 64) is read from the
+    # target's last context token (forecast.py:249-253) under a time-causal mask (torch_util.py:44-54), so a horizon
+    # token is never attended to; its values only enter the covariate's scaler. R025: permuting the horizon block in
+    # time changes no forecast (max |dev| 0); swapping it between windows moves the median by 0.003-0.006 sd. The
+    # path (feat_dynamic_real over context + horizon, forecast.py:771-800) stays for reproducing R023 / R025 with
+    # known_future=True; no V2 table uses it.
+    supports_future_covariates = False
     supports_multivariate = True  # MV: target_dim = C, one packed sequence per window
     # PackedStdScaler defaults as shipped (packed_scaler.py; module.py:78). __init__ re-reads them from the loaded
     # scaler; the class values let own_loc_scale run without weights (aggregate.py's OS-out arm, on the CPU)
@@ -90,8 +96,11 @@ class Moirai2(Forecaster):
     _min_scale = 1e-5
 
     def __init__(self, device: str = "cuda", model_id: str | None = None, batch_size: int = 256,
-                 entry: str = "transform", oracle_scope: str = "first", module=None):
+                 entry: str = "transform", oracle_scope: str = "first", module=None, known_future: bool = False):
         import torch
+
+        if known_future:  # R023 / R025 reproduction only (see supports_future_covariates)
+            self.supports_future_covariates = True
 
         if entry not in ("transform", "predict"):
             raise ValueError("entry must be 'transform' or 'predict'")
