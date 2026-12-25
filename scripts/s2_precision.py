@@ -261,9 +261,9 @@ def cost_table(out_dirs, run_id, unit_files, datasets=None) -> pd.DataFrame:
             if unit["run_id"] == run_id and (not datasets or unit["config_id"].split("|")[1] in datasets):
                 units[unit["config_id"], unit["shard_id"]] = unit
     logs = set()
-    for d in out_dirs:
-        root = Path(d) / run_id if (Path(d) / run_id).is_dir() else Path(d)
-        logs |= {p.resolve() for p in root.rglob("runner_log.jsonl")}
+    for d in out_dirs:  # from the part's root: a slim part keeps runner_log.jsonl beside <run_id>/, not inside it
+        logs |= {p.resolve() for p in Path(d).rglob("runner_log.jsonl")}  # (R024: every unit read as not run);
+        # other runs' logs in the same folder are dropped below, their units are not in ``units``
     lines, unknown = [], 0
     for log in sorted(logs):
         for text in log.read_text(encoding="utf-8").splitlines():
