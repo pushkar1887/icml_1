@@ -2737,7 +2737,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R025 | 2026-12-25 | V2 S2 | Delivered-vs-read check of the known-future input (D0-VAR, ρ = 0.5 / 0.9): horizon block permuted in the window / swapped between windows; Chronos-2, t0, Moirai 2.0 | Kaggle A1–A3, T4×2 | done: Chronos-2 and t0 read the horizon (0.2–0.7σ moves at ρ = 0.9); Moirai 2.0 bit-identical under permutation, 0.003–0.006σ under swap (scaler only) → its known-future arm switched off |
 | R026 | 2026-12-25 | V2 S2 | Timing smoke of the six trained controls (SAITS, BRITS, CSDI, GRU-D, DMM, ChannelTokenFormer) on D11 | Kaggle A4, T4×2 | attempts 1–2 failed (env lookup; peak-memory call before CUDA init); attempt 3: 5 of 6 end to end, DMM inference out of memory (fixed); BRITS 250 s/epoch, CSDI 4.3 s/window; S3 control grid projects to ≈ 920 session-h (estimate, G2 item) |
 | R026b | 2026-12-25 | V2 S2 | DMM rerun with the sampling fix; BRITS at batch 64 and CSDI at inference batch 128 (same D11 windows) | Kaggle A4, T4×2 | complete, 12/12 phases: DMM end to end (0.24 s/window, 1.1 GiB); BRITS 0.53× per epoch at batch 64; CSDI unchanged at batch 128 (4.35 s/window); projection ≈ 730 session-h with BRITS at 64, ≈ 920 at its default (G2) |
-| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | blocks A–D and E-compatibility done (1,781 / 1,781 units ok; L22, matched targets exact); DMM D12 rerun, E-convergence and TabPFN-TS (editor run, Pushkar) open; H3 threshold flag for Pushkar |
+| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | blocks A–D and E-compatibility done (1,781 / 1,781 units ok; L22, matched targets exact); blocks A–E done (DMM D12 fixed and rerun; convergence: median 40.5 epochs, BRITS / CSDI not converged by 60); open: TabPFN-TS (editor run, Pushkar), the H3 threshold flag (Pushkar) |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -3630,7 +3630,18 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
     finite share 1.0 everywhere; generated training masks realised m = 0.2998–0.3006 (D2, D5 training and validation
     spans; L17 holds). Failed: DMM's two-sided fit on D12 (W = L + H + R = 720) ran out of memory (one attention-score
     tensor of 1,014 MiB at batch 64). Fixed at 0aaf9e4: DMM trains in micro-batches that accumulate the same gradient
-    (test with a deterministic stand-in net); rerun R027e2 (A1): all 8 phases ok, peak 5.9 GB on the two-sided fit (the failed run had 14.5 GB in use), finite share 1.0. With it, every control completes every phase on all five sets. Convergence runs (D11, D2): running.
+    (test with a deterministic stand-in net); rerun R027e2 (A1): all 8 phases ok, peak 5.9 GB on the two-sided fit (the failed run had 14.5 GB in use), finite share 1.0. With it, every control completes every phase on all five sets.
+  - **Prediction 8 (block E, convergence): partly wrong, and R026's E = 20 was too low.** 12 / 12 units ok (A4,
+    12.6 GPU-h; ≤ 60 epochs, patience 8, 2,000 training windows; `controls_convergence.csv`). Epochs run per fit
+    (fit, two-sided fit; D2 then D11): SAITS 60, 38; 36, 29 · BRITS 60, 48; 60, 60 · CSDI 60, 54; 60, 53 ·
+    GRU-D 32; 43 · DMM 18, 19; 35, 36 · ChannelTokenFormer 24; 29. Median 40.5 over 20 fits (predicted 15–40); 6 fits
+    stopped at the 60-epoch cap without converging (BRITS 3, CSDI 2, SAITS 1); predicted SAITS would not. Seconds per
+    epoch at 2,000 windows: BRITS 129–138 (batch 64), GRU-D 42, DMM 31–37, CSDI 23–25, SAITS 11–13, CTF 1.2–4.7; CSDI
+    inference 4.9–5.4 s per window (100 samples). With these epochs, R026b's per-cell projection (1,000 + 1,000
+    inference windows) becomes 9.4 GPU-h (BRITS 4.45, a lower bound at the cap; CSDI 3.57; DMM 0.65; GRU-D 0.44;
+    SAITS 0.25; CTF 0.02), so the 288 primary cells take ≈ 1,420 session-h before the 10-trial search, against
+    R026b's ≈ 730. For decision 9 (control settings): the maximum epochs and patience must be fixed with it; BRITS
+    and CSDI need a maximum above 60 to converge.
   - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
     3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
     ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
