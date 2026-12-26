@@ -3630,7 +3630,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
     finite share 1.0 everywhere; generated training masks realised m = 0.2998–0.3006 (D2, D5 training and validation
     spans; L17 holds). Failed: DMM's two-sided fit on D12 (W = L + H + R = 720) ran out of memory (one attention-score
     tensor of 1,014 MiB at batch 64). Fixed at 0aaf9e4: DMM trains in micro-batches that accumulate the same gradient
-    (test with a deterministic stand-in net); the two units rerun as R027e2. Convergence runs (D11, D2): running.
+    (test with a deterministic stand-in net); rerun R027e2 (A1): all 8 phases ok, peak 5.9 GB on the two-sided fit (the failed run had 14.5 GB in use), finite share 1.0. With it, every control completes every phase on all five sets. Convergence runs (D11, D2): running.
   - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
     3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
     ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
