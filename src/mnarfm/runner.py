@@ -9,7 +9,8 @@ A task is a function "package.module:function" with signature ``fn(unit: dict, d
 pandas.DataFrame``. It must derive all randomness from the unit (seed = hash of run, config, shard),
 so the result does not depend on which GPU ran it.
 
-This module never imports torch, so it is safe to import in the parent process.
+This module never imports torch at import time (only inside a GPU worker, for the peak-memory reading), so it is
+safe to import in the parent process.
 """
 
 from __future__ import annotations
@@ -72,6 +73,33 @@ def _is_oom(exc: BaseException) -> bool:
     return "out of memory" in str(exc).lower()
 
 
+def _peak_start():
+    """torch, with its CUDA peak-memory counter reset, or None (CPU, no torch, or any failure: a memory read must never
+    fail a unit)."""
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return None
+        # reset_peak_memory_stats raises "Invalid device argument" before CUDA and its caching allocator exist
+        torch.cuda.init()
+        torch.zeros(1, device="cuda:0")
+        torch.cuda.reset_peak_memory_stats()
+        return torch
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _peak_gib(torch) -> float | None:
+    """Peak GPU memory allocated since ``_peak_start``, in GiB."""
+    if torch is None:
+        return None
+    try:
+        return round(torch.cuda.max_memory_allocated() / 2**30, 3)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str) -> None:
     if gpu is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
@@ -87,6 +115,7 @@ def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str)
         unit = Unit(**item)
         t0 = time.time()
         payload = dict(unit.payload)
+        torch = None if gpu is None else _peak_start()
         for attempt in range(5):
             try:
                 df = fn({**asdict(unit), "payload": payload}, device)
@@ -102,7 +131,8 @@ def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str)
                 break
         with open(log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"unit": [unit.config_id, unit.shard_id], "gpu": gpu, "status": status,
-                                "seconds": round(time.time() - t0, 2), "batch_size": payload.get("batch_size")}) + "\n")
+                                "seconds": round(time.time() - t0, 2), "batch_size": payload.get("batch_size"),
+                                "peak_gib": _peak_gib(torch)}) + "\n")
 
 
 def run_units(units: list[Unit], task_spec: str, out_dir: str | Path, n_gpus: int | None = None) -> dict:

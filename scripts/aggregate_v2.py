@@ -13,7 +13,9 @@ across models within a family = dataset × mechanism tag × arm contrast; a CI c
              under M0b the placement row is the placebo.
 * ``h3``     hidden-tail contrast per direction: relative increase of the 0.9 pinball (up; 0.1 for down; both for
              polar) on upper (lower) windows vs ordinary windows, D vs B (primary) and D vs C; window-level exclusive
-             strata (top / bottom 5% of the entity's window maxima / minima over scored origins); event counts.
+             strata: upper / lower = the window's max / min lies beyond the entity's calibration-period 95th / 5th
+             percentile of non-overlapping length-H window maxima / minima, so a window's stratum does not depend on
+             how many windows are scored (``tail_strata``); event counts.
 * ``h12``    MC: G = (L_A − L_B)|MNAR − (L_A − L_B)|M0 with A = target alone, B = + informative channels, relative to
              L_A|MNAR; direct comparisons B vs shuffled / shifted / irrelevant (each: L_control − L_B over L_B);
              the M4b and M4 conditions vs B.
@@ -29,12 +31,19 @@ across models within a family = dataset × mechanism tag × arm contrast; a CI c
 * ``failures`` non-finite forecasts per dataset × mask × model × task; ``fallback_coverage`` reports
              which predictions can be replaced by matching LOCF results for the secondary analysis.
 * ``pooled``  random-effects (DerSimonian–Laird) estimate of h1 placement and h2 ΔU / ΔL per tier, with a 95%
-             prediction interval.
+             prediction interval. One row per set (``pool_sets``): no R14 subgroups, no D10 family, D8 once through
+             its primary view ETTm1 (ETTh1 is reported only).
+
+The full-context arm A = B4-full does not depend on the mask: ``B4shared`` units compute it once per window and
+``broadcast_shared_b4`` copies those rows into every mask tag. D10-family T-fc losses are divided per series by the
+calibration-period mean absolute one-step change (MASE scale) before any sum (``normalise_d10``); T-now tables are
+already in entity-σ units.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -50,12 +59,19 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from mnarfm import io, resample, stats  # noqa: E402
 
+_v2_spec = importlib.util.spec_from_file_location("make_v2_configs", ROOT / "scripts" / "make_v2_configs.py")
+_v2 = importlib.util.module_from_spec(_v2_spec)
+_v2_spec.loader.exec_module(_v2)
+HOLDOUTS = _v2.HOLDOUTS  # fresh / holdout file -> parent dataset
+
 B_BOOT = 2000
 TIER_R = {"d01_camelsh", "d02_aqs", "d03_coops", "d04_wind", "d05_penmanshiel", "d06_sepsis", "d07_cgm",
           "d02_aqs_holdout", "d03_coops_holdout", "d04_wind_holdout"}
 H1_ARMS = {"A": "B4-full", "B": "B0-m0", "C": "B0-m0b", "Cp": "B0-offedge", "D": "B0-mnar"}
 BOUNDED_TAILS = {"d02_aqs": {"lower"}, "d04_wind": {"lower"}, "d07_cgm": {"upper", "lower"}}
 COHORT_KEYS = ["dataset", "task", "mask", "arm", "model"]
+FORECAST_KINDS = ("tfc", "tfcmc", "tfcmv", "tnow", "tnowmc", "tnowretro")  # other kinds (leak checks) are not scored
+PRIMARY_VIEW = {"d08_ett": "ETTm1"}  # the view that stands for its dataset in pooled tables and the H1c count
 
 
 # --- mask descriptions -----------------------------------------------------------------------------------------
@@ -159,9 +175,11 @@ def load(out_dirs, run_id, datasets=None) -> tuple[pd.DataFrame, pd.DataFrame]:
         x = pd.read_parquet(f)
         if x.empty:
             continue
+        kind = str(x.config_id.iloc[0]).split("|")[0]
+        if kind not in FORECAST_KINDS:
+            continue
         if "_shard" not in x:  # slim files (scripts/slim_v2.py) carry each row's shard
             x["_shard"] = int(f.stem.removeprefix("part-"))
-        kind = str(x.config_id.iloc[0]).split("|")[0]
         if kind.startswith("tfc"):
             fc.append(x.drop(columns=[c for c in ("q",) if c in x]))
         else:
@@ -212,6 +230,94 @@ def _series(data_dir: str, ds: str):
     ensure(p)
     meta = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
     return io.load_series(p), meta.get("entities") or meta.get("entity_names")
+
+
+# --- shared full-context arm -----------------------------------------------------------------------------------------
+def broadcast_shared_b4(fc: pd.DataFrame) -> pd.DataFrame:
+    """Copy the rows of ``tfc|<dataset>|B4shared|<model>`` units into every mask tag with plain T-fc rows of that
+    dataset and model, under the tag's lowest-seed mask (so a tag's seed count is unchanged), and drop the originals.
+    A run without shared units is returned unchanged."""
+    if fc.empty or "config_id" not in fc:
+        return fc
+    shared = fc.config_id.str.split("|").str[2] == "B4shared"
+    if not shared.any():
+        return fc
+    rest = fc[~shared]
+    plain = rest[(rest.task == "tfc") & ~rest.arm.str.contains("+", regex=False) & ~rest.arm.str.startswith("MV-")]
+    first = plain[["dataset", "tag", "mask"]].drop_duplicates()
+    seed = first["mask"].map(lambda m: int((re.findall(r"_s(\d+)$", Path(m).stem) or [0])[0]))
+    first = first.assign(seed=seed).sort_values(["seed", "mask"]).drop_duplicates(["dataset", "tag"]).drop(columns="seed")
+    targets = plain[["dataset", "tag", "model"]].drop_duplicates().merge(first, on=["dataset", "tag"])
+    copies = fc[shared].drop(columns=["tag", "mask"]).merge(targets, on=["dataset", "model"])
+    return pd.concat([rest, copies[fc.columns]], ignore_index=True)
+
+
+# --- calibration periods --------------------------------------------------------------------------------------------------
+def _warn(msg: str) -> None:
+    print(f"warning: {msg}", file=sys.stderr)
+
+
+@lru_cache(maxsize=8)
+def calibration_series(data_dir: str, ds: str) -> list:
+    """Per entity of ``ds``'s file, the values of its calibration period (None where the entity has none):
+    the json's ``split_index`` calibration span (flat, or grouped by the entity-name prefix); D7 the first 70% of
+    each patient; D6 the calibration-role patients only; D12 the sensor's anomaly-free recording; a fresh / holdout
+    file its parent's period of the same-named entity, else its own calibration split."""
+    base = ds.split(":")[0].split("@")[0]
+    ys, names = _series(data_dir, base)
+    meta = json.loads((Path(data_dir) / f"{base}.json").read_text(encoding="utf-8"))
+    names = [str(n) for n in (names or range(len(ys)))]
+    index = meta.get("split_index") or {}
+    if base in HOLDOUTS:
+        parent = HOLDOUTS[base]
+        of_parent = calibration_series(data_dir, parent)
+        parent_names = [str(n) for n in (_series(data_dir, parent)[1] or range(len(of_parent)))]
+        lookup = dict(zip(parent_names, of_parent))
+        own = index.get("calibration")
+        out, unmatched = [], 0
+        for y, name in zip(ys, names):
+            x = lookup.get(name)
+            if x is None:
+                unmatched += 1
+                x = y[own[0] : own[1]] if own else None
+            out.append(x)
+        if unmatched:
+            _warn(f"{base}: {unmatched} of {len(ys)} entities have no calibration period in {parent}; using the file's "
+                  f"own calibration split" + ("" if own else " (it has none)"))
+        return out
+    if base == "d07_cgm":
+        return [y[: int(0.7 * len(y))] for y in ys]
+    if base == "d06_sepsis":
+        role = set((meta.get("entity_split") or {}).get("calibration", []))
+        return [y if n in role else None for y, n in zip(ys, names)]
+    if base == "d12_skab":
+        normal = {n.split("/")[-1]: y for y, n in zip(ys, names) if n.startswith("anomaly-free/")}
+        return [normal.get(n.split("/")[-1]) for n in names]
+    out = []
+    for y, name in zip(ys, names):
+        span = index["calibration"] if "calibration" in index else (index.get(name.split("/")[0]) or {}).get("calibration")
+        out.append(y[span[0] : span[1]] if span else None)
+    return out
+
+
+def normalise_d10(fc: pd.DataFrame, data_dir: str) -> pd.DataFrame:
+    """D10 family (FX near 1 beside stock prices and volume): divide each T-fc row's ``pl_*`` and ``sum_abs_y`` by
+    its series' mean absolute one-step change over recorded pairs of the calibration period (Hyndman & Koehler 2006),
+    so that no series dominates a ratio of summed losses."""
+    if fc.empty or not fc.dataset.str.startswith("d10_").any():
+        return fc
+    cols = [c for c in fc if c.startswith("pl_") or c == "sum_abs_y"]
+    fc = fc.copy()
+    fc[cols] = fc[cols].astype(float)
+    for ds, rows in fc[fc.dataset.str.startswith("d10_")].groupby("dataset"):
+        steps = [np.abs(np.diff(x)) if x is not None else np.array([]) for x in calibration_series(data_dir, ds)]
+        scale = np.array([d[np.isfinite(d)].mean() if np.isfinite(d).any() else np.nan for d in steps])
+        entity = rows["channel"].fillna(rows.entity) if "channel" in rows else rows.entity
+        s = scale[entity.to_numpy().astype(int)]
+        if not (s > 0).all():
+            raise ValueError(f"{ds}: a scored series has no positive calibration-period scale")
+        fc.loc[rows.index, cols] = fc.loc[rows.index, cols].to_numpy(float) / s[:, None]
+    return fc
 
 
 # --- R14 reporting subgroups (plan.md §9.2) ---------------------------------------------------------------------------
@@ -314,18 +420,59 @@ def h1_table(fc: pd.DataFrame, taus, geom: dict, names_of, rng) -> pd.DataFrame:
 
 
 # --- T-fc: H3 hidden tail ----------------------------------------------------------------------------------------------
+def _window_extremes(y: np.ndarray, H: int) -> tuple[np.ndarray, np.ndarray]:
+    """Maxima and minima of the non-overlapping length-H windows from the start of ``y`` with >= 50% finite points."""
+    n = len(y) // H
+    w = np.asarray(y[: n * H], float).reshape(n, H)
+    ok = np.isfinite(w)
+    w = np.where(ok, w, np.nan)[ok.mean(axis=1) >= 0.5]
+    return np.nanmax(w, axis=1), np.nanmin(w, axis=1)
+
+
+@lru_cache(maxsize=8)
+def tail_thresholds(data_dir: str, ds: str, H: int, share: float = 0.05, min_windows: int = 20) -> list:
+    """Per entity (upper, lower) thresholds: the (1 - share) percentile of its calibration window maxima and the
+    share percentile of the minima. With fewer than ``min_windows`` windows, and for every D6 patient (test patients
+    have no calibration period), the thresholds pool all calibration windows of the dataset. None: no thresholds."""
+    base = ds.split(":")[0].split("@")[0]
+    empty = (np.array([]), np.array([]))
+    ext = [empty if x is None else _window_extremes(x, H) for x in calibration_series(data_dir, base)]
+
+    def cut(mx, mn):
+        if mx.size < min_windows:
+            return None
+        return float(np.nanpercentile(mx, 100 * (1 - share))), float(np.nanpercentile(mn, 100 * share))
+
+    own = [None] * len(ext) if base == "d06_sepsis" else [cut(*x) for x in ext]
+    if any(t is None for t in own):
+        pooled = cut(*(np.concatenate([x[k] for x in ext] or [np.array([])]) for k in (0, 1)))
+        if base != "d06_sepsis" and pooled is not None:
+            _warn(f"{base}: {sum(t is None for t in own)} entities have < {min_windows} calibration windows; "
+                  "using dataset-level tail thresholds")
+        own = [pooled if t is None else t for t in own]
+    return own
+
+
 def tail_strata(ds: str, data_dir: str, windows: pd.DataFrame, H: int, share: float = 0.05) -> pd.Series:
-    """Exclusive window-level strata (plan.md §7.1): upper / lower / both / ordinary, per entity, over its scored
-    origins."""
+    """Exclusive window-level strata (plan.md §7.1): upper / lower / both / ordinary. A window is upper (lower) if
+    its maximum (minimum) is beyond the entity's calibration-period threshold (``tail_thresholds``), a property of the
+    window alone. A set with no calibration period falls back to the top / bottom ``share`` of the entity's scored
+    windows, with a warning."""
     ys, _ = _series(data_dir, ds)
     w = windows[["entity", "origin"]].drop_duplicates().sort_values(["entity", "origin"])
     mx = np.array([np.nanmax(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
     mn = np.array([np.nanmin(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
-    w = w.assign(mx=mx, mn=mn)
-    g = w.groupby("entity")
-    k = np.ceil(share * g["mx"].transform("size"))
-    up = g["mx"].rank(method="first", ascending=False) <= k
-    lo = g["mn"].rank(method="first", ascending=True) <= k
+    thr = tail_thresholds(data_dir, ds, H, share)
+    cut = np.array([thr[int(e)] or (np.nan, np.nan) for e in w.entity], float).reshape(-1, 2)
+    up, lo = mx > cut[:, 0], mn < cut[:, 1]
+    rank = np.isnan(cut[:, 0])
+    if rank.any():
+        _warn(f"{ds}: no calibration period for {w.entity[rank].nunique()} entities; tail strata by rank over the "
+              "scored windows")
+        g = w.assign(mx=mx, mn=mn).groupby("entity")
+        k = np.ceil(share * g["mx"].transform("size"))
+        up = np.where(rank, g["mx"].rank(method="first", ascending=False) <= k, up)
+        lo = np.where(rank, g["mn"].rank(method="first", ascending=True) <= k, lo)
     st = np.where(up & lo, "both", np.where(up, "upper", np.where(lo, "lower", "ordinary")))
     return pd.Series(st, index=pd.MultiIndex.from_arrays([w.entity, w.origin]), name="stratum")
 
@@ -375,9 +522,9 @@ def h3_table(fc: pd.DataFrame, data_dir: str, geom: dict, names_of, rng, *, elig
         if fam == "none":
             continue
         L, H = geom.get(ds, (512, 24))
-        # an R14 subgroup ("d10_finance:stock") takes its windows' strata from the whole set: a window's stratum is its
-        # rank among its entity's eligible windows, a property of the window (R024: the universe is taken before
-        # add_subgroups, so subgroup labels found no eligible rows and every subgroup row reported 0 events)
+        # an R14 subgroup ("d10_finance:stock") takes its windows' strata from the whole set: a window's stratum is a
+        # property of the window (R024: the universe is taken before add_subgroups, so subgroup labels found no
+        # eligible rows and every subgroup row reported 0 events)
         parent = ds.split(":", 1)[0]
         if (parent, task) not in strata_by_ds:
             eligible = universe[(universe.dataset == parent) & (universe.task == task)]
@@ -741,6 +888,15 @@ def random_effects(est, lo, hi) -> dict:
             "pi_lo": mu - tq * np.sqrt(tau2 + se_mu**2), "pi_hi": mu + tq * np.sqrt(tau2 + se_mu**2)}
 
 
+def pool_sets(df: pd.DataFrame) -> pd.DataFrame:
+    """The rows that count as independent sets, one per set and cell: R14 subgroups (":"), the D10 family (reported
+    per source) and the H13 holdout / fresh files (their own analysis, not extra sets) are left out; a dataset's primary
+    view stands for it and its other views are dropped."""
+    primary = {f"{ds}@{view}": ds for ds, view in PRIMARY_VIEW.items()}
+    out = df.assign(dataset=df.dataset.astype(str).replace(primary))
+    return out[~out.dataset.str.contains("[:@]") & ~out.dataset.str.startswith("d10_") & ~out.dataset.isin(HOLDOUTS)]
+
+
 def pooled_table(h1: pd.DataFrame, h2: pd.DataFrame) -> pd.DataFrame:
     rows = []
     sources = []
@@ -749,13 +905,11 @@ def pooled_table(h1: pd.DataFrame, h2: pd.DataFrame) -> pd.DataFrame:
     if not h2.empty:
         sources.append(("h2", h2, ["tag", "reference_kind", "task", "arm", "model", "measure"]))
     for name, df, keys in sources:
-        df = df.assign(tier=np.where(df.dataset.str.split("@").str[0].isin(TIER_R), "R", "B"))
+        df = pool_sets(df)
+        df = df.assign(tier=np.where(df.dataset.isin(TIER_R), "R", "B"))
         for k, sub in df.groupby(keys + ["tier"], dropna=False):
-            # Distinct views from the same data are correlated. Keep their
-            # individual results and pool only one combined row per dataset.
-            independent = sub[~sub.dataset.str.contains("@", regex=False)]
             rows.append({"table": name, **dict(zip(keys + ["tier"], k)),
-                         **random_effects(independent.est, independent.lo, independent.hi)})
+                         **random_effects(sub.est, sub.lo, sub.hi)})
     return pd.DataFrame(rows)
 
 
@@ -769,6 +923,8 @@ def unit_metadata(paths, run_id, expected: list | None = None, datasets=None):
             if unit["run_id"] != run_id:
                 continue
             task, ds, _, model = unit["config_id"].split("|", 3)
+            if task not in FORECAST_KINDS:
+                continue
             payload = unit["payload"]
             geometry, taus = (payload["L"], payload["H"]), list(payload["taus"])
             if ds in geom and geom[ds] != geometry:
@@ -843,6 +999,7 @@ def main():
     taus = taus or (np.arange(1, 10) / 10).tolist()
     rng = np.random.default_rng(a.seed)
     fc, now = load(a.out_dir, a.run_id, a.dataset)
+    fc = normalise_d10(fc, a.data_dir)
     missing = set().union(*(set(s.dataset) for s in (fc, now) if not s.empty)) - geom.keys()
     if missing:
         ap.error(f"Missing geometry for {sorted(missing)}. Provide matching --units or --geometry.")
@@ -858,6 +1015,8 @@ def main():
     if expected:
         fc = complete_cohort(fc, receipt)
         pts = complete_cohort(pts, receipt)
+    fc = broadcast_shared_b4(fc)
+    fc_fallback = broadcast_shared_b4(fc_fallback)
     fc = common_predictions(fc, "tfc")
     pts = common_predictions(pts, "tnow")
     fc = add_subgroups(fc, a.data_dir, geom, "origin")  # R14: D10 per source, D7 unseen patients, D2 native strata

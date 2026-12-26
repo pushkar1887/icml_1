@@ -3,7 +3,9 @@
     python scripts/s2_precision.py --out-dir <runner out> --run-id R0xx --units <units.json> \
         --agg-dir <aggregate_v2 CSVs> --dest <dir> [--targets-json f] [--caps caps.csv] [--data-dir d]
 
-Writes precision_h1.csv, precision_h2.csv, precision_h3.csv, precision_h1c.csv and cost.csv.
+Writes precision_h1.csv, precision_h2.csv, precision_h3.csv, precision_h1c.csv and cost.csv. The rows are prepared as
+in aggregate_v2 (D10 per-series scale, shared B4-full broadcast, calibration-threshold H3 strata, one set per row in
+the H1c count).
 * MDE80 = 2.8 x se, se = (hi - lo) / 3.92 of aggregate_v2's CI (t-corrected CIs, few units, give a larger se).
   n_needed = n_pilot (se_pilot / se_target)^2, which assumes new windows are as independent as the pilot's.
 * ``mde80_cluster`` = 2.8 sqrt(sigma_d^2 (1 + (k - 1) ICC) / n): sigma_d is that of the seed-averaged per-window
@@ -111,12 +113,14 @@ def load_pilot(out_dirs, run_id, units, data_dir, datasets=None):
     geom, taus = agg.unit_metadata(units, run_id, expected=expected, datasets=datasets)
     taus = taus or (np.arange(1, 10) / 10).tolist()
     fc, now = agg.load(out_dirs, run_id, datasets)
+    fc = agg.normalise_d10(fc, data_dir)
     if not now.empty:
         now = now.assign(finite=np.isfinite(np.stack(now.q.to_numpy()).astype(float)).all(axis=1)
                          & np.isfinite(now.y.to_numpy(float))).drop(columns=["q"])
     if expected:
         receipt = agg.cohort_receipt(fc, now, expected)
         fc, now = agg.complete_cohort(fc, receipt), agg.complete_cohort(now, receipt)
+    fc = agg.broadcast_shared_b4(fc)
     fc = agg.add_subgroups(agg.common_predictions(fc, "tfc"), data_dir, geom, "origin")
     now = agg.add_subgroups(agg.common_predictions(now, "tnow"), data_dir, geom, "onset")
     return fc, now, geom, taus
@@ -227,15 +231,14 @@ def precision_h3(fc, h3, caps) -> pd.DataFrame:
 
 # --- H1c ------------------------------------------------------------------------------------------------------------------
 def precision_h1c(h1, h2) -> pd.DataFrame:
-    """Model x set cells with both a T-now distortion and D - C, per mechanism tag (subgroups and views of a set are
-    not extra sets)."""
+    """Model x set cells with both a T-now distortion and D - C, per mechanism tag. Sets as in the pooled table
+    (``agg.pool_sets``: no subgroups, no D10, D8 once through ETTm1)."""
     need, rows = h1c_cells(), []
     if not h1.empty and not h2.empty:
         keys = ["dataset", "tag", "model"]
-        a = h1[(h1.term == "placement") & h1.est.notna()][keys]
-        b = h2[h2.measure.isin(["delta_z", "U", "L"]) & (h2.reference_kind == "M0") & h2.est.notna()][keys]
+        a = agg.pool_sets(h1[(h1.term == "placement") & h1.est.notna()])[keys]
+        b = agg.pool_sets(h2[h2.measure.isin(["delta_z", "U", "L"]) & (h2.reference_kind == "M0") & h2.est.notna()])[keys]
         both = a.merge(b, on=keys).drop_duplicates()
-        both = both[~both.dataset.str.contains("[:@]")]
         rows = [{"tag": tag, "cells_pilot": len(s), "cells_needed": need, "enough": len(s) >= need}
                 for tag, s in both.groupby("tag")]
     return pd.DataFrame(rows or [{"tag": "none", "cells_pilot": 0, "cells_needed": need, "enough": False}])
@@ -243,13 +246,16 @@ def precision_h1c(h1, h2) -> pd.DataFrame:
 
 # --- cost -----------------------------------------------------------------------------------------------------------------
 def unit_passes(unit: dict) -> int:
-    """Window-arm forward passes of one unit."""
+    """Window-arm forward passes of one unit. A leakage-check unit (``leak``) runs its ``inner_task`` three times."""
     kind, p = unit["config_id"].split("|")[0], unit["payload"]
+    repeats = 1
+    if kind == "leak":
+        kind, repeats = p["inner_task"].replace("_", ""), 3
     spec = p["windows"] if "windows" in p else p["onsets"]
     if isinstance(spec, dict) and not Path(spec["ref"]).exists():
         spec = {**spec, "ref": str(ROOT / spec["ref"])}
     n_arms = 1 if kind == "tnowretro" else len(p["arms"]) if "arms" in p else DEFAULT_ARMS[kind]
-    return len(tasks.resolve_items(spec, "items")) * n_arms
+    return len(tasks.resolve_items(spec, "items")) * n_arms * repeats
 
 
 def cost_table(out_dirs, run_id, unit_files, datasets=None) -> pd.DataFrame:

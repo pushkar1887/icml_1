@@ -39,7 +39,8 @@ def datasets_of(units_files, run_id) -> list[str]:
     out = []
     for f in units_files:
         for u in json.loads(Path(f).read_text(encoding="utf-8")):
-            if u["run_id"] == run_id:
+            kind = u["config_id"].split("|")[0]
+            if u["run_id"] == run_id and kind != "leak":  # leakage checks alone give aggregate_v2 nothing to score
                 out.append(u["config_id"].split("|")[1])
     return list(dict.fromkeys(out))
 

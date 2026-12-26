@@ -27,6 +27,9 @@ batch_order the same windows in reversed order: a window's forecast    max |dev|
             learning default; TS-ICL's padding by duplication)
 cross_gpu   the same batch on GPU 0 and GPU 1 (plan §12.7)           max |dev| / s_i < 1e-5
 speed       windows per second at the default batch size              recorded (replaces §12.2 guesses)
+horizon_prefix  Moirai 2.0 only: the first 64 steps at H = 96          max |dev| / s_i < max(1e-5, 3 nu) (the
+            (recursive decode) equal the forecast at H = 64             first block is one direct pass)
+horizon_info    the finite share of steps 64-95 and L6 at H = 96        informational
 
 Why nu: L6 and the identity are exact laws, but a model whose internals round to bf16 (8-bit mantissa)
 is a piecewise-constant function of its input, so any fp32-level change can flip a rounding and move
@@ -252,6 +255,37 @@ def chronos3_model_level_l6(m, x: np.ndarray) -> dict:
             "normed_nan_pattern_equal": bool((np.isnan(a) == np.isnan(b)).all())}
 
 
+def l6_row(m, aa: float, bb: float, thresh: float | None, xx: np.ndarray, qq: np.ndarray, ss: np.ndarray, H: int,
+           taus, n_skipped: int) -> dict:
+    """L6, f(aa + bb x) = aa + bb f(x): ``qq`` is f(xx) at horizon H, ``ss`` the windows' scales."""
+    q2 = m.predict_quantiles(aa + bb * xx, H, taus)
+    dw = np.max(np.abs(q2 - (aa + bb * qq)) / (bb * ss)[:, None, None], axis=(1, 2))
+    r = np.abs(aa + bb * m.own_loc_scale(xx)[:, 0]) / (bb * ss)
+    w = int(np.argmax(dw))
+    return {"a": aa, "b": bb, "dev": float(dw[w]), "dev_median": float(np.median(dw)),
+            "worst_level_over_scale": float(r[w]), "max_level_over_scale": float(r.max()),
+            "n_windows": int(len(xx)), "n_constant_skipped": n_skipped,
+            "threshold": thresh, "pass": None if thresh is None else bool(dw[w] < thresh)}
+
+
+def horizon_prefix(m, x: np.ndarray, taus, s: np.ndarray, nu: float, prefix_h: int = 96, base_h: int = 64) -> dict:
+    """Moirai 2.0 decodes H > 64 recursively: its first ``base_h`` steps must equal the direct forecast at H = base_h."""
+    ql = m.predict_quantiles(x, prefix_h, taus)
+    qb = m.predict_quantiles(x, base_h, taus)
+    dev = scaled_dev(ql[:, :base_h], qb, s)
+    thr = max(1e-5, 3 * nu)
+    return {"H": prefix_h, "base_H": base_h, "dev": dev, "threshold": thr, "pass": bool(dev <= thr)}
+
+
+def horizon_info(m, x: np.ndarray, z: np.ndarray, sz: np.ndarray, taus, n_skipped: int, prefix_h: int = 96,
+                 base_h: int = 64) -> dict:
+    """Information only: the finite share of the recursive steps [base_h, prefix_h) and L6 at H = prefix_h."""
+    ql = m.predict_quantiles(x, prefix_h, taus)
+    qz = m.predict_quantiles(z, prefix_h, taus)
+    return {"H": prefix_h, "finite_share_tail": float(np.isfinite(ql[:, base_h:]).mean()),
+            "L6": l6_row(m, 3.0, 2.0, None, z, qz, sz, prefix_h, taus, n_skipped), "pass": None}
+
+
 def gpu_names() -> list[str]:
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
@@ -267,6 +301,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=64)
     ap.add_argument("--n-speed", type=int, default=512)
+    ap.add_argument("--prefix-h", type=int, default=96, help="long horizon of Moirai 2.0's horizon_prefix check")
     a = ap.parse_args()
     os.chdir(ROOT)
     u = json.loads(Path(a.units).read_text())[0]["payload"]
@@ -349,14 +384,7 @@ def main():
     # level / scale ratio |a + b loc_i| / (b s_i), the quantity that fp32 rounding grows with. Constant contexts
     # (s_i = 0, the model's eps branch) are outside the law and only counted.
     def l6(aa, bb, thresh, xx, qq, ss):
-        q2 = m.predict_quantiles(aa + bb * xx, H, taus)
-        dw = np.max(np.abs(q2 - (aa + bb * qq)) / (bb * ss)[:, None, None], axis=(1, 2))
-        r = np.abs(aa + bb * m.own_loc_scale(xx)[:, 0]) / (bb * ss)
-        w = int(np.argmax(dw))
-        return {"a": aa, "b": bb, "dev": float(dw[w]), "dev_median": float(np.median(dw)),
-                "worst_level_over_scale": float(r[w]), "max_level_over_scale": float(r.max()),
-                "n_windows": int(len(xx)), "n_constant_skipped": int((~varying).sum()),
-                "threshold": thresh, "pass": None if thresh is None else bool(dw[w] < thresh)}
+        return l6_row(m, aa, bb, thresh, xx, qq, ss, H, taus, int((~varying).sum()))
 
     def l6_std():
         return l6(3.0, 2.0, max(THRESH["L6"], 3 * nu), z, qz, sz)
@@ -450,12 +478,16 @@ def main():
                                        and out["c1_equals_u"] < thr)
                     return out
                 check("mv", mv)
+    if name == "moirai2":
+        check("horizon_prefix", lambda: horizon_prefix(m, x, taus, s, nu, a.prefix_h))
+        check("horizon_info", lambda: {**horizon_info(m, x, z, sz, taus, int((~varying).sum()), a.prefix_h),
+                                       "pass": None})
     if name == "sundial":
         check("upstream_generate", lambda: sundial_vs_generate(m, u["dataset"], L, H, taus, n_seeds=30))
     if name == "chronos3":
         check("pipeline_parity", lambda: chronos3_parity(m, x, H, taus, q, s))
         check("l6_ablation", lambda: chronos3_l6_ablation(m, x, H, taus, s, nu))
-    rep["all_pass"] = all(v.get("pass") is not False for v in c.values())
+    rep["all_pass"] = all(v.get("pass") is not False for k, v in c.items() if k != "horizon_info")
     save()
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "error"} for k, v in c.items()}, indent=1), flush=True)
     print("all_pass", rep["all_pass"], flush=True)

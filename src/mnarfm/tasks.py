@@ -27,8 +27,10 @@ V2 additions (plan.md §7.1, §2.3, §2.4; S0 2026-12-14):
               m4     own missingness driven by the target's value (M4: rate m, the mask's direction and b)
               shuf   each channel's context values permuted in time (R24: shuffled)
               shift  the channels ``shift`` steps earlier (R24: time-misaligned)
-              irr    synthetic AR(1) channels with each channel's recorded mean, sd and lag-1 autocorrelation and its
-                     raw-NaN pattern: same shape, no information about the target (R24: irrelevant)
+              irr    synthetic AR(1) channels with each channel's mean, sd and lag-1 autocorrelation over its
+                     CALIBRATION period (plan.md §20 G2 decision 5: not the window's own context, whose level and
+                     spread carried information) and the window's raw-NaN pattern (R24: irrelevant)
+            ``shuf`` keeps the window's own level and spread: it destroys the time alignment only.
   MV arms   ``MV-full``, ``MV-m0``, ``MV-mnar`` (+ ``-ci``): the whole panel (target + ``payload["panel"]`` channels)
             under its own masks (each channel's U mask; MV-m0: each channel's matched-count M0), forecast jointly
             (``-ci``: channel-independent), scored per channel (rows carry ``channel``).
@@ -36,12 +38,18 @@ V2 additions (plan.md §7.1, §2.3, §2.4; S0 2026-12-14):
             ``m0``, ``m0b``, ``mnar`` contexts before the same gap; MC suffixes as above.
   tnow_retro the two-sided track (two-sided imputers only): a window [o − L, o + H + R) under the mask, imputed with
             ``impute_quantiles``; the gap's points are scored (``payload["retro_after"]`` = R, default H).
+
+L22 "hidden values stay hidden" (``leak_check``): a U-mode tfc / tnow / tnow_retro unit (``payload["inner_task"]``) run
+on the true series, with every scored target point replaced by a sentinel (P1: no arm may change) and, in addition,
+every context point the mask hides (P2: the arms whose context is the unit's own mask may not change).
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -65,8 +73,27 @@ def _model(name: str, device: str, kwargs: dict | None = None):
 
 
 @functools.lru_cache(maxsize=4)
-def _series(path: str):
+def _load_series(path: str):
     return io.load_series(path)
+
+
+_SERIES_OVERRIDE: dict[str, list] = {}  # set only inside ``_override_series`` (the L22 leak check)
+
+
+def _series(path: str):
+    if path in _SERIES_OVERRIDE:
+        return _SERIES_OVERRIDE[path]
+    return _load_series(path)
+
+
+@contextlib.contextmanager
+def _override_series(path: str, ys: list):
+    """Every task reading ``path`` sees ``ys`` instead of the stored series, until the block exits."""
+    _SERIES_OVERRIDE[path] = ys
+    try:
+        yield
+    finally:
+        _SERIES_OVERRIDE.pop(path, None)
 
 
 @functools.lru_cache(maxsize=8)
@@ -160,17 +187,62 @@ def _m4_mask(mask_path: str, series_path: str, entity: int, n_cov: int, seed_key
     return rec
 
 
-def _irrelevant(cov: np.ndarray, rng) -> np.ndarray:
-    """Synthetic AR(1) channels with each covariate's recorded mean, sd and lag-1 autocorrelation (R24 'irrelevant')."""
+@functools.lru_cache(maxsize=None)
+def _meta(path: str) -> dict:
+    return io.load_mask_meta(path)  # the json beside a parquet file (series or mask)
+
+
+def _calibration_values(path: str, c: int) -> np.ndarray:
+    """Channel ``c`` of ``path`` over its calibration period: ``split_index["calibration"]``; with grouped splits (D8,
+    D10) the group named by the entity-name prefix; D12: the whole ``anomaly-free/<sensor>`` recording of the same
+    sensor. Else (entity splits, no split) the channel's whole series."""
+    ys = _series(path)
+    meta = _meta(path)
+    names = meta.get("entities") or meta.get("entity_names") or []
+    split = meta.get("split_index") or {}
+    name = str(names[c]) if names else ""
+    span = split.get("calibration")
+    if span is None:
+        span = (split.get(name.split("/")[0]) or {}).get("calibration") if "/" in name else None
+    if span is not None:
+        return ys[c][span[0] : span[1]]
+    twin = "anomaly-free/" + name.split("/")[-1]
+    if not split and twin in names:
+        return ys[names.index(twin)]
+    return ys[c]
+
+
+@functools.lru_cache(maxsize=None)
+def _calibration_moments(path: str, c: int) -> tuple[float, float, float]:
+    """(mean, sd with ddof 0, lag-1 autocorrelation) of channel ``c``'s recorded calibration values (the ``irr``
+    control). A channel with nothing recorded there uses its whole series."""
+    x = np.asarray(_calibration_values(path, c), float)
+    if not np.isfinite(x).any():
+        x = np.asarray(_series(path)[c], float)
+    ok = np.isfinite(x)
+    if not ok.any():
+        return 0.0, 1.0, 0.0
+    mu, sd = float(x[ok].mean()), float(x[ok].std())
+    if not (np.isfinite(sd) and sd > 0):
+        sd = 1.0
+    pair = ok[1:] & ok[:-1]
+    phi = 0.0
+    if pair.sum() > 2:
+        a, b = x[1:][pair], x[:-1][pair]
+        if a.std() > 0 and b.std() > 0:
+            phi = float(np.corrcoef(a, b)[0, 1])
+    return mu, sd, float(np.clip(np.nan_to_num(phi), -0.99, 0.99))
+
+
+def _irrelevant(cov: np.ndarray, rng, moments) -> np.ndarray:
+    """Synthetic AR(1) channels (R24 'irrelevant') with ``moments`` = (mean, sd, lag-1 autocorrelation) per channel,
+    taken from the calibration period, and the window's raw-NaN pattern. A channel with fewer than 3 recorded context
+    points stays all-NaN and draws nothing."""
     out = np.full_like(cov, np.nan)
-    for c, x in enumerate(cov):
+    for c, (x, (mu, sd, phi)) in enumerate(zip(cov, moments)):
         ok = np.isfinite(x)
         if ok.sum() < 3:
             continue
-        mu, sd = float(np.nanmean(x)), float(np.nanstd(x)) or 1.0
-        pair = ok[1:] & ok[:-1]
-        phi = float(np.corrcoef(x[1:][pair], x[:-1][pair])[0, 1]) if pair.sum() > 2 else 0.0
-        phi = float(np.clip(np.nan_to_num(phi), -0.99, 0.99))
         e = rng.standard_normal(x.size) * np.sqrt(1 - phi**2)
         z = np.empty(x.size)
         z[0] = rng.standard_normal()
@@ -183,7 +255,8 @@ def _irrelevant(cov: np.ndarray, rng) -> np.ndarray:
 def covariate_context(p: dict, unit: dict, kind: str, e: int, o: int, target_hidden: np.ndarray, L: int) -> np.ndarray:
     """(C, L) covariate context of window (e, o) for one covariate condition (past only: steps [o − L, o))."""
     cv = p["covariates"]
-    src = _series(cv.get("file") or p["dataset"])
+    path = cv.get("file") or p["dataset"]
+    src = _series(path)
     chans = cv["of"][str(e)]
     if kind == "shift":
         sh = int(cv.get("shift", 4 * L))
@@ -207,7 +280,7 @@ def covariate_context(p: dict, unit: dict, kind: str, e: int, o: int, target_hid
     rng = rng_for(*key, kind, e, o)
     if kind == "shuf":
         return np.stack([x[rng.permutation(L)] for x in cov])
-    return _irrelevant(cov, rng)  # irr
+    return _irrelevant(cov, rng, [_calibration_moments(path, c) for c in chans])  # irr
 
 
 def future_covariate_context(p: dict, kind: str, e: int, o: int, L: int, H: int) -> tuple[np.ndarray, np.ndarray]:
@@ -471,12 +544,116 @@ def tnow_retro_task(unit: dict, device: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# --- L22 "hidden values stay hidden" (model-agnostic leakage check) -----------------------------------------------
+LEAK_SENTINEL = 1e3  # replaced value: y + LEAK_SENTINEL * (sd of the entity + 1)
+LEAK_TOL = 1e-2  # in window sds: float noise reaches ~2e-3 relative, a leaked sentinel moves a forecast by >> 1
+LEAK_P2_ARMS = {"tfc": ("B0-mnar", "B0LI-mnar"), "tnow": ("mnar",), "tnow_retro": ("retro",)}
+LEAK_COLUMNS = ["run_id", "config_id", "model", "dataset", "mask", "inner_task", "pass", "arm", "n_rows", "max_dev",
+                "in_scope", "ok"]
+
+
+def _leak_spans(p: dict, inner: str, item) -> tuple[int, int, range, range]:
+    """(entity, origin, scored target steps, context steps the model is given) of one window or onset."""
+    L, H = int(p["L"]), int(p["H"])
+    e, o = int(item[0]), int(item[1])
+    if inner == "tfc":
+        return e, o, range(o, o + H), range(o - L, o)
+    end = o + H + int(p.get("retro_after", H)) if inner == "tnow_retro" else o
+    return e, o, range(o, o + min(int(item[2]), H)), range(o - L, end)
+
+
+def _leak_groups(spans: list) -> list[list[int]]:
+    """Item indices split so that no item's scored targets lie in another item's context within a group (windows of one
+    unit may overlap: the sentinel in one window's target would then be a legitimate change of the next one's context)."""
+    def meets(a: range, b: range) -> bool:
+        return a.start < b.stop and b.start < a.stop
+
+    groups: list[list[int]] = []
+    for i, (e, _, tgt, ctx) in enumerate(spans):
+        for g in groups:
+            if not any(spans[j][0] == e and (meets(tgt, spans[j][3]) or meets(spans[j][2], ctx)) for j in g):
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    return groups
+
+
+def _sentinel_series(ys: list, spans: list, recs: list | None) -> list:
+    """A copy of ``ys`` with the sentinel at the finite scored target points of ``spans`` (P1) and, with ``recs``, also
+    at the finite context points the mask hides (P2)."""
+    out = list(ys)
+    for e, _, tgt, ctx in spans:
+        if out[e] is ys[e]:
+            out[e] = ys[e].copy()
+        idx = np.arange(tgt.start, min(tgt.stop, ys[e].size))
+        if recs is not None:
+            c = np.arange(max(ctx.start, 0), min(ctx.stop, ys[e].size))
+            idx = np.union1d(idx, c[~recs[e][c]])
+        idx = idx[np.isfinite(ys[e][idx])]
+        out[e][idx] = ys[e][idx] + LEAK_SENTINEL * (float(np.nanstd(ys[e])) + 1.0)
+    return out
+
+
+def leak_check_task(unit: dict, device: str) -> pd.DataFrame:
+    """L22: run ``payload["inner_task"]`` on the true series (orig), with the scored targets replaced by a sentinel
+    (P1) and with the mask-hidden context points replaced too (P2), and compare the quantiles row by row, in units of
+    the window's context sd. P1 must leave every arm unchanged; P2 the arms in ``LEAK_P2_ARMS`` (the other arms read
+    the complete context or a different mask and are reported with ``in_scope`` False). U mode only."""
+    p = unit["payload"]
+    inner = p["inner_task"]
+    if inner not in LEAK_P2_ARMS:
+        raise ValueError(f"leak_check: inner_task must be one of {tuple(LEAK_P2_ARMS)}, got {inner!r}")
+    if p.get("covariates") or p.get("mode") == "MV" or any("+" in a or a.startswith("MV") for a in p.get("arms") or []):
+        raise ValueError("leak_check: covariate and MV units are out of scope (U mode only)")
+    run = {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task}[inner]
+    kind = "windows" if inner == "tfc" else "onsets"
+    key = ["arm", "entity", "origin"] if inner == "tfc" else ["arm", "entity", "onset", "step"]
+    path = p["dataset"]
+    ys = _series(path)
+    recs = _recorded(p["mask"], path)
+    items = resolve_items(p[kind], kind)
+    spans = [_leak_spans(p, inner, it) for it in items]
+    scale = {}
+    for e, o, _, _ in spans:
+        ctx = ys[e][max(o - int(p["L"]), 0) : o]
+        sd = float(np.nanstd(ctx)) if np.isfinite(ctx).any() else 0.0
+        scale[e, o] = sd if sd > 0 else 1.0
+    devs: dict[tuple[str, str], list] = {}
+    for group in _leak_groups(spans):
+        g_spans = [spans[i] for i in group]
+        inner_unit = {**unit, "payload": {**p, "task": inner, kind: [items[i] for i in group]}}
+        orig = run(inner_unit, device)
+        for name, hide in (("P1", None), ("P2", recs)):
+            with _override_series(path, _sentinel_series(ys, g_spans, hide)):
+                other = run(inner_unit, device)
+            if len(orig) != len(other) or (len(orig) and not orig[key].equals(other[key])):
+                raise RuntimeError(f"leak_check {name}: the rows differ from the original pass")
+            for row, q in zip(orig.to_dict("records"), other["q"] if len(other) else []):
+                a, b = np.asarray(row["q"], float), np.asarray(q, float)
+                same = (a == b) | (np.isnan(a) & np.isnan(b))
+                with np.errstate(invalid="ignore"):
+                    d = np.where(same, 0.0, np.abs(a - b))
+                o = int(row["origin" if inner == "tfc" else "onset"])
+                dev = float(np.where(np.isnan(d), np.inf, d).max()) / scale[int(row["entity"]), o]
+                devs.setdefault((name, row["arm"]), []).append(dev)
+    out = []
+    for (name, arm), d in sorted(devs.items()):
+        worst = float(max(d))
+        out.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "model": p["model"],
+                    "dataset": Path(path).stem, "mask": p["mask"], "inner_task": inner, "pass": name, "arm": arm,
+                    "n_rows": len(d), "max_dev": worst,
+                    "in_scope": name == "P1" or arm in LEAK_P2_ARMS[inner], "ok": worst <= LEAK_TOL})
+    return pd.DataFrame(out, columns=LEAK_COLUMNS)
+
+
 def dispatch_task(unit: dict, device: str) -> pd.DataFrame:
     """Route a unit by ``payload["task"]`` (one queue, one model load): tfc (U, MC, MV), tnow, tnow_retro,
-    control_timing."""
+    leak_check (L22), control_timing."""
     task = unit["payload"]["task"]
     if task == "control_timing":  # trained-control timing smoke (S2): mnarfm.controls.timing
         from .controls.timing import control_timing_task
 
         return control_timing_task(unit, device)
-    return {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task}[task](unit, device)
+    return {"tfc": tfc_task, "tnow": tnow_task, "tnow_retro": tnow_retro_task,
+            "leak_check": leak_check_task}[task](unit, device)
