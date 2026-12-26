@@ -3646,6 +3646,10 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
     recorded median and interquartile range, against the 95th (5th) percentile of the same statistic over calibration
     windows; (c) a prospective threshold from the entity's preceding year of window maxima. Recommendation: (b), fixed
     before scoring, with its event shares checked on R027's outputs first.
+    Checked on R027's windows for the sets on the laptop (scratch script; D1, D8, D10 need Kaggle): upper / lower shares
+    under (b) D2 4.7 / 6.2%, D3 4.7 / 3.1%, D4 12.5 / 6.2%, D5 3.1 / 6.2%, D6 4.7 / 6.2%, D7 3.1 / 1.6%, D9 6.2 / 3.1%,
+    D11 6.2 / 4.7%, D12 10.9 / 4.7% (binomial sd at 5% and 64 windows: 2.7 points), against decision 4's D3 23%, D12 47%
+    and D2 0%.
   - **Prediction 9 (TabPFN-TS): failed.** The kernel log reads "TabPFN licence token: not available on this notebook:
     ConnectionError": a version pushed through the API cannot read the notebook's secret; only a run started in the
     Kaggle editor can (as Pushkar's smoke was). Pushkar to start it there.
