@@ -2737,7 +2737,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R025 | 2026-12-25 | V2 S2 | Delivered-vs-read check of the known-future input (D0-VAR, ρ = 0.5 / 0.9): horizon block permuted in the window / swapped between windows; Chronos-2, t0, Moirai 2.0 | Kaggle A1–A3, T4×2 | done: Chronos-2 and t0 read the horizon (0.2–0.7σ moves at ρ = 0.9); Moirai 2.0 bit-identical under permutation, 0.003–0.006σ under swap (scaler only) → its known-future arm switched off |
 | R026 | 2026-12-25 | V2 S2 | Timing smoke of the six trained controls (SAITS, BRITS, CSDI, GRU-D, DMM, ChannelTokenFormer) on D11 | Kaggle A4, T4×2 | attempts 1–2 failed (env lookup; peak-memory call before CUDA init); attempt 3: 5 of 6 end to end, DMM inference out of memory (fixed); BRITS 250 s/epoch, CSDI 4.3 s/window; S3 control grid projects to ≈ 920 session-h (estimate, G2 item) |
 | R026b | 2026-12-25 | V2 S2 | DMM rerun with the sampling fix; BRITS at batch 64 and CSDI at inference batch 128 (same D11 windows) | Kaggle A4, T4×2 | complete, 12/12 phases: DMM end to end (0.24 s/window, 1.1 GiB); BRITS 0.53× per epoch at batch 64; CSDI unchanged at batch 128 (4.35 s/window); projection ≈ 730 session-h with BRITS at 64, ≈ 920 at its default (G2) |
-| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | in preparation (code, predictions logged) |
+| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | running: wave 1 (8 kernels) pushed 2026-12-26, wave 2 (3 kernels) to follow |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -3582,4 +3582,18 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
      (low confidence); the median epochs run is 15–40, against the 20 R026 assumed.
   9. **TabPFN-TS:** its kernel goes to the notebook Pushkar attached the licence secret to (`--slug`); if a pushed
      version keeps the secret, its units run like the others [to verify: Kaggle documents no API for secrets].
+- Where / how: units built on Actions (`prepare.yml`, `diagnostics=false`; runs 51915905229 for R027 and 51915919021
+  for R027c, committed d78a8a9 / 1db15d9), then `scripts/make_r027_extra_units.py` (11 kernel files: L22 units for every
+  model and data file on M2a-up, TabPFN-TS on four sets; block E 60 + 12 control units). Code at 7ab393e (full suite
+  560 passed, 67 skipped). Wave 1 pushed 2026-12-26 with `--smoke first` for the six new models: A1 TabPFN-TS (the
+  licence-secret notebook, `--slug`) and Sundial; A2 Moirai 2.0 and t0; A3 Chronos-3 small and TS-ICL; A4 the two control
+  kernels (`--smoke skip`). Wave 2 (Chronos-2 with the four classical baselines, TiRex, TimesFM 2.5; `--smoke skip`) goes
+  to the first free lanes. `scripts/kaggle_watch.py` per account in the background.
+- Found while coding (for the §19 row that fixes S3's grid): (1) `d10_fx_fresh` names its series by currency
+  (`exchange/AUD`), its parent by index (`exchange/0`), so its D10 scale and tail thresholds come from its own calibration
+  split, which its whole-file scoring also covers: before S3, either score it after that split or map currencies to the
+  parent's series. (2) Pooled tables would have pooled H13 holdout files beside their parents as extra sets; they are now
+  left out (H13 is its own analysis). (3) `d01_camelsh_post` has no calibration split of its own and takes D1's.
+  (4) L22 splits a unit's windows into groups so that no window's target lies in another's context (overlapping windows
+  of one entity would otherwise fail an honest model).
 
