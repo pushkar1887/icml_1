@@ -127,6 +127,7 @@ class DMM(ImputerControl):
         opt = torch.optim.Adam(self.net.parameters(), lr=hp["lr"], weight_decay=hp["weight_decay"])
         gen = torch.Generator().manual_seed(self.seed)
         N, state = len(tr), {"hide": hide_tr, "skipped": 0}
+        rows = self._train_rows(tr.shape[1])
 
         def train_epoch(ep):
             if hp["resample_artificial"] and ep > 1:
@@ -140,20 +141,20 @@ class DMM(ImputerControl):
                 if not h.any():
                     continue
                 opt.zero_grad()
-                out, other = self.net(x * m_in, m_in, True)
-                loss = (out - x).abs()[h > 0].mean() + other
-                if not torch.isfinite(loss):
+                total = self._backward(x, m_in, h, rows)
+                if total is None:
+                    opt.zero_grad()
                     state["skipped"] += 1
                     continue
-                loss.backward()
                 opt.step()
-                losses.append(loss.item())
+                losses.append(total)
             return np.mean(losses) if losses else float("nan")
 
         def val_epoch():
             tot = cnt = 0.0
-            for i in range(0, len(va), 128):
-                sl = slice(i, i + 128)
+            step = min(128, rows)
+            for i in range(0, len(va), step):
+                sl = slice(i, i + step)
                 out = self.net(va_x[sl] * va_m[sl], va_m[sl], False)
                 h = va_h[sl] > 0
                 tot += (out - va_x[sl]).abs()[h].sum().item()
@@ -169,6 +170,39 @@ class DMM(ImputerControl):
 
     def _inner(self):
         return self.net.model  # DMM_attn
+
+    def _backward(self, x, m_in, h, rows: int):
+        """Backward pass of one training batch (upstream's train_mode-0 loss: L1 on the hidden recorded points + the KL
+        terms); returns the batch loss, or None if it is not finite. With ``rows`` < batch the batch runs in micro-batches
+        that accumulate the same gradient (R027, D12 at W = 720: one forward of 64 windows needs ~1 GiB per attention-
+        score tensor and ran out of memory on a T4): the L1 term is a sum over the batch's hidden points divided by
+        their batch total, and upstream's KL terms are element means (DMM.py:431-475), weighted by the micro-batch's
+        share of the batch. Only the order of the posterior noise draws differs from one forward of the whole batch."""
+        torch = self.torch
+        if rows >= len(x):
+            out, other = self.net(x * m_in, m_in, True)
+            loss = (out - x).abs()[h > 0].mean() + other
+            if not torch.isfinite(loss):
+                return None
+            loss.backward()
+            return loss.item()
+        n_h, total = (h > 0).sum(), 0.0
+        for j in range(0, len(x), rows):
+            sl = slice(j, j + rows)
+            out, other = self.net(x[sl] * m_in[sl], m_in[sl], True)
+            part = (out - x[sl]).abs()[h[sl] > 0].sum() / n_h + other * (len(x[sl]) / len(x))
+            if not torch.isfinite(part):
+                return None
+            part.backward()
+            total += part.item()
+        return total
+
+    def _train_rows(self, width: int) -> int:
+        """Rows per training forward: ``train_forward_rows`` if set, else 2^27 / (n_heads * W^2), i.e. one float32
+        attention-score tensor of at most 512 MiB (32 rows at W = 720, 58 at W = 536, >= 64 for W <= 512)."""
+        if self.hp.get("train_forward_rows"):
+            return int(self.hp["train_forward_rows"])
+        return int(max(1, 2 ** 27 // (int(self.hp["n_heads"]) * int(width) ** 2)))
 
     def _forward_rows(self) -> int:
         """Rows per sampling forward: ``sample_forward_rows`` if set, else min(512, 2^26 / (n_heads * W^2)), i.e. one

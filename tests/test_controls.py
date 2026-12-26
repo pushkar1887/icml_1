@@ -425,3 +425,38 @@ def test_train_control_script_end_to_end(tmp_path):
     with pytest.raises(SystemExit):  # weights never go inside the repo outside data/tmp
         mod.main(["--model", "grud", "--data", str(data_p), "--mask", str(mask_p), "--split", "calibration",
                   "--val-split", "val", "--L", "24", "--H", "6", "--out", str(ROOT / "results" / "oops")])
+
+
+def test_dmm_micro_batches_accumulate_the_full_batch_gradient():
+    """R027 (D12, W = 720): DMM trains in micro-batches when one forward of the batch would not fit a T4. With a
+    deterministic stand-in network the accumulated gradient equals the one-forward gradient, and the loss too."""
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from mnarfm.controls.dmm import DMM
+
+    class Net(torch.nn.Module):  # (out, other) like upstream: other is an element mean, as the KL terms are
+        def __init__(self):
+            super().__init__()
+            self.w = torch.nn.Parameter(torch.tensor([0.7, -0.3]))
+
+        def forward(self, x, m, training):
+            out = x * self.w[0] + m * self.w[1]
+            return out, 0.01 * ((out - x) ** 2).mean()
+
+    g = torch.Generator().manual_seed(0)
+    x = torch.randn(7, 20, 1, generator=g)
+    h = (torch.rand(7, 20, 1, generator=g) < 0.3).float()
+    m_in = 1.0 - h
+    grads, losses = [], []
+    for rows in (7, 3, 1):
+        net = Net()
+        self = SimpleNamespace(torch=torch, net=net)
+        losses.append(DMM._backward(self, x, m_in, h, rows))
+        grads.append(net.w.grad.clone())
+    for gr, lo in zip(grads[1:], losses[1:]):
+        torch.testing.assert_close(gr, grads[0], rtol=1e-5, atol=1e-7)
+        assert lo == pytest.approx(losses[0], rel=1e-5)
+    assert DMM._train_rows(SimpleNamespace(hp={"n_heads": 8}), 720) == 32
+    assert DMM._train_rows(SimpleNamespace(hp={"n_heads": 8}), 512) == 64
+    assert DMM._train_rows(SimpleNamespace(hp={"n_heads": 8, "train_forward_rows": 5}), 720) == 5
