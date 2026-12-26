@@ -3228,6 +3228,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 - Problems / surprises: CI on `main` was red from 42a7746 to 57949b0. The new `test_sundial_noise_is_batch_independent` imports real torch, which CI does not install; it now skips without torch (the smoke's `batch_order` covers the property on real weights). Full suite: 471 passed, 63 skipped (optional extras); CI run 51182961450 green.
 - **Verdict: every smoked model passes S0** — Chronos-2, TiRex, TimesFM 2.5, Moirai 2.0, Sundial and TS-ICL pass every check; t0 and Chronos-3 small fail L6 for verified reasons (§5.5, R011c), which the gate allows.
 - TabPFN-TS not smoked: needs Pushkar's PriorLabs licence token as a Kaggle secret.
+- TabPFN-TS smoke, attempt 1 (A1, `mnarfm-smoke-r019-smoke-tabpfn-ts`, run interactively by Pushkar, 2026-12-26): **failed at load**, smoke exit 1. The secret loaded; the wrapper passed `tabpfn_model_version`, which `TabPFNTSPipeline` 1.4.0 does not accept (it takes `tabpfn_model_config`; read from the 1.4.0 wheel). Fixed in `models/tabpfn_ts.py` (`model_path` inside the config; default = package default); TabPFN unit tests pass. Next: rerun on the fix commit (Save & Run All).
 
 ### S0 gate (V2) — verdict, 2026-12-23 (Claude)
 - **CI green:** run 51182961450 at the R019 commit (471 tests pass locally; trained controls 63 pass with PyPOTS, R018b).

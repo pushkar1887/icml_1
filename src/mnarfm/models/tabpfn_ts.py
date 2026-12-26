@@ -116,10 +116,14 @@ class TabPFNTS(Forecaster):
             os.environ.setdefault("TABPFN_DISABLE_TELEMETRY", "1")  # must be set before tabpfn is imported
             from tabpfn_time_series import TabPFNMode, TabPFNTSPipeline  # lazy: Kaggle GPU sessions only
 
+            # 1.4.0 takes the checkpoint through ``tabpfn_model_config["model_path"]`` (absent -> the package's
+            # default TABPFN_MODEL_VERSION); it has no ``tabpfn_model_version`` argument [verified: wheel 1.4.0,
+            # pipeline.py:245-255, defaults.py:8-14; R019 TabPFN smoke TypeError, 2026-12-26]
+            config = {} if tabpfn_model_version is None else {"model_path": tabpfn_model_version}
             self._pipeline = TabPFNTSPipeline(
                 tabpfn_mode=TabPFNMode.LOCAL,
                 tabpfn_output_selection="median",
-                tabpfn_model_version=tabpfn_model_version,
+                tabpfn_model_config=config,
                 compile=False,
             )
             if inference_routine is None:
