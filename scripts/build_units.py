@@ -14,6 +14,9 @@ split, n_windows (``all`` keeps every eligible window), tnow_onsets. Optional ke
 * ``arms: {mechanism tag: [arm, ...]}``: T-fc arms per mechanism (default: every arm of ``tasks.tfc_task``);
 * ``b4_seeds: [0]``: the mask-independent B4-full arm runs only for these seeds (it is identical across
   masks of one window, so repeating it wastes GPU time);
+* ``b4_shared: true`` (G2 decision 8, from R027 on): B4-full leaves every per-mask T-fc unit and runs once per window
+  in units ``tfc|<dataset>|B4shared|<model>`` (arms ``[B4-full]``, the set's ``M0_m30_s0`` path as a placeholder mask);
+  ``aggregate_v2.broadcast_shared_b4`` copies those rows into every mask tag;
 * ``arms_drop: {model: [arm, ...]}``: arms that duplicate another arm for that model;
 * ``blocks`` (see make_masks.py): several grids in one run; a block may also set ``arms`` (per tag, over the
   top level), ``tasks`` ([tfc], [tnow] or both) and ``models`` (only these models get the block's units);
@@ -176,12 +179,17 @@ def model_kwargs(cfg, model, ds) -> dict | None:
     return None if not kw else {k: per_ds(v, ds) for k, v in kw.items()}
 
 
+TFC_DEFAULT_ARMS = ["B0-mnar", "B0-m0", "B4-full", "B0LI-mnar", "B0LI-m0", "OS-mnar"]  # tasks.tfc_task's default
+
+
 def tfc_arms(cfg, tag, seed, model):
     arms = (cfg.get("arms") or {}).get(tag)
     if arms is None:
-        return None  # tasks.tfc_task default
+        if not cfg.get("b4_shared"):
+            return None  # tasks.tfc_task default
+        arms = list(TFC_DEFAULT_ARMS)
     b4 = cfg.get("b4_seeds")
-    if b4 is not None and seed not in b4:
+    if cfg.get("b4_shared") or (b4 is not None and seed not in b4):  # b4_shared: one B4-full pass per window
         arms = [a for a in arms if a != "B4-full"]
     drop = set((cfg.get("arms_drop") or {}).get(model, []))  # e.g. Sundial: its B0 path *is* linear interpolation
     return [a for a in arms if a not in drop]
@@ -253,6 +261,19 @@ def build(cfg, model, refs=None):
             if pm is not None:
                 _put_ref(refs, "windows", f"{ds}#panel", wl_panel)
         print(f"{ds}: {len(wl)} T-fc windows", file=sys.stderr)
+        runs_tfc = any(ds in blk["datasets"] and "tfc" in tasks and blk.get("mode") != "MV" for blk, tasks in mblocks)
+        if cfg.get("b4_shared") and runs_tfc:
+            # G2 decision 8 (§19 2026-12-26): B4-full (the complete context) does not depend on the mask, so it runs once
+            # per window in its own unit and aggregate_v2.broadcast_shared_b4 gives it to every mask tag; no contrast then
+            # mixes two B4 passes (R024: TimesFM 2.5's B4-full differed across tags at float level). The mask path is
+            # only a valid file for the task's loader: B4-full reads every eligible point.
+            b4_mask = f"{cfg['mask_dir']}/{base_of(ds)}/{mask_id({'name': 'M0'}, 0.3, 0)}.parquet"
+            for k in range(0, len(wl), n_shard):
+                chunk = wl[k : k + n_shard]
+                it = {"ref": wref, "key": ds, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
+                units.append({"run_id": run, "config_id": f"tfc|{ds}|B4shared|{model}", "shard_id": k // n_shard,
+                              "cost": len(chunk) / 100, "payload": {**common, "task": "tfc", "dataset": dpath,
+                                                                    "mask": b4_mask, "windows": it, "arms": ["B4-full"]}})
         for blk, tasks in mblocks:
             if ds not in blk["datasets"]:
                 continue

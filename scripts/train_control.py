@@ -6,7 +6,8 @@
 
 Models: saits brits csdi grud dmm ctf (``mnarfm.controls``). The series are masked by the mask file (NaN = not
 recorded) before the windows are cut, so ``fit`` receives only recorded values: there is no truth anywhere in this
-script's training path. Windows: ``windows.sample_windows`` inside the split (fractions ``a,b`` or a name from the
+script's training path. ``--masks-from <test mask>`` (instead of ``--mask``) generates the training and validation masks
+on the fly from that mask's json (``mnarfm.train_masks``; for banks that hold test-span masks only). Windows: ``windows.sample_windows`` inside the split (fractions ``a,b`` or a name from the
 dataset json's ``split_index``, as ``build_units.resolve_split``); every window is L + H wide: the forecasters read
 [:L] as context and [L:] as target, the imputers' causal track needs the same width (use ``--retro-only`` for
 width L + H + retro_after, default retro_after=H, matching tasks.py). Window positions use ``--window-seed`` (default 0), so the three
@@ -32,7 +33,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mnarfm import io  # noqa: E402
+from mnarfm.train_masks import masks_like  # noqa: E402
 from mnarfm.windows import apply_mask, sample_windows, split_bounds  # noqa: E402
+
+FAMILY_KEYS = ("mechanism", "direction", "side", "m", "b", "dur", "mean_dur", "link", "calib")
 
 
 def resolve_split(spec: str, meta_path: Path, source=None):
@@ -102,8 +106,20 @@ def _mask(path, data, ys, split, entities):
         start, end = spec["span"]
         if any(lo < start or hi > end for lo, hi in (split_bounds(split, len(ys[e])) for e in entities)):
             raise ValueError(f"{p}: mask span does not cover requested split")
-    keys = ("mechanism", "direction", "side", "m", "b", "dur", "mean_dur", "link", "calib")
-    return io.load_mask(p, ys), {k: spec.get(k) for k in keys}
+    return io.load_mask(p, ys), {k: spec.get(k) for k in FAMILY_KEYS}
+
+
+def generated_masks(path, data, ys, splits, ents, seed):
+    """``--masks-from``: (recorded, diagnostics) per role "train" / "val" and the family of the test mask. ``splits`` and
+    ``ents`` are dicts by role. Empirical durations come from the training span for both roles."""
+    spec = io.load_mask_meta(path)
+    if spec.get("dataset") != data.stem or not spec.get("mechanism"):
+        raise ValueError(f"{path}: missing or incompatible dataset and mechanism metadata")
+    recs, diags = {}, {}
+    for role in ("train", "val"):
+        recs[role], diags[role] = masks_like(path, ys, ents[role], splits[role], role, seed,
+                                             dur_split=splits["train"], dur_entities=ents["train"])
+    return recs, diags, {k: spec.get(k) for k in FAMILY_KEYS}
 
 
 def check_out(out: Path) -> Path:
@@ -141,7 +157,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, choices=["saits", "brits", "csdi", "grud", "dmm", "ctf"])
     ap.add_argument("--data", required=True, help="series parquet (io.load_series)")
-    ap.add_argument("--mask", required=True, help="mask parquet (io.load_mask)")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--mask", help="mask parquet (io.load_mask)")
+    source.add_argument("--masks-from", help="test mask: generate train and val masks from its json (train_masks)")
+    ap.add_argument("--mask-seed", type=int, default=0, help="random stream of the --masks-from masks")
     ap.add_argument("--split", required=True, help="training split: a name in the dataset json split_index, or 'a,b'")
     ap.add_argument("--val-split", required=True, help="validation split, same forms")
     ap.add_argument("--L", type=int, required=True)
@@ -166,6 +185,8 @@ def main(argv=None) -> int:
     ap.add_argument("--repo-path", default=None, help="clone of DMM / ChannelTokenFormer (default third_party/)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
+    if a.masks_from and a.val_mask:
+        ap.error("--val-mask not allowed with --masks-from")
 
     from mnarfm.controls import IMPUTERS, get_control
 
@@ -194,10 +215,20 @@ def main(argv=None) -> int:
     for e in set(ents).intersection(val_ents):
         if split_bounds(sp_tr, len(ys[e]))[1] > split_bounds(sp_va, len(ys[e]))[0]:
             raise ValueError("training and validation must be chronological and non-overlapping")
-    rec, family = _mask(a.mask, data, ys, sp_tr, ents)
-    val_rec, val_family = _mask(a.val_mask or a.mask, data, ys, sp_va, val_ents)
-    if family != val_family:
-        raise ValueError("training and validation need the same mask family")
+    mask_diag = None
+    if a.masks_from:  # MC mode: the covariate channels are masked as well
+        recs, mask_diag, family = generated_masks(
+            a.masks_from, data, ys, {"train": sp_tr, "val": sp_va},
+            {"train": channels or ents, "val": channels or val_ents}, a.mask_seed)
+        rec, val_rec = recs["train"], recs["val"]
+        for role, d in mask_diag.items():
+            print(f"{role} mask like {d['mask_like']}: realised m = {d['realised_m']:.4f}, L17 "
+                  f"{'pass' if d['l17_pass'] else 'FAIL'} ({d['l17_rule']})", flush=True)
+    else:
+        rec, family = _mask(a.mask, data, ys, sp_tr, ents)
+        val_rec, val_family = _mask(a.val_mask or a.mask, data, ys, sp_va, val_ents)
+        if family != val_family:
+            raise ValueError("training and validation need the same mask family")
 
     def windows(sp, n, seed, entities, r):
         wins = sample_windows(ys, a.L, hi_off, sp, stride, n, seed, min_target_obs=a.min_target_obs, entities=entities)
@@ -230,7 +261,7 @@ def main(argv=None) -> int:
               f"(default {search['default_val_loss']:.5f})", flush=True)
     log = ctrl.fit(tr, va, seed=a.seed, L=a.L, H=H_fit)
     ctrl.save(out)
-    run = {"model": a.model, "data": str(data), "mask": str(a.mask), "split": a.split, "val_split": a.val_split,
+    run = {"model": a.model, "data": str(data), "mask": a.mask, "split": a.split, "val_split": a.val_split,
            "split_resolved": {"train": sp_tr, "val": sp_va}, "L": a.L, "H": a.H, "retro_only": retro_only,
            "n_train": len(wtr), "n_val": len(wva), "seed": a.seed, "window_seed": a.window_seed, "stride": stride,
            "entities": ents, "channels": channels, "min_target_obs": a.min_target_obs, "searched": a.search,
@@ -238,6 +269,8 @@ def main(argv=None) -> int:
            "hp": ctrl.hp, "best_val_loss": log["best_val_loss"], "epochs_run": log["epochs_run"],
            "total_seconds": round(time.time() - t0, 1), "device": str(ctrl.device),
            "train_window_origins_head": [[w.entity, w.origin] for w in wtr[:20]]}
+    if mask_diag:
+        run.update(masks_from=a.masks_from, mask_seed=a.mask_seed, mask_family=family, train_masks=mask_diag)
     (out / "run.json").write_text(json.dumps(run, indent=1, default=str), encoding="utf-8")
     print(f"saved {out} (best val {log['best_val_loss']:.5f}, {log['epochs_run']} epochs, {run['total_seconds']} s)")
     return 0

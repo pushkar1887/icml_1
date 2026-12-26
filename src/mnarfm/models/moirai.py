@@ -81,7 +81,11 @@ class Moirai2(Forecaster):
                     "observed-moment PackedStdScaler (Bessel, scale = sqrt(var + 1e-5))")
     native_levels = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
     supports_loc_scale = True
-    supports_covariates = True  # MC: past_feat_dynamic_real (entry="transform", H <= 64)
+    # G2 decision 7 (§19 2026-12-26): Moirai 2.0 leaves the MC/MV-capable set and is a channel-independent reference.
+    # Its paper says the 2.0 model dropped multivariate forecasting and covariates (arXiv 2511.11698, §6), and R025
+    # showed known-future values never reach the forecast. The past-covariate (MC) and joint (MV) paths stay for
+    # reproducing R019 / R023 with ``channels=True``; no V2 table from R027 on uses them.
+    supports_covariates = False  # MC with channels=True: past_feat_dynamic_real (entry="transform", H <= 64)
     # Known-future covariates do NOT reach the forecast (R025, §19 2026-12-25): the forecast (H <= 64) is read from the
     # target's last context token (forecast.py:249-253) under a time-causal mask (torch_util.py:44-54), so a horizon
     # token is never attended to; its values only enter the covariate's scaler. R025: permuting the horizon block in
@@ -89,18 +93,23 @@ class Moirai2(Forecaster):
     # path (feat_dynamic_real over context + horizon, forecast.py:771-800) stays for reproducing R023 / R025 with
     # known_future=True; no V2 table uses it.
     supports_future_covariates = False
-    supports_multivariate = True  # MV: target_dim = C, one packed sequence per window
+    supports_multivariate = False  # MV with channels=True: target_dim = C, one packed sequence per window
     # PackedStdScaler defaults as shipped (packed_scaler.py; module.py:78). __init__ re-reads them from the loaded
     # scaler; the class values let own_loc_scale run without weights (aggregate.py's OS-out arm, on the CPU)
     _correction = 1
     _min_scale = 1e-5
 
     def __init__(self, device: str = "cuda", model_id: str | None = None, batch_size: int = 256,
-                 entry: str = "transform", oracle_scope: str = "first", module=None, known_future: bool = False):
+                 entry: str = "transform", oracle_scope: str = "first", module=None, known_future: bool = False,
+                 channels: bool = False):
         import torch
 
         if known_future:  # R023 / R025 reproduction only (see supports_future_covariates)
             self.supports_future_covariates = True
+            channels = True
+        if channels:  # R019 / R023 reproduction only (G2 decision 7: no MC / MV arm for Moirai 2.0 in V2 tables)
+            self.supports_covariates = True
+            self.supports_multivariate = True
 
         if entry not in ("transform", "predict"):
             raise ValueError("entry must be 'transform' or 'predict'")
@@ -285,6 +294,9 @@ class Moirai2(Forecaster):
         (they attend to each other, windows never do); ``joint=False``: the channel-independent reference."""
         if not joint:
             return super().predict_quantiles_mv(panels, H, taus, batch_size=batch_size)
+        if not self.supports_multivariate:  # G2 decision 7: joint MV only for R019 / R023 reproduction
+            raise ValueError("moirai2 has no joint (MV) path in V2 (channels=True reproduces R019 / R023); "
+                             "it is a channel-independent reference")
         x = np.array(panels, dtype=np.float32, copy=True)
         if x.ndim != 3:
             raise ValueError(f"panels must be (N, C, L), got {x.shape}")

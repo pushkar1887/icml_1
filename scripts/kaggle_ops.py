@@ -122,7 +122,9 @@ def _head(commit: str | None) -> str:
 
 def cmd_push(a) -> None:
     commit, user = _head(a.commit), username(a.account)
-    slug = slug_for(a.units, a.smoke == "only")
+    # --slug: push to an existing notebook, e.g. the one Pushkar attached the TabPFN-TS licence secret to (R027);
+    # Kaggle secrets are attached per notebook in its editor, not through the API
+    slug = a.slug or slug_for(a.units, a.smoke == "only")
     text = render(a.units, a.extra, commit, a.smoke)
     meta = {"slug": f"{user}/{slug}", "machine_shape": a.machine, "commit": commit, "smoke": a.smoke}
     if a.dry_run:
@@ -376,6 +378,7 @@ def main():
     sub.choices["push"].add_argument("--smoke", default="first", choices=["first", "only", "skip"],
                                      help="run scripts/smoke_model.py before the units, instead of them, or not")
     sub.choices["push"].add_argument("--dry-run", action="store_true")
+    sub.choices["push"].add_argument("--slug", default=None, help="push to this existing kernel slug (its secrets stay attached)")
     sub.choices["aggregate"].add_argument("--commit", default=None, help="defaults to local HEAD (must be pushed)")
     sub.choices["aggregate"].add_argument("--dry-run", action="store_true")
     sub.choices["pool"].add_argument("--slims", required=True, help="comma-separated slim.parquet, one per units file")

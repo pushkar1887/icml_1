@@ -5,7 +5,9 @@ Phases per control: ``fit`` (width L + H), ``causal`` and, for imputers, ``fit_r
 needed because an imputer has a fixed number of steps: the one fitted with H refuses windows of width
 L + H + retro_after (``base.ImputerControl._run``), so the retrospective track is its own model, as
 ``train_control.py --retro-only``. Inference windows come from the validation split and its mask; ``n`` is the number
-actually available (<= n_infer). Payload ``batch_size`` sets the training batch size and ``predict_batch_size`` the
+actually available (<= n_infer). Payload ``masks_from`` (a test mask path) replaces ``mask`` / ``val_mask``: both splits' masks
+are generated from its json (``mnarfm.train_masks``, stream ``mask_seed``), realised rates in ``train_mask_m`` /
+``val_mask_m``. ``patience`` (default ``epochs``: no early stopping) sets the controls' early stopping. Payload ``batch_size`` sets the training batch size and ``predict_batch_size`` the
 inference one (default: ``batch_size``, else each control's own). Nothing is kept: weights go to a temporary directory.
 """
 
@@ -28,7 +30,7 @@ from ..windows import sample_windows, split_bounds
 ROOT = Path(__file__).resolve().parents[3]
 TAUS = [round(0.1 * i, 1) for i in range(1, 10)]
 COLUMNS = ["run_id", "config_id", "control", "phase", "n", "seconds", "seconds_per_1000", "epochs_run",
-           "seconds_per_epoch", "peak_mem_mb", "finite_share", "status", "device"]
+           "seconds_per_epoch", "peak_mem_mb", "finite_share", "status", "device", "train_mask_m", "val_mask_m"]
 
 
 @functools.lru_cache(maxsize=1)
@@ -84,8 +86,10 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
     from ..data import ensure, ensure_mask  # release assets (large sets, masks): fetched and hash-checked
 
     ensure(p["dataset"])
-    for m in {p["mask"], p.get("val_mask") or p["mask"]}:
-        ensure_mask(m)
+    masks_from = p.get("masks_from")  # only its json is read: nothing to fetch
+    if not masks_from:
+        for m in {p["mask"], p.get("val_mask") or p["mask"]}:
+            ensure_mask(m)
     data = Path(p["dataset"])
     ys = io.load_series(data)
     meta_path = data.with_suffix(".json")
@@ -95,17 +99,24 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
     seed, wseed = int(p.get("seed", 0)), int(p.get("window_seed", 0))
     epochs, n_infer, bs = int(p["epochs"]), int(p["n_infer"]), p.get("batch_size")
     pbs = p.get("predict_batch_size", bs)  # inference batch; defaults to the training batch
+    patience = int(p.get("patience", epochs))
     taus = [float(t) for t in p.get("taus", TAUS)]
 
     splits, recs, ents, families = {}, {}, {}, []
-    for part, role, mask in (("train", "calibration", p["mask"]), ("val", "val", p.get("val_mask") or p["mask"])):
+    for part, role in (("train", "calibration"), ("val", "val")):
         spec = p[f"{part}_split"]
         sp = tc.resolve_split(spec, meta_path, p.get("source")) if isinstance(spec, str) else list(spec)
         splits[part] = sp
         ents[part] = tc._partition(meta, ys, sp, role, None, None, p.get("source"))
-        recs[part], family = tc._mask(mask, data, ys, sp, ents[part])
-        families.append(family)
-    if families[0] != families[1]:
+        if not masks_from:
+            mask = p["mask"] if part == "train" else p.get("val_mask") or p["mask"]
+            recs[part], family = tc._mask(mask, data, ys, sp, ents[part])
+            families.append(family)
+    realised = {"train": np.nan, "val": np.nan}
+    if masks_from:
+        recs, diags, _ = tc.generated_masks(masks_from, data, ys, splits, ents, int(p.get("mask_seed", 0)))
+        realised = {part: d["realised_m"] for part, d in diags.items()}
+    elif families[0] != families[1]:
         raise ValueError("training and validation need the same mask family")
     for e in set(ents["train"]) & set(ents["val"]):
         if split_bounds(splits["train"], len(ys[e]))[1] > split_bounds(splits["val"], len(ys[e]))[0]:
@@ -128,12 +139,13 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
                      "seconds_per_1000": float(seconds) / n * 1000 if n else np.nan,
                      "epochs_run": float(epochs_run), "seconds_per_epoch": float(seconds) / max(epochs_run, 1)
                      if np.isfinite(epochs_run) else np.nan, "peak_mem_mb": float(mem),
-                     "finite_share": float(finite), "status": status, "device": device})
+                     "finite_share": float(finite), "status": status, "device": device,
+                     "train_mask_m": realised["train"], "val_mask_m": realised["val"]})
 
     def fit(name, hi_off, horizon):
         tr = windows("train", int(p["n_train"]), wseed, hi_off)
         va = windows("val", int(p["n_val"]), wseed + 1, hi_off)
-        hp = {"epochs": epochs, "patience": epochs}
+        hp = {"epochs": epochs, "patience": patience}
         if bs:
             hp["batch_size"] = int(bs)
         ctrl = controls.get_control(name, device=device, **hp)

@@ -101,6 +101,18 @@ def test_failure_gives_one_row_and_the_loop_continues(tmp_path, fake):
     assert SEEN[-1][3]["batch_size"] == 4
 
 
+def test_masks_from_and_patience(tmp_path, fake):
+    unit = make_unit(tmp_path, ["grud"], patience=3, epochs=100)
+    stored = control_timing_task(unit, "cpu")
+    assert stored[["train_mask_m", "val_mask_m"]].isna().all().all() and COLUMNS[-2:] == ["train_mask_m", "val_mask_m"]
+    unit["payload"]["masks_from"] = unit["payload"].pop("mask")
+    Path(unit["payload"]["masks_from"]).unlink()  # only the json is needed
+    df = control_timing_task(unit, "cpu")
+    assert (df.status == "ok").all(), df.status.tolist()
+    assert df[["train_mask_m", "val_mask_m"]].sub(0.3).abs().max().max() < 0.03
+    assert SEEN[-1][3] == {"epochs": 100, "patience": 3} and df.epochs_run.iloc[0] == 100
+
+
 def test_real_saits_one_epoch(tmp_path):
     pytest.importorskip("pypots")
     df = control_timing_task(make_unit(tmp_path, ["saits"]), "cpu")

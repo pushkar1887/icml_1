@@ -572,13 +572,26 @@ def filled(row):
 
 
 def test_moirai_flags(moirai):
-    m = moirai()
+    m = moirai()  # G2 decision 7 (2026-12-26): a channel-independent reference by default
+    assert m.supports_loc_scale and not m.supports_covariates and not m.supports_multivariate
+    m = moirai(channels=True)  # R019 / R023 reproduction
     assert m.supports_covariates and m.supports_multivariate and m.supports_loc_scale
+
+
+def test_moirai_refuses_mc_and_joint_mv_by_default(moirai):
+    panels = make_panels(2, 3)
+    m = moirai()
+    with pytest.raises(ValueError, match="no covariate path"):
+        m.predict_quantiles(panels[:, 0], H, TAUS, covariates=panels[:, 1:])
+    with pytest.raises(ValueError, match="no joint"):
+        m.predict_quantiles_mv(panels, H, TAUS)
+    ci = m.predict_quantiles_mv(panels, H, TAUS, joint=False)  # the channel-independent reference still works
+    assert_same(ci[:, 1], m.predict_quantiles(panels[:, 1], H, TAUS))
 
 
 def test_moirai_u_path_unchanged(moirai):
     x = make_panels(3, 1)[:, 0]
-    m = moirai()
+    m = moirai(channels=True)  # the U path is the same with the MC path switched on (R019 reproduction)
     q = m.predict_quantiles(x, H, TAUS)
     (c,) = FakeMoiraiForecast.calls
     assert (c["td"], c["pd"], c["H"], c["L"]) == (1, 0, H, L) and c["past"] is None  # one target, no covariates
@@ -596,7 +609,7 @@ def test_moirai_u_path_unchanged(moirai):
 def test_moirai_mc_covariates_are_past_features_aligned_with_the_same_fill(moirai):
     panels = make_panels(4, 3)
     x, cov = panels[:, 0], panels[:, 1:]
-    m = moirai()
+    m = moirai(channels=True)
     q = m.predict_quantiles(x, H, TAUS, covariates=cov)
     (c,) = FakeMoiraiForecast.calls
     assert (c["td"], c["pd"]) == (1, 2)
@@ -616,7 +629,7 @@ def test_moirai_mc_covariates_are_past_features_aligned_with_the_same_fill(moira
 
 def test_moirai_mv_joint_shape_order_and_joint_false(moirai):
     panels = make_panels(4, 3)
-    m = moirai()
+    m = moirai(channels=True)
     q = m.predict_quantiles_mv(panels, H, TAUS)
     (c,) = FakeMoiraiForecast.calls
     assert (c["td"], c["pd"]) == (3, 0) and c["past_target"].shape == (4, L, 3)
@@ -638,21 +651,21 @@ def test_moirai_mv_joint_shape_order_and_joint_false(moirai):
 
 def test_moirai_mv_with_one_channel_equals_u(moirai):
     x = make_panels(3, 1)[:, 0]
-    m = moirai()
+    m = moirai(channels=True)
     assert_same(m.predict_quantiles_mv(x[:, None, :], H, TAUS)[:, 0], m.predict_quantiles(x, H, TAUS))
 
 
 def test_moirai_joint_modes_refusals(moirai):
     panels = make_panels(2, 3)
     x, cov = panels[:, 0], panels[:, 1:]
-    m = moirai()
+    m = moirai(channels=True)
     with pytest.raises(NotImplementedError):
         m.predict_quantiles(x, H, TAUS, loc_scale=np.ones((2, 2)), covariates=cov)
     with pytest.raises(NotImplementedError):  # the recursive decode is untested upstream with several variates
         m.predict_quantiles(x, 65, TAUS, covariates=cov)
     with pytest.raises(NotImplementedError):
         m.predict_quantiles_mv(panels, 65, TAUS)
-    p = moirai(entry="predict")
+    p = moirai(entry="predict", channels=True)
     with pytest.raises(NotImplementedError):
         p.predict_quantiles(x, H, TAUS, covariates=cov)
     with pytest.raises(NotImplementedError):
@@ -909,7 +922,7 @@ def test_describe_reports_the_supported_modes(name, fixture, request):
     m = request.getfixturevalue(fixture)()
     d = m.describe()
     assert d["model"] == name
-    want = {"chronos2": (True, True), "ts-icl": (True, False), "moirai2": (True, True), "t0": (True, True),
+    want = {"chronos2": (True, True), "ts-icl": (True, False), "moirai2": (False, False), "t0": (True, True),
             "timesfm2.5": (False, False), "chronos-bolt": (False, False)}[name]
     assert (d["supports"]["covariates"], d["supports"]["multivariate"]) == want
 
@@ -1003,7 +1016,7 @@ def test_t0_future_covariates_are_one_row_over_context_and_horizon(t0):
 def test_moirai_future_covariates_are_feat_dynamic_real_with_the_same_fill(moirai):
     panels = make_panels(3, 2)
     x, cov, fut = panels[:, 0], panels[:, 1:], future_block(3, 1)
-    with pytest.raises(ValueError, match="no known-future"):  # off by default since R025 (the forecast cannot see it)
+    with pytest.raises(ValueError, match="no known-future|no covariate path"):  # off by default (R025; G2 decision 7)
         moirai().predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)
     m = moirai(known_future=True)
     q = m.predict_quantiles(x, H, TAUS, covariates=cov, future_covariates=fut)

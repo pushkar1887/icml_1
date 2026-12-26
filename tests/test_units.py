@@ -444,3 +444,33 @@ def test_a_different_list_under_one_ref_key_is_refused():
     _put_ref(refs, "onsets", "m.parquet", [[0, 5, 2]])  # the same mask again in another block: fine
     with pytest.raises(ValueError, match="one key"):
         _put_ref(refs, "onsets", "m.parquet", [[7, 5, 2]])
+
+
+def test_b4_shared_runs_once_per_window_and_leaves_every_mask_unit(v2_cfg):
+    """G2 decision 8 (2026-12-26): with ``b4_shared`` the plain B4-full arm leaves the per-mask T-fc units and runs once
+    per window in ``tfc|<ds>|B4shared|<model>`` units over the same windows; MC arms with a full context stay per mask."""
+    from build_units import build, tfc_arms
+    from mnarfm import io, masks
+    from make_masks import mask_id
+
+    ys = io.load_series(Path(v2_cfg["data_dir"]) / "dp.parquet")
+    for mech in ({"name": "M0"}, {"name": "M0b"}):  # the placeholder mask (M0) and a second tag
+        mk = masks.make_masks(ys, mech["name"], 0.3, seed=0)
+        io.save_mask(mk, ys, Path(v2_cfg["mask_dir"]) / "dp" / f"{mask_id(mech, 0.3, 0)}.parquet",
+                     {"mechanism": mech["name"], "m": 0.3, "seed": 0})
+    core = ["B4-full", "B0-m0", "B0-m0b", "B0-mnar"]
+    cfg = {**v2_cfg, "b4_shared": True, "panels": {"dp": {"kind": "group"}},
+           "blocks": [{"mechanisms": [{"name": "M2a", "direction": "up"}, {"name": "M0b"}], "tasks": ["tfc"],
+                       "arms": {"M2a-up": core + ["B4-full+rec", "B0-mnar+rec"], "M0b": core}}]}
+    units = build(cfg, "chronos2")
+    shared = [u for u in units if u["config_id"] == "tfc|dp|B4shared|chronos2"]
+    per_mask = [u for u in units if u["config_id"].startswith("tfc|") and "B4shared" not in u["config_id"]]
+    assert shared and all(u["payload"]["arms"] == ["B4-full"] for u in shared)
+    assert all(u["payload"]["mask"].endswith("M0_m30_s0.parquet") for u in shared)
+    assert all("B4-full" not in u["payload"]["arms"] for u in per_mask)
+    win = lambda us: sorted(tuple(w) for u in us for w in u["payload"]["windows"])  # noqa: E731
+    assert win(shared) == win([u for u in per_mask if "M0b" in u["config_id"]])  # one pass per window, same windows
+    mc = [u for u in units if u["config_id"].startswith("tfcmc|")]
+    assert all("B4-full+rec" in u["payload"]["arms"] for u in mc)  # MC full-context arms are not shared
+    assert tfc_arms({"b4_shared": True}, "M2a-up", 0, "tirex") == ["B0-mnar", "B0-m0", "B0LI-mnar", "B0LI-m0", "OS-mnar"]
+    assert not [u for u in build({**cfg, "b4_shared": False}, "chronos2") if "B4shared" in u["config_id"]]
