@@ -2737,7 +2737,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R025 | 2026-12-25 | V2 S2 | Delivered-vs-read check of the known-future input (D0-VAR, ρ = 0.5 / 0.9): horizon block permuted in the window / swapped between windows; Chronos-2, t0, Moirai 2.0 | Kaggle A1–A3, T4×2 | done: Chronos-2 and t0 read the horizon (0.2–0.7σ moves at ρ = 0.9); Moirai 2.0 bit-identical under permutation, 0.003–0.006σ under swap (scaler only) → its known-future arm switched off |
 | R026 | 2026-12-25 | V2 S2 | Timing smoke of the six trained controls (SAITS, BRITS, CSDI, GRU-D, DMM, ChannelTokenFormer) on D11 | Kaggle A4, T4×2 | attempts 1–2 failed (env lookup; peak-memory call before CUDA init); attempt 3: 5 of 6 end to end, DMM inference out of memory (fixed); BRITS 250 s/epoch, CSDI 4.3 s/window; S3 control grid projects to ≈ 920 session-h (estimate, G2 item) |
 | R026b | 2026-12-25 | V2 S2 | DMM rerun with the sampling fix; BRITS at batch 64 and CSDI at inference batch 128 (same D11 windows) | Kaggle A4, T4×2 | complete, 12/12 phases: DMM end to end (0.24 s/window, 1.1 GiB); BRITS 0.53× per epoch at batch 64; CSDI unchanged at batch 128 (4.35 s/window); projection ≈ 730 session-h with BRITS at 64, ≈ 920 at its default (G2) |
-| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | running: wave 1 (8 kernels) pushed 2026-12-26, wave 2 (3 kernels) to follow |
+| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | blocks A–D and E-compatibility done (1,781 / 1,781 units ok; L22, matched targets exact); DMM D12 rerun, E-convergence and TabPFN-TS (editor run, Pushkar) open; H3 threshold flag for Pushkar |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -3596,4 +3596,57 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   left out (H13 is its own analysis). (3) `d01_camelsh_post` has no calibration split of its own and takes D1's.
   (4) L22 splits a unit's windows into groups so that no window's target lies in another's context (overlapping windows
   of one entity would otherwise fail an honest model).
+- Results (2026-12-26; tables in `results/v2/tables/S2/R027/`; outputs in `data/tmp/R027`, not in git):
+  - **Units:** 1,781 / 1,781 `ok` across twelve models and baselines: Moirai 2.0 232, Sundial 232, t0 246, Chronos-3 small
+    232, TS-ICL 179, Chronos-2 36, TiRex 36, TimesFM 2.5 36, LOCF / seasonal naive / AR-Kalman / Gaussian naive 138 each.
+    TabPFN-TS: **ERROR at load**, see prediction 9.
+  - **Pooled CPU check** (`mnarfm-pool-r027-s2`, A3; attempt 1 mounted no input because the new slim dataset was not yet
+    ready; attempt 2 on the same dataset): pipeline, caps and per-set aggregation and precision on all 19 data files,
+    38 / 38 steps exit 0. One expected warning: `d10_fx_fresh` has no name match in D10 (finding 1 above).
+  - **Prediction 1 (pipeline): held.** T-fc non-finite on a context with a recorded point: 0 of 150,562 (exact, from the
+    series). Non-finite T-now rows: 453 of 754,502, all on empty contexts: TS-ICL (rows with no recorded point are left
+    NaN by `group_rows_by_count`) and LOCF / seasonal naive / AR-Kalman (nothing to carry), on D1's stress mask and D6;
+    the T-fc rows of the classical baselines on D1, D6, ETTh1, ETTm1 likewise (D6 checked against its series: finite
+    points in each context = points the mask hid, 48 / 48, 47 / 47, 45 / 45). The TSFMs return finite forecasts there.
+    Empty-context cells > 5%: only D1 M2b-up b = ∞ (14%, an S0 stress test).
+  - **Prediction 2 (L22): held, exactly.** 0 of 1,853 in-scope rows above tolerance; every in-scope deviation is
+    exactly 0 for all twelve, TimesFM 2.5 included (its predicted float spread did not appear within a unit). The
+    out-of-scope arms move by 10³–10⁷ window-sds under P2, so the sentinel does reach every context that may see it.
+  - **Prediction 3 (matched targets): held.** 0 of 6,556 cells (arms 1,520, shared B4-full 140, across models 2,180,
+    T-now arms 1,290, T-now across models 1,342; plus R027c 366).
+  - **Prediction 4 (Moirai H = 96): held.** Prefix deviation 6.2·10⁻⁶ (threshold 5.1·10⁻⁵); steps 64–95 finite.
+  - **Smoke (six new models on D1, L 512, H 24):** Moirai 2.0, Sundial (upstream comparison z_cov80 1.48, z_width80
+    1.23) and TS-ICL pass every check; t0 (L6 11.2) and Chronos-3 small (1.11) fail L6 by design, as at S0 / V1.
+  - **Prediction 5 (MC / MV): held** for t0 (MC and MV smoke rows pass; 5 MC and 4 MV units ok) and TS-ICL (5 MC
+    units ok).
+  - **Prediction 6 (block C): held at D11 for all five; partly wrong at H = 96 and L = 48.** GPU-s per 1,000
+    window-arms on one T4, T-fc (T-now for TS-ICL), D11 / ETTm1 / D6: Moirai 2.0 1.37 / 3.92 / 0.79; t0 4.23 / 4.43 /
+    1.13; Chronos-3 small 17.5 / 19.9 / 2.9; TS-ICL 16.0 / 15.3 / 4.4; Sundial 39.8 / 38.9 / 37.5 (predicted at D11
+    0.84–1.68, 2.6–5.2, 14.7–29.4, 14–28, 31.5–63). Wrong: Sundial costs the same at H = 96 and at L = 48 (its 100
+    flow-matching samples set the cost, not the horizon or the context), and Moirai at H = 96 costs 2.9× its D11 rate,
+    not ≈ 2×. Peak memory ≤ 1.6 GiB for every TSFM. The four classical baselines took ≈ 9 CPU-minutes in all.
+  - **Prediction 7 (block D): held** (552 / 552 classical units ok).
+  - **Prediction 8 (block E, compatibility): held as written, one defect.** 60 / 60 units, 196 / 198 phases ok,
+    finite share 1.0 everywhere; generated training masks realised m = 0.2998–0.3006 (D2, D5 training and validation
+    spans; L17 holds). Failed: DMM's two-sided fit on D12 (W = L + H + R = 720) ran out of memory (one attention-score
+    tensor of 1,014 MiB at batch 64). Fixed at 0aaf9e4: DMM trains in micro-batches that accumulate the same gradient
+    (test with a deterministic stand-in net); the two units rerun as R027e2. Convergence runs (D11, D2): running.
+  - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
+    3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
+    ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
+    (holdouts and subgroups left out).
+  - **[FLAG] Decision 4 (H3 tail thresholds from the calibration period) mixes level drift with tail extremeness.**
+    Share of scored windows that are upper events (64 windows; 5% expected under stationarity): D1 6.6%, D5 6.7%,
+    D6 5.1%, D7 6.3%, D11 5.2%, D9 1.6%; but D10 stock 100% (16 of 16: GOOG prices trend up, so no ordinary window
+    is left), D10 exchange 38%, D12 47% (valve1 test recordings against anomaly-free calibration), D3 23% (higher
+    water levels in 2021–25 than in 1996–2016), D3 holdout 16%, D2 0%; ETTh1 / ETTm1 lower tail 11–12%, upper 0–4%.
+    The window-count dependence is gone, but on drifting sets the "tail" is the new level. Options for Pushkar:
+    (a) keep it and score H3 only where a pre-declared check on the validation span gives a share in [2.5%, 10%];
+    (b) threshold a level- and scale-free excursion: the window's maximum (minimum) standardised by its own context's
+    recorded median and interquartile range, against the 95th (5th) percentile of the same statistic over calibration
+    windows; (c) a prospective threshold from the entity's preceding year of window maxima. Recommendation: (b), fixed
+    before scoring, with its event shares checked on R027's outputs first.
+  - **Prediction 9 (TabPFN-TS): failed.** The kernel log reads "TabPFN licence token: not available on this notebook:
+    ConnectionError": a version pushed through the API cannot read the notebook's secret; only a run started in the
+    Kaggle editor can (as Pushkar's smoke was). Pushkar to start it there.
 

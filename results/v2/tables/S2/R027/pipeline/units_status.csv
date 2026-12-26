@@ -1,0 +1,13 @@
+model,status,units,gpu_s
+ar-kalman,ok,138,145.78
+chronos2,ok,36,83.89
+chronos3-small,ok,232,1990.19
+locf,ok,138,141.15
+moirai2,ok,232,348.17
+naive-gaussian,ok,138,113.92
+seasonal-naive,ok,138,130.64000000000001
+sundial,ok,232,4704.13
+t0,ok,246,697.51
+timesfm2.5,ok,36,76.74000000000001
+tirex,ok,36,168.32999999999998
+ts-icl,ok,179,1219.87
