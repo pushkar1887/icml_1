@@ -104,7 +104,8 @@ def test_failure_gives_one_row_and_the_loop_continues(tmp_path, fake):
 def test_masks_from_and_patience(tmp_path, fake):
     unit = make_unit(tmp_path, ["grud"], patience=3, epochs=100)
     stored = control_timing_task(unit, "cpu")
-    assert stored[["train_mask_m", "val_mask_m"]].isna().all().all() and COLUMNS[-2:] == ["train_mask_m", "val_mask_m"]
+    assert stored[["train_mask_m", "val_mask_m"]].isna().all().all()
+    assert COLUMNS[COLUMNS.index("device") + 1 : COLUMNS.index("device") + 3] == ["train_mask_m", "val_mask_m"]
     unit["payload"]["masks_from"] = unit["payload"].pop("mask")
     Path(unit["payload"]["masks_from"]).unlink()  # only the json is needed
     df = control_timing_task(unit, "cpu")
@@ -118,3 +119,20 @@ def test_real_saits_one_epoch(tmp_path):
     df = control_timing_task(make_unit(tmp_path, ["saits"]), "cpu")
     assert (df.status == "ok").all(), df.status.tolist()
     assert df.phase.tolist() == ["fit", "causal", "fit_retro", "retro"]
+
+
+def test_scaled_pinball_scores_only_the_kept_points():
+    """R027 (decision 9): inference rows carry a WQL-style score against the truth on the kept points only."""
+    import numpy as np
+
+    from mnarfm.controls.timing import COLUMNS, scaled_pinball
+
+    y = np.array([[1.0, 2.0, np.nan, 4.0]])
+    q = np.repeat(y[..., None], 3, axis=-1)
+    q[0, 3] = [3.0, 4.0, 5.0]  # perfect on the first two points; the last point has spread around the truth
+    keep = np.array([[True, True, True, False]])
+    assert scaled_pinball(q, y, [0.1, 0.5, 0.9], keep) == 0.0  # NaN truth dropped, point 4 not kept
+    full = scaled_pinball(q, y, [0.1, 0.5, 0.9], np.ones_like(keep))
+    expect = 2 * np.mean([0.1, 0.0, 0.1]) / 3 / np.mean([1.0, 2.0, 4.0])  # pinball at point 4: 0.1, 0, 0.1
+    assert abs(full - expect) < 1e-12
+    assert COLUMNS[-4:] == ["best_epoch", "best_val_loss", "history", "wql"]

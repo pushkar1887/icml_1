@@ -89,6 +89,32 @@ def block_e() -> tuple[list[dict], list[dict]]:
     return compat, conv
 
 
+# R027g (G2 decision 9: Pushkar asked for convergence curves, training seeds, patience and checkpoint reuse before he
+# decides the control settings): every control on D11 and D2, training seeds 0 and 1 (same windows and masks), up to
+# 100 epochs with patience 20 so the curves run well past R027f's 60-epoch cap; per-epoch history and truth-scored
+# validation WQL are recorded (controls/timing.py). One unit per (set, control, seed); the seed is the shard. The
+# estimated GPU-h is the unit cost, so the runner balances the two GPUs of a kernel.
+CURVE_COST = {"brits": 6.0, "csdi": 1.6, "dmm": 1.9, "grud": 1.2, "saits": 0.7, "ctf": 0.05}
+CURVE_KERNELS = {"curves-brits1": [("d11_pemsbay", "brits")], "curves-brits2": [("d02_aqs", "brits")],
+                 "curves-fast": [(d, c) for d in ("d11_pemsbay", "d02_aqs") for c in ("csdi", "saits", "ctf")],
+                 "curves-mid": [(d, c) for d in ("d11_pemsbay", "d02_aqs") for c in ("dmm", "grud")]}
+
+
+def block_e_curves() -> dict[str, list[dict]]:
+    sets = {s[0]: s for s in CONV_SETS}
+    out = {}
+    for kernel, cells in CURVE_KERNELS.items():
+        units = []
+        for ds, c in cells:
+            for seed in (0, 1):
+                u = control_unit("R027g_S2", *sets[ds], LEAK_MASK, c, n_train=2000, n_val=300,
+                                 n_infer=100 if c == "csdi" else 300, epochs=100, patience=20, seed=seed,
+                                 **({"batch_size": 64} if c == "brits" else {}))
+                units.append({**u, "shard_id": seed, "cost": CURVE_COST[c]})
+        out[kernel] = units
+    return out
+
+
 def write(name: str, units: list[dict]) -> None:
     keys = [(u["run_id"], u["config_id"], u["shard_id"]) for u in units]  # the runner's output path
     if len(keys) != len(set(keys)):
@@ -114,6 +140,8 @@ def main() -> None:
     compat, conv = block_e()
     write("controls-compat", compat)
     write("controls-conv", conv)
+    for kernel, units in block_e_curves().items():
+        write(f"controls-{kernel}", units)
     if missing:
         raise SystemExit(f"no R027_S2 units for {missing}: run prepare.yml for configs/v2/S2_R027.yaml first")
 

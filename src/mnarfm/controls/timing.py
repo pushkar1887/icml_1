@@ -9,6 +9,10 @@ actually available (<= n_infer). Payload ``masks_from`` (a test mask path) repla
 are generated from its json (``mnarfm.train_masks``, stream ``mask_seed``), realised rates in ``train_mask_m`` /
 ``val_mask_m``. ``patience`` (default ``epochs``: no early stopping) sets the controls' early stopping. Payload ``batch_size`` sets the training batch size and ``predict_batch_size`` the
 inference one (default: ``batch_size``, else each control's own). Nothing is kept: weights go to a temporary directory.
+Fit rows carry ``best_epoch``, ``best_val_loss`` and the per-epoch ``history`` (json); inference rows carry ``wql``:
+the quantiles scored against the truth of the same validation windows (causal: every finite target point; retro:
+the points the mask hid), for training-seed and patience comparisons (R027, G2 decision 9). Scoring only: the
+controls never receive the truth.
 """
 
 from __future__ import annotations
@@ -30,7 +34,20 @@ from ..windows import sample_windows, split_bounds
 ROOT = Path(__file__).resolve().parents[3]
 TAUS = [round(0.1 * i, 1) for i in range(1, 10)]
 COLUMNS = ["run_id", "config_id", "control", "phase", "n", "seconds", "seconds_per_1000", "epochs_run",
-           "seconds_per_epoch", "peak_mem_mb", "finite_share", "status", "device", "train_mask_m", "val_mask_m"]
+           "seconds_per_epoch", "peak_mem_mb", "finite_share", "status", "device", "train_mask_m", "val_mask_m",
+           "best_epoch", "best_val_loss", "history", "wql"]
+
+
+def scaled_pinball(q: np.ndarray, y: np.ndarray, levels, keep: np.ndarray) -> float:
+    """WQL-style score of quantiles ``q`` (N, T, K) against the truth ``y`` (N, T) on the points ``keep``: twice the mean
+    pinball loss over points and levels divided by the mean |y| (a point-only control has one level, 0.5)."""
+    keep = keep & np.isfinite(y) & np.isfinite(q).all(axis=-1)
+    if not keep.any():
+        return float("nan")
+    tau = np.asarray(levels, float)
+    d = y[keep][:, None] - q[keep]
+    loss = np.maximum(tau * d, (tau - 1.0) * d).mean()
+    return float(2.0 * loss / max(np.abs(y[keep]).mean(), 1e-12))
 
 
 @functools.lru_cache(maxsize=1)
@@ -122,25 +139,35 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
         if split_bounds(splits["train"], len(ys[e]))[1] > split_bounds(splits["val"], len(ys[e]))[0]:
             raise ValueError("training and validation must be chronological and non-overlapping")
 
-    def windows(part, n, ws, hi_off):
+    def windows(part, n, ws, hi_off, truth=False):
         wins = sample_windows(ys, L, hi_off, splits[part], H, n, ws, min_target_obs=1.0, entities=ents[part])
         if not wins:
             raise ValueError(f"no window in the {part} split (L={L}, width after origin {hi_off})")
         if not any((np.isfinite(ys[w.entity][w.origin - L:w.origin])
                     & ~recs[part][w.entity][w.origin - L:w.origin]).any() for w in wins):
             raise ValueError(f"no induced missingness in the sampled {part} contexts")
-        return tc.cut_windows(ys, recs[part], wins, hi_off, None)
+        masked = tc.cut_windows(ys, recs[part], wins, hi_off, None)
+        if not truth:
+            return masked
+        # the same windows unmasked: scoring only (the controls never see it; R027 decision 9 check)
+        return masked, tc.cut_windows(ys, [np.ones(len(y), bool) for y in ys], wins, hi_off, None)
 
     rows = []
 
-    def add(name, phase, n, seconds=np.nan, mem=np.nan, epochs_run=np.nan, finite=np.nan, status="ok"):
+    def add(name, phase, n, seconds=np.nan, mem=np.nan, epochs_run=np.nan, finite=np.nan, status="ok", log=None,
+            wql=np.nan):
+        log = log or {}
         rows.append({"run_id": unit["run_id"], "config_id": unit["config_id"], "control": name, "phase": phase,
                      "n": int(n), "seconds": float(seconds),
                      "seconds_per_1000": float(seconds) / n * 1000 if n else np.nan,
                      "epochs_run": float(epochs_run), "seconds_per_epoch": float(seconds) / max(epochs_run, 1)
                      if np.isfinite(epochs_run) else np.nan, "peak_mem_mb": float(mem),
                      "finite_share": float(finite), "status": status, "device": device,
-                     "train_mask_m": realised["train"], "val_mask_m": realised["val"]})
+                     "train_mask_m": realised["train"], "val_mask_m": realised["val"],
+                     "best_epoch": float(log.get("best_epoch", np.nan)), "best_val_loss": float(log.get("best_val_loss", np.nan)),
+                     "history": json.dumps([{k: h[k] for k in ("epoch", "train_loss", "val_loss") if k in h}
+                                            for h in log.get("history", [])]) if log else "",
+                     "wql": float(wql)})
 
     def fit(name, hi_off, horizon):
         tr = windows("train", int(p["n_train"]), wseed, hi_off)
@@ -154,32 +181,35 @@ def control_timing_task(unit: dict, device: str) -> pd.DataFrame:
         log, seconds, mem = _measure(lambda: ctrl.fit(tr, va, seed=seed, L=L, H=horizon), device)
         with tempfile.TemporaryDirectory() as tmp:
             ctrl.save(tmp)
-        return ctrl, (len(tr), seconds, mem, log.get("epochs_run", epochs))
+        return ctrl, (len(tr), seconds, mem, log.get("epochs_run", epochs), log)
 
     for name in p["controls"]:
         phase, n, ctrl = "fit", 0, None
         try:
-            ctrl, (n, seconds, mem, ran) = fit(name, H, H)
-            add(name, phase, n, seconds, mem, ran)
+            ctrl, (n, seconds, mem, ran, log) = fit(name, H, H)
+            add(name, phase, n, seconds, mem, ran, log=log)
             levels = [0.5] if ctrl.point_only else taus
 
             phase, n = "causal", 0
-            x = windows("val", n_infer, wseed + 2, H)[:, :L]
+            xw, yw = windows("val", n_infer, wseed + 2, H, truth=True)
+            x = xw[:, :L]
             n = len(x)
             q, seconds, mem = _measure(lambda: ctrl.predict_quantiles(x, H, levels, batch_size=pbs), device)
-            add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
+            add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean(),
+                wql=scaled_pinball(np.asarray(q, float), yw[:, L:], levels, np.ones(yw[:, L:].shape, bool)))
 
             if name in controls.IMPUTERS:
                 ctrl = q = None
                 phase, n = "fit_retro", 0
-                ctrl, (n, seconds, mem, ran) = fit(name, H + R, None)
-                add(name, phase, n, seconds, mem, ran)
+                ctrl, (n, seconds, mem, ran, log) = fit(name, H + R, None)
+                add(name, phase, n, seconds, mem, ran, log=log)
 
                 phase, n = "retro", 0
-                w = windows("val", n_infer, wseed + 2, H + R)
+                w, yw = windows("val", n_infer, wseed + 2, H + R, truth=True)
                 n = len(w)
                 q, seconds, mem = _measure(lambda: ctrl.impute_quantiles(w, levels, batch_size=pbs), device)
-                add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean())
+                add(name, phase, n, seconds, mem, finite=np.isfinite(q).mean(),  # scored where the mask hid a value
+                    wql=scaled_pinball(np.asarray(q, float), yw, levels, np.isnan(w) & np.isfinite(yw)))
         except Exception as exc:  # noqa: BLE001 - one failed row, the next control still runs
             add(name, phase, n, status=f"failed: {type(exc).__name__}: {str(exc)[:300]}")
         ctrl = q = None

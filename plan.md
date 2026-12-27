@@ -3642,6 +3642,17 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
     SAITS 0.25; CTF 0.02), so the 288 primary cells take ≈ 1,420 session-h before the 10-trial search, against
     R026b's ≈ 730. For decision 9 (control settings): the maximum epochs and patience must be fixed with it; BRITS
     and CSDI need a maximum above 60 to converge.
+- **R027g (added 2026-12-27; Pushkar, decision 9: "inspect convergence curves, training seeds, patience and checkpoint
+  reuse" before deciding).** Every control on D11 and D2, training seeds 0 and 1 (same windows and masks), ≤ 100 epochs,
+  patience 20, 2,000 / 300 training / validation windows; the timing task now stores each fit's per-epoch history,
+  best epoch and best validation loss, and scores the inference rows against the truth of the same validation windows
+  (`wql`: causal on every target point, two-sided on the points the mask hid; scoring only). Kernels on A2–A4
+  (`units/v2/R027_controls-curves-*.json`). **Prediction (before running):** (1) BRITS and CSDI reach their best
+  validation loss between epochs 50 and 100; the other four by epoch 50. (2) Simulated on the curves, patience 8 stops
+  within 2% of the best validation loss for SAITS, GRU-D, DMM and ChannelTokenFormer, not always for BRITS and CSDI.
+  (3) Seeds 0 and 1 give truth-scored WQL within 3% (relative) of each other for every control except CSDI and DMM,
+  whose samples add their own noise. Decision 2 (window counts): Pushkar asked first for D1's loss-concentration and
+  precision check on R024's slims (below, when done).
   - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
     3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
     ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
