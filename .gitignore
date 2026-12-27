@@ -63,3 +63,9 @@ data/processed/*/d10_finance.parquet
 
 # mask archives fetched from the masks-<version> release (ensure_mask)
 data/masks/*/*/_archives/
+
+# release-backed mask files (their json, with file_sha256 and release_asset, is tracked; ensure_mask fetches the parquet
+# from the masks-<version> release): V1 Tier R and every V2 set except D0's (plan.md §19 2026-12-06; R024 incident)
+data/masks/v1/d0[1-7]_*/*.parquet
+data/masks/v2/d0[1-9]*/*.parquet
+data/masks/v2/d1[0-9]*/*.parquet
