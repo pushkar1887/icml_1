@@ -375,10 +375,21 @@ def _wide(sub: pd.DataFrame, taus) -> pd.DataFrame:
     return together.groupby(coords).mean().join(rest, how="outer")
 
 
+def top_share(x, q: float = 0.01) -> float:
+    """Share of sum|x| carried by the largest ceil(q n) values of |x| (the concentration reported beside E1)."""
+    x = np.sort(np.abs(np.asarray(x, float)))[::-1]
+    return float(x[: max(1, int(np.ceil(q * x.size)))].sum() / x.sum()) if x.size and x.sum() > 0 else np.nan
+
+
 def h1_table(fc: pd.DataFrame, taus, geom: dict, names_of, rng) -> pd.DataFrame:
+    """H1 rows. E1 (primary, pre-registered): ``est`` = Σ(x − y) / Σ z. E5 (secondary, G2 decision 2, §19 2026-12-27):
+    ``e5_est`` = exp(mean over windows of log(x / y)) − 1, the geometric-mean ratio of the term's two arms (scale-free;
+    its log is additive: log D/A = log B/A + log C/B + log D/C on the same windows), with its own bootstrap from a separate
+    random stream, so E1's intervals are unchanged. ``top1_share``: share of Σ|x − y| in the top 1% of windows."""
     rows = []
     if fc.empty:
         return pd.DataFrame()
+    rng5 = np.random.default_rng(20261227)
     u = fc[~fc.arm.str.startswith("MV-")].copy()
     u["task"] = u.get("task", "tfc")
     u = u[~u.arm.str.contains("+", regex=False) | u.arm.str.endswith("+rec")]
@@ -407,6 +418,15 @@ def h1_table(fc: pd.DataFrame, taus, geom: dict, names_of, rng) -> pd.DataFrame:
             v, mde = verdict(lo, hi)
             row = {**base, "term": term, "contrast": f"({x}-{y})/{z}", "n_windows": len(w), "est": est, "lo": lo, "hi": hi,
                    "p": p, "verdict": v, "mde80": mde}
+            xa, ya = w[H1_ARMS[x]].to_numpy(float), w[H1_ARMS[y]].to_numpy(float)
+            pos = (xa > 0) & (ya > 0)
+            row["top1_share"] = top_share(xa - ya)
+            if pos.sum() >= 2:
+                r = np.log(xa[pos] / ya[pos])
+                c5 = cells_for(ds, ent[pos], org[pos], names_of(ds), L, H)
+                e5, l5, h5, _, _ = ratio_stats(c5, r, np.ones_like(r), rng5)
+                row.update(e5_est=float(np.expm1(e5)), e5_lo=float(np.expm1(l5)), e5_hi=float(np.expm1(h5)),
+                           e5_mde80=verdict(np.expm1(l5), np.expm1(h5))[1], e5_n=int(pos.sum()))
             if "sum_abs_y" in sub:
                 norm_y = sub.drop_duplicates(["entity", "origin"]).set_index(["entity", "origin"])["sum_abs_y"]
                 denominator = norm_y.reindex(w.index).sum()

@@ -225,3 +225,28 @@ def test_leak_unit_passes(inner, key, arms, expected):
     if arms:
         payload["arms"] = arms
     assert s2.unit_passes({"config_id": "leak|x|m|model", "payload": payload}) == expected
+
+
+def test_h1_e5_secondary_estimand_and_log_additivity(monkeypatch):
+    """G2 decision 2 (§19 2026-12-27): E1 stays the primary estimand; E5 = exp(mean log(x/y)) - 1 rides beside it, its
+    logs add up across the decomposition, and E1's numbers do not change when E5 is added."""
+    monkeypatch.setattr(agg, "B_BOOT", 50)
+    rng = np.random.default_rng(0)
+    rows = []
+    for e in range(6):
+        for o in range(0, 400, 20):
+            a = rng.uniform(1, 5)
+            for arm, f in (("B4-full", 1.0), ("B0-m0", 1.1), ("B0-m0b", 1.15), ("B0-mnar", 1.3)):
+                rows.append({"dataset": "d09_weather", "tag": "M2a-up_b1_m30", "model": "m", "task": "tfc",
+                             "entity": e, "origin": o, "mask": "M2a-up_b1_m30_s0.parquet", "arm": arm,
+                             "pl_0.50": a * f * rng.uniform(0.9, 1.1)})
+    fc = pd.DataFrame(rows)
+    monkeypatch.setattr(agg, "mask_info", lambda m: {"tag": "M2a-up_b1_m30", "mechanism": "M2a", "direction": "up",
+                                                     "b": 1.0, "m": 0.3})
+    h1 = agg.h1_table(fc, [0.5], {"d09_weather": (16, 4)}, lambda ds: None, np.random.default_rng(1)).set_index("term")
+    w = fc.pivot_table(index=["entity", "origin"], columns="arm", values="pl_0.50")
+    assert h1.loc["placement", "e5_est"] == pytest.approx(np.expm1(np.log(w["B0-mnar"] / w["B0-m0b"]).mean()))
+    assert h1.loc["placement", "est"] == pytest.approx((w["B0-mnar"] - w["B0-m0b"]).sum() / w["B4-full"].sum())
+    lg = np.log1p(h1["e5_est"])
+    assert lg["total"] == pytest.approx(lg["amount"] + lg["structure"] + lg["placement"])
+    assert 0 < h1.loc["placement", "top1_share"] < 1
