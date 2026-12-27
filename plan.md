@@ -3651,8 +3651,38 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   validation loss between epochs 50 and 100; the other four by epoch 50. (2) Simulated on the curves, patience 8 stops
   within 2% of the best validation loss for SAITS, GRU-D, DMM and ChannelTokenFormer, not always for BRITS and CSDI.
   (3) Seeds 0 and 1 give truth-scored WQL within 3% (relative) of each other for every control except CSDI and DMM,
-  whose samples add their own noise. Decision 2 (window counts): Pushkar asked first for D1's loss-concentration and
-  precision check on R024's slims (below, when done).
+  whose samples add their own noise.
+- **Decision 2 input: D1's loss concentration and precision (2026-12-27; Pushkar: "complete D1 loss-concentration and
+  precision investigation first").** `scripts/s2_loss_concentration.py` on R024's T-fc slims of D1, D2, D5 and D11
+  (primary cells: M2a / M2b at b = 1, m = 30%, 3 seeds, 3 TSFMs, 21 cells per set, 1,000 windows; medians over cells;
+  tables in `results/v2/tables/S2/R027/loss_concentration/`). No series needed: the five estimands use the slims' losses
+  and target scales only.
+
+  | | D1 | D2 | D5 | D11 |
+  |---|---|---|---|---|
+  | Gini of the per-window A loss | 0.91 | 0.31 | 0.34 | 0.56 |
+  | share of Σ A in the top 1% / 5% of windows | 39% / 73% | 6% / 18% | 5% / 16% | 13% / 36% |
+  | share of Σ |D − C| in the top 1% / 5% | 49% / 82% | 15% / 37% | 9% / 28% | 27% / 60% |
+  | Spearman(A, target scale Σ|y|) | 0.88 | 0.55 | 0.52 | −0.41 |
+  | E1 placement, all windows / without the top 1% | +1.0% / +0.1% | +0.7% / +0.4% | +0.2% / 0.0% | +6.3% / +2.5% |
+  | MDE₈₀ at the pilot size: E1 (current) | 23.8% | 2.9% | 1.8% | 8.5% |
+  | E2 mean of (D − C)/A per window | 48.0% | 2.0% | 1.9% | 9.0% |
+  | E3 per-window WQL weights | 16.0% | 2.6% | 1.6% | 13.4% |
+  | E4 entities weighted equally | 18.5% | 2.7% | 1.8% | 8.0% |
+  | E5 geometric-mean ratio exp(mean log(D/C)) − 1 | 5.1% | 1.6% | 1.4% | 3.1% |
+
+  Reading: (1) D1's imprecision is concentration: ten of its 1,000 windows (flood hours; the loss tracks the flow,
+  Spearman 0.88) carry half of the placement difference, and dropping them moves the estimate from +1.0% to +0.1%.
+  (2) The scale-free geometric-mean estimand E5 is the most precise on every set (D1 4.7× smaller MDE than E1), and its
+  log form keeps H1's decomposition additive (log D/A = log B/A + log C/B + log D/C). (3) **But E5 is a different
+  estimand, not a more precise E1**: E1 and E5 have the same sign in only 33% (D1), 38% (D2), 33% (D11) and 81% (D5) of
+  cells; on D11, E1's interval excludes 0 in 57% of cells and E5's in 14%. The aggregate placement effect lives in the
+  few high-loss windows (H3's territory); the typical window shows little of it. Options for Pushkar: (a) E1 stays H1's
+  primary estimand and D1 runs ≈ 44,000–50,000 windows (+620–1,210 session-h; G2 item 3); (b) E1 primary at the
+  planned 5,000 windows with D1 labelled underpowered for placement; (c) either, plus E5 as a pre-declared secondary
+  estimand for every set, reported beside E1 with the top-1% share, because the two answer different questions.
+  Recommendation: (a) + (c): it keeps the pre-registered estimand, and the disagreement between the aggregate and the
+  typical window becomes a reported result instead of an analyst's choice.
   - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
     3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
     ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
