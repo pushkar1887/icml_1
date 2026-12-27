@@ -100,7 +100,7 @@ def project(w_s3, scen, model_scale=1.0):
     return out
 
 
-def d1_report(measured_rates: bool = True) -> None:
+def d1_report(measured_rates: bool = True, sizes=(5000, 10000, 44000, 50000)) -> None:
     """G2 decision 2 (Pushkar, 2026-12-27): D1 at 44,000-50,000 windows for the primary H1 experiments; the cost of
     extending the increase to D1's secondary T-fc experiments is computed separately, before any extension."""
     global unmeasured, tsicl
@@ -109,7 +109,7 @@ def d1_report(measured_rates: bool = True) -> None:
     d1 = U[(U.ds == "d01_camelsh") & U.kind.str.startswith("tfc")]
     print("D1 T-fc session-h by block (8 TSFM rates; T-fc models only), lean / full seeds:")
     rows = []
-    for w in (5000, 44000, 50000):
+    for w in sizes:
         for scen, lab in ((0, "lean"), (1, "full")):
             p = project({"d01_camelsh": w}, scen, 1.0)
             p = p[p.index.isin(d1.index)]
@@ -119,12 +119,12 @@ def d1_report(measured_rates: bool = True) -> None:
     print(t.round(1).to_string())
     print("\nincrement over 5,000 windows, primary block only (H1 primary):")
     for scen in ("lean", "full"):
-        for w in (44000, 50000):
+        for w in sizes[1:]:
             print(f"  {scen} {w}: +{t.loc['primary m30', (scen, w)] - t.loc['primary m30', (scen, 5000)]:.0f} session-h")
     sec = [b for b in t.index if b != "primary m30"]
     print("increment if every secondary T-fc block also took the increase:")
     for scen in ("lean", "full"):
-        for w in (44000, 50000):
+        for w in sizes[1:]:
             print(f"  {scen} {w}: +{(t.loc[sec, (scen, w)] - t.loc[sec, (scen, 5000)]).sum():.0f} session-h")
 
 
