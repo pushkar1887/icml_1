@@ -106,86 +106,72 @@ def test_pooled_and_h1c_count_one_row_per_set():
     assert s2.precision_h1c(h1, h2).cells_pilot.item() == 4
 
 
-def strata(tmp_path, ds, origins, H=4, entities=(0,)):
+def strata(tmp_path, ds, origins, H=4, L=16, entities=(0,)):
     w = pd.DataFrame([(e, o) for e in entities for o in origins], columns=["entity", "origin"])
-    return agg.tail_strata(ds, str(tmp_path), w, H)
+    return agg.tail_strata(ds, str(tmp_path), w, H, L=L)
 
 
-def test_tail_stratum_is_a_property_of_the_window(tmp_path):
+def test_tail_option_b_is_a_property_of_the_window(tmp_path):
+    """H3 option (b) (§19 2026-12-27): context-standardised excursions against calibration percentiles of the same
+    statistic; a window's stratum does not depend on how many windows are scored."""
     rng = np.random.default_rng(0)
-    y = rng.normal(size=2000).astype(np.float32).astype(float)
-    y[1500:1504] = 10.
-    y[1600:1604] = [-10., 10., 0., 0.]
-    agg.io.save_series([y], tmp_path / "d09_weather.parquet",
-                       {"entities": ["T"], "split_index": {"calibration": [0, 1000]}})
-    w = y[:1000].reshape(250, 4)
-    hi, lo = agg.tail_thresholds(str(tmp_path), "d09_weather", 4)[0]
-    assert hi == pytest.approx(np.nanpercentile(w.max(axis=1), 95))
-    assert lo == pytest.approx(np.nanpercentile(w.min(axis=1), 5))
-    few = strata(tmp_path, "d09_weather", range(1000, 1520, 4))
-    more = strata(tmp_path, "d09_weather", range(1000, 1999 - 4, 2))
+    y = rng.normal(size=3000)
+    y[2000:2004] = 10.0
+    y[2100:2104] = [-10.0, 10.0, 0.0, 0.0]
+    agg.io.save_series([y], tmp_path / "d09_weather.parquet", {"entities": ["T"], "split_index": {"calibration": [0, 1500]}})
+    up, lo = agg._excursions(y[:1500], np.arange(16, 1500 - 4 + 1, 4), 16, 4)
+    thr = agg.tail_thresholds(str(tmp_path), "d09_weather", 16, 4)[""]
+    assert thr == pytest.approx((np.percentile(up[np.isfinite(up)], 95), np.percentile(lo[np.isfinite(lo)], 5)))
+    few = strata(tmp_path, "d09_weather", range(1600, 2400, 4))
+    more = strata(tmp_path, "d09_weather", range(1600, 2990, 2))
     assert more.loc[few.index].equals(few)
-    assert more.loc[(0, 1500)] == "upper" and more.loc[(0, 1600)] == "both"
-    assert (few == "upper").sum() != int(np.ceil(0.05 * len(few)))  # not the rank rule
+    assert more.loc[(0, 2000)] == "upper" and more.loc[(0, 2100)] == "both"
 
 
-def test_tail_windows_need_half_their_points_and_twenty_windows(tmp_path, capsys):
-    y = np.zeros(400)
-    y[:80:4] = 100.           # 20 windows with one finite point (100): all dropped
-    y[1:80:4] = y[2:80:4] = y[3:80:4] = np.nan
-    y[80:] = np.tile(np.arange(4.), 80)
-    short = np.full(400, 50.)
-    short[40:] = np.nan       # 10 usable windows: pooled thresholds
-    agg.io.save_series([y, short], tmp_path / "d09_weather.parquet",
-                       {"entities": ["a", "b"], "split_index": {"calibration": [0, 400]}})
-    own, pooled = agg.tail_thresholds(str(tmp_path), "d09_weather", 4)
-    assert own == (3., 0.)
-    assert pooled == (50., 0.)
-    assert "dataset-level tail thresholds" in capsys.readouterr().err
+def test_tail_option_b_ignores_level_and_scale_drift(tmp_path):
+    """The level rule turned every window of a trending series into an event (R027: D10 stock 100%); (b) does not."""
+    rng = np.random.default_rng(1)
+    y = rng.normal(size=4000)
+    drift = y.copy()
+    drift[1500:] = 1000.0 + 50.0 * y[1500:]  # the scored period at another level and scale
+    for name, series in (("d09_weather", y), ("d11_pemsbay", drift)):
+        agg.io.save_series([series], tmp_path / f"{name}.parquet",
+                           {"entities": ["T"], "split_index": {"calibration": [0, 1500]}})
+    origins = range(1600, 3990, 4)  # contexts entirely inside the scored period
+    a, b = strata(tmp_path, "d09_weather", origins), strata(tmp_path, "d11_pemsbay", origins)
+    assert a.equals(b)
+    assert 0.0 < (b == "upper").mean() < 0.15
 
 
-def test_tail_spans_grouped_cgm_and_skab(tmp_path):
-    base = np.tile(np.arange(4.), 50)
-    for ds, names, meta in (
-            ("d08_ett", ["ETTh1/OT", "ETTm1/OT"],
-             {"split_index": {"ETTh1": {"calibration": [0, 100]}, "ETTm1": {"calibration": [100, 200]}}}),
-            ("d07_cgm", ["test/S1", "calibration/S2"], {"split_index": {}}),
-            ("d12_skab", ["anomaly-free/P", "anomaly-free/Q", "valve1/0/Q", "valve1/0/P"], {})):
-        ys = [base * (i + 1) for i in range(len(names))]
-        ys[0] = np.r_[base[:140], base[140:] * 1000]  # beyond d07's first 70%
-        agg.io.save_series(ys, tmp_path / f"{ds}.parquet", {"entities": names, **meta})
-    d = str(tmp_path)
-    assert agg.tail_thresholds(d, "d08_ett@ETTh1", 4) == [(3., 0.), (6., 0.)]
-    assert agg.tail_thresholds(d, "d07_cgm", 4) == [(3., 0.), (6., 0.)]
-    skab = agg.tail_thresholds(d, "d12_skab", 4)
-    assert skab[2] == skab[1] == (6., 0.)  # valve1/0/Q from anomaly-free/Q
-    assert skab[3] == skab[0]
+def test_tail_option_b_groups_and_calibration_sources(tmp_path):
+    rng = np.random.default_rng(2)
+    seg = lambda n: rng.normal(size=n)  # noqa: E731
+    agg.io.save_series([seg(400), seg(400) * 30], tmp_path / "d08_ett.parquet",
+                       {"entities": ["ETTh1/OT", "ETTm1/OT"],
+                        "split_index": {"ETTh1": {"calibration": [0, 300]}, "ETTm1": {"calibration": [0, 300]}}})
+    assert set(agg.tail_thresholds(str(tmp_path), "d08_ett@ETTh1", 16, 4)) == {"ETTh1", "ETTm1"}
+    names = ["anomaly-free/P", "anomaly-free/Q", "valve1/0/P", "valve1/0/Q"]
+    agg.io.save_series([seg(400) for _ in names], tmp_path / "d12_skab.parquet", {"entities": names})
+    assert set(agg.tail_thresholds(str(tmp_path), "d12_skab", 16, 4)) == {""}  # sensors pooled (scale-free)
+    sep = ["calibration/a", "calibration/b", "test/c"]
+    agg.io.save_series([seg(200), seg(200), np.full(200, 5.0)], tmp_path / "d06_sepsis.parquet",
+                       {"entities": sep, "entity_split": {"calibration": sep[:2], "test": sep[2:]}})
+    out = strata(tmp_path, "d06_sepsis", [20, 40], entities=(2,))  # constant test patient: no excursion
+    assert out.tolist() == ["ordinary", "ordinary"]
 
 
-def test_tail_sepsis_uses_calibration_patients_for_everyone(tmp_path, capsys):
-    cal = [np.tile(np.arange(4.), 30), np.tile(np.arange(4.) + 10, 30)]
-    test = [np.tile([-1., 0., 0., 50.], 30)]
-    names = ["calibration/a", "calibration/b", "test/c"]
-    agg.io.save_series(cal + test, tmp_path / "d06_sepsis.parquet",
-                       {"entities": names, "entity_split": {"calibration": names[:2], "test": names[2:]}})
-    thr = agg.tail_thresholds(str(tmp_path), "d06_sepsis", 4)
-    assert thr == [(13., 0.)] * 3
-    out = strata(tmp_path, "d06_sepsis", [0, 4], entities=(2,))
-    assert out.tolist() == ["both", "both"]
-    assert capsys.readouterr().err == ""
-
-
-def test_tail_holdout_takes_parent_thresholds_and_unknown_layout_ranks(tmp_path, capsys):
-    low, high = np.tile(np.arange(4.), 30), np.tile(np.arange(4.) * 100, 30)
-    agg.io.save_series([low], tmp_path / "d02_aqs.parquet", {"entities": ["s"], "split_index": {"calibration": [0, 120]}})
-    agg.io.save_series([high], tmp_path / "d02_aqs_holdout.parquet",
-                       {"entities": ["s"], "split_index": {"calibration": [0, 120]}})
-    assert agg.tail_thresholds(str(tmp_path), "d02_aqs_holdout", 4) == [(3., 0.)]
+def test_tail_option_b_holdout_parent_and_unknown_layout(tmp_path, capsys):
+    rng = np.random.default_rng(3)
+    agg.io.save_series([rng.normal(size=600)], tmp_path / "d02_aqs.parquet",
+                       {"entities": ["s"], "split_index": {"calibration": [0, 600]}})
+    agg.io.save_series([rng.normal(size=300) * 100], tmp_path / "d02_aqs_holdout.parquet",
+                       {"entities": ["s"], "split_index": {"calibration": [0, 100]}})
+    assert agg.tail_thresholds(str(tmp_path), "d02_aqs_holdout", 16, 4) == agg.tail_thresholds(str(tmp_path), "d02_aqs", 16, 4)
     agg.io.save_series([np.arange(400.)], tmp_path / "d99_new.parquet", {"entities": ["s"]})
     capsys.readouterr()
-    out = strata(tmp_path, "d99_new", range(0, 400, 4))
+    out = strata(tmp_path, "d99_new", range(16, 396, 4))
     assert (out == "upper").sum() == 5 and (out == "lower").sum() == 5
-    assert "d99_new: no calibration period" in capsys.readouterr().err
+    assert "d99_new: no calibration windows" in capsys.readouterr().err
 
 
 def test_runner_output_with_shared_and_leak_units(tmp_path, monkeypatch):

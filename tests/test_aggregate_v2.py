@@ -73,7 +73,7 @@ def test_h3_requires_distinct_shared_time_events(tmp_path, monkeypatch):
              "origin": t, "mask": mask, "arm": arm, "pl_0.90": loss}
             for e in range(30) for t in (10, 11, 100) for arm, loss in (("B0-mnar", 2.), ("B0-m0", 1.))]
 
-    def synthetic_strata(ds, data_dir, windows, horizon):
+    def synthetic_strata(ds, data_dir, windows, horizon, L=None):
         w = windows[["entity", "origin"]].drop_duplicates()
         return pd.Series(np.where(w.origin < 100, "upper", "ordinary"),
                          index=pd.MultiIndex.from_frame(w), name="stratum")
@@ -96,7 +96,7 @@ def test_h3_subgroup_rows_take_the_whole_set_strata(tmp_path, monkeypatch):
             for e in ents for t in (10, 50, 100) for arm, loss in (("B0-mnar", 2.), ("B0-m0", 1.))]
     seen = []
 
-    def synthetic_strata(name, data_dir, windows, horizon):
+    def synthetic_strata(name, data_dir, windows, horizon, L=None):
         seen.append(name)
         w = windows[["entity", "origin"]].drop_duplicates()
         return pd.Series(np.where(w.origin == 10, "upper", "ordinary"), index=pd.MultiIndex.from_frame(w), name="stratum")

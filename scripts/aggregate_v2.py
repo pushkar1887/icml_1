@@ -13,9 +13,10 @@ across models within a family = dataset × mechanism tag × arm contrast; a CI c
              under M0b the placement row is the placebo.
 * ``h3``     hidden-tail contrast per direction: relative increase of the 0.9 pinball (up; 0.1 for down; both for
              polar) on upper (lower) windows vs ordinary windows, D vs B (primary) and D vs C; window-level exclusive
-             strata: upper / lower = the window's max / min lies beyond the entity's calibration-period 95th / 5th
-             percentile of non-overlapping length-H window maxima / minima, so a window's stratum does not depend on
-             how many windows are scored (``tail_strata``); event counts.
+             strata (H3 option (b), §19 2026-12-27): upper / lower = the window's max / min minus its own context's
+             recorded median, over the context's IQR, beyond the 95th / 5th percentile of the same statistic over
+             calibration windows; a property of the window alone, free of level and scale drift (``tail_strata``);
+             event counts.
 * ``h12``    MC: G = (L_A − L_B)|MNAR − (L_A − L_B)|M0 with A = target alone, B = + informative channels, relative to
              L_A|MNAR; direct comparisons B vs shuffled / shifted / irrelevant (each: L_control − L_B over L_B);
              the M4b and M4 conditions vs B.
@@ -420,55 +421,92 @@ def h1_table(fc: pd.DataFrame, taus, geom: dict, names_of, rng) -> pd.DataFrame:
 
 
 # --- T-fc: H3 hidden tail ----------------------------------------------------------------------------------------------
-def _window_extremes(y: np.ndarray, H: int) -> tuple[np.ndarray, np.ndarray]:
-    """Maxima and minima of the non-overlapping length-H windows from the start of ``y`` with >= 50% finite points."""
-    n = len(y) // H
-    w = np.asarray(y[: n * H], float).reshape(n, H)
-    ok = np.isfinite(w)
-    w = np.where(ok, w, np.nan)[ok.mean(axis=1) >= 0.5]
-    return np.nanmax(w, axis=1), np.nanmin(w, axis=1)
+CAL_WINDOWS_PER_SERIES = 2000  # calibration windows per series (evenly spaced; D1 has ~9,000 per gauge)
+
+
+def _excursions(y: np.ndarray, origins: np.ndarray, L: int, H: int) -> tuple[np.ndarray, np.ndarray]:
+    """H3 option (b) (§19 2026-12-27): for windows [o, o + H) of ``y``, (max - m) / s and (min - m) / s, where m and s
+    are the median and interquartile range of the recorded (finite) values of the window's own context [o - L, o)
+    (s = the context sd when the IQR is 0, 1 when that is 0 too). Level- and scale-free, so a drift between the
+    calibration and scored periods does not turn every window into an event. NaN with < 8 recorded context points or
+    no finite target point."""
+    import warnings
+
+    y = np.asarray(y, float)
+    origins = np.asarray(origins, int)
+    if origins.size == 0:
+        return np.array([]), np.array([])
+    ctx = np.lib.stride_tricks.sliding_window_view(y, L)[origins - L]
+    tgt = np.lib.stride_tricks.sliding_window_view(y, H)[origins]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        med = np.nanmedian(ctx, axis=1)
+        q75, q25 = np.nanpercentile(ctx, [75, 25], axis=1)
+        sd = np.nanstd(ctx, axis=1)
+        mx, mn = np.nanmax(tgt, axis=1), np.nanmin(tgt, axis=1)
+    scale = np.where(q75 - q25 > 0, q75 - q25, np.where(sd > 0, sd, 1.0))
+    ok = (np.isfinite(ctx).sum(axis=1) >= 8) & np.isfinite(tgt).any(axis=1)
+    return np.where(ok, (mx - med) / scale, np.nan), np.where(ok, (mn - med) / scale, np.nan)
+
+
+def _tail_group(base: str, name: str) -> str:
+    """Calibration windows are pooled per group (the statistic is scale-free): D8 per resolution, D10 per source."""
+    return name.split("/")[0] if base == "d08_ett" or base.startswith("d10_") else ""
 
 
 @lru_cache(maxsize=8)
-def tail_thresholds(data_dir: str, ds: str, H: int, share: float = 0.05, min_windows: int = 20) -> list:
-    """Per entity (upper, lower) thresholds: the (1 - share) percentile of its calibration window maxima and the
-    share percentile of the minima. With fewer than ``min_windows`` windows, and for every D6 patient (test patients
-    have no calibration period), the thresholds pool all calibration windows of the dataset. None: no thresholds."""
+def tail_thresholds(data_dir: str, ds: str, L: int, H: int, share: float = 0.05, min_windows: int = 20) -> dict:
+    """{group: (upper, lower)}: the (1 - share) and share percentiles of the excursion statistics (``_excursions``)
+    over the group's calibration windows (non-overlapping, stride H, at most ``CAL_WINDOWS_PER_SERIES`` per series;
+    calibration periods as ``calibration_series``). A group with fewer than ``min_windows`` windows has no entry."""
     base = ds.split(":")[0].split("@")[0]
-    empty = (np.array([]), np.array([]))
-    ext = [empty if x is None else _window_extremes(x, H) for x in calibration_series(data_dir, base)]
+    _, names = _series(data_dir, base)
+    cal = calibration_series(data_dir, base)
+    names = [str(n) for n in (names or range(len(cal)))]
+    seen, pooled = set(), {}
+    for x, name in zip(cal, names):
+        if x is None or id(x) in seen:  # D12 maps one anomaly-free recording to several test entities
+            continue
+        seen.add(id(x))
+        o = np.arange(L, len(x) - H + 1, H)
+        if o.size > CAL_WINDOWS_PER_SERIES:
+            o = o[np.linspace(0, o.size - 1, CAL_WINDOWS_PER_SERIES).astype(int)]
+        up, lo = _excursions(x, o, L, H)
+        keep = np.isfinite(up)
+        g = pooled.setdefault(_tail_group(base, name), ([], []))
+        g[0].append(up[keep])
+        g[1].append(lo[keep])
+    out = {}
+    for g, (ups, los) in pooled.items():
+        up, lo = np.concatenate(ups or [np.array([])]), np.concatenate(los or [np.array([])])
+        if up.size >= min_windows:
+            out[g] = (float(np.percentile(up, 100 * (1 - share))), float(np.percentile(lo, 100 * share)))
+    return out
 
-    def cut(mx, mn):
-        if mx.size < min_windows:
-            return None
-        return float(np.nanpercentile(mx, 100 * (1 - share))), float(np.nanpercentile(mn, 100 * share))
 
-    own = [None] * len(ext) if base == "d06_sepsis" else [cut(*x) for x in ext]
-    if any(t is None for t in own):
-        pooled = cut(*(np.concatenate([x[k] for x in ext] or [np.array([])]) for k in (0, 1)))
-        if base != "d06_sepsis" and pooled is not None:
-            _warn(f"{base}: {sum(t is None for t in own)} entities have < {min_windows} calibration windows; "
-                  "using dataset-level tail thresholds")
-        own = [pooled if t is None else t for t in own]
-    return own
-
-
-def tail_strata(ds: str, data_dir: str, windows: pd.DataFrame, H: int, share: float = 0.05) -> pd.Series:
-    """Exclusive window-level strata (plan.md §7.1): upper / lower / both / ordinary. A window is upper (lower) if
-    its maximum (minimum) is beyond the entity's calibration-period threshold (``tail_thresholds``), a property of the
-    window alone. A set with no calibration period falls back to the top / bottom ``share`` of the entity's scored
-    windows, with a warning."""
-    ys, _ = _series(data_dir, ds)
+def tail_strata(ds: str, data_dir: str, windows: pd.DataFrame, H: int, share: float = 0.05, L: int = 512) -> pd.Series:
+    """Exclusive window-level strata (plan.md §7.1): upper / lower / both / ordinary. H3 option (b) (§19 2026-12-27): a
+    window is upper (lower) if its context-standardised excursion (``_excursions``, on the series itself, not the
+    mask) passes its group's calibration threshold (``tail_thresholds``): a property of the window alone, free of
+    level and scale drift. A window whose context has < 8 recorded points is ordinary. A group with no calibration
+    windows falls back to the top / bottom ``share`` of the entity's scored windows, with a warning."""
+    ys, names = _series(data_dir, ds)
+    base = ds.split(":")[0].split("@")[0]
+    names = [str(n) for n in (names or range(len(ys)))]
     w = windows[["entity", "origin"]].drop_duplicates().sort_values(["entity", "origin"])
-    mx = np.array([np.nanmax(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
-    mn = np.array([np.nanmin(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
-    thr = tail_thresholds(data_dir, ds, H, share)
-    cut = np.array([thr[int(e)] or (np.nan, np.nan) for e in w.entity], float).reshape(-1, 2)
-    up, lo = mx > cut[:, 0], mn < cut[:, 1]
+    up_x, lo_x = np.full(len(w), np.nan), np.full(len(w), np.nan)
+    for e, idx in w.groupby("entity").indices.items():
+        up_x[idx], lo_x[idx] = _excursions(ys[int(e)], w.origin.to_numpy()[idx], L, H)
+    thr = tail_thresholds(data_dir, ds, L, H, share)
+    cut = np.array([thr.get(_tail_group(base, names[int(e)]), (np.nan, np.nan)) for e in w.entity], float).reshape(-1, 2)
+    with np.errstate(invalid="ignore"):
+        up, lo = up_x > cut[:, 0], lo_x < cut[:, 1]
     rank = np.isnan(cut[:, 0])
     if rank.any():
-        _warn(f"{ds}: no calibration period for {w.entity[rank].nunique()} entities; tail strata by rank over the "
+        _warn(f"{ds}: no calibration windows for {w.entity[rank].nunique()} entities; tail strata by rank over the "
               "scored windows")
+        mx = np.array([np.nanmax(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
+        mn = np.array([np.nanmin(ys[e][o : o + H]) for e, o in zip(w.entity, w.origin)])
         g = w.assign(mx=mx, mn=mn).groupby("entity")
         k = np.ceil(share * g["mx"].transform("size"))
         up = np.where(rank, g["mx"].rank(method="first", ascending=False) <= k, up)
@@ -528,7 +566,8 @@ def h3_table(fc: pd.DataFrame, data_dir: str, geom: dict, names_of, rng, *, elig
         parent = ds.split(":", 1)[0]
         if (parent, task) not in strata_by_ds:
             eligible = universe[(universe.dataset == parent) & (universe.task == task)]
-            strata_by_ds[parent, task] = tail_strata(parent, data_dir, eligible, geom.get(parent, (L, H))[1])
+            pL, pH = geom.get(parent, (L, H))
+            strata_by_ds[parent, task] = tail_strata(parent, data_dir, eligible, pH, L=pL)
         strata = strata_by_ds[parent, task]
         for tau, tail in (("0.90", "upper"), ("0.10", "lower")):
             if (fam == "up" and tail == "lower") or (fam == "down" and tail == "upper"):
