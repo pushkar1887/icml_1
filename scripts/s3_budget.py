@@ -73,6 +73,10 @@ def window_factor(ds, w_s3):
 measured = {"chronos2": 3.9, "timesfm2.5": 8.3, "tirex": 11.1}
 unmeasured = {"moirai2": 0.3 * 3.9, "sundial": 11.5 * 3.9, "t0": 0.95 * 3.9, "chronos3s": 5.3 * 3.9}
 tsicl = 5.0 * 3.9  # T-now only (V1)
+# R027 block C measured the five on D11 (L 512, H 12; GPU-s per 1,000 window-arms, T-fc; TS-ICL T-now): use them with
+# --measured (results/v2/tables/S2/R027/block_c_cost.csv)
+R027_RATES = {"moirai2": 1.37, "sundial": 39.8, "t0": 4.23, "chronos3s": 17.5}
+R027_TSICL = 16.0
 s3 = sum(measured.values())
 
 
@@ -95,6 +99,38 @@ def project(w_s3, scen, model_scale=1.0):
     out["s3_gpu_h"] = out.gpu_s * out.f / 3600
     return out
 
+
+def d1_report(measured_rates: bool = True) -> None:
+    """G2 decision 2 (Pushkar, 2026-12-27): D1 at 44,000-50,000 windows for the primary H1 experiments; the cost of
+    extending the increase to D1's secondary T-fc experiments is computed separately, before any extension."""
+    global unmeasured, tsicl
+    if measured_rates:
+        unmeasured, tsicl = dict(R027_RATES), R027_TSICL
+    d1 = U[(U.ds == "d01_camelsh") & U.kind.str.startswith("tfc")]
+    print("D1 T-fc session-h by block (8 TSFM rates; T-fc models only), lean / full seeds:")
+    rows = []
+    for w in (5000, 44000, 50000):
+        for scen, lab in ((0, "lean"), (1, "full")):
+            p = project({"d01_camelsh": w}, scen, 1.0)
+            p = p[p.index.isin(d1.index)]
+            for blk, g in p.groupby("block"):
+                rows.append({"windows": w, "grid": lab, "block": blk, "session_h": g.s3_gpu_h.sum() / 2 * 1.05})
+    t = pd.DataFrame(rows).pivot_table(index="block", columns=["grid", "windows"], values="session_h", aggfunc="sum")
+    print(t.round(1).to_string())
+    print("\nincrement over 5,000 windows, primary block only (H1 primary):")
+    for scen in ("lean", "full"):
+        for w in (44000, 50000):
+            print(f"  {scen} {w}: +{t.loc['primary m30', (scen, w)] - t.loc['primary m30', (scen, 5000)]:.0f} session-h")
+    sec = [b for b in t.index if b != "primary m30"]
+    print("increment if every secondary T-fc block also took the increase:")
+    for scen in ("lean", "full"):
+        for w in (44000, 50000):
+            print(f"  {scen} {w}: +{(t.loc[sec, (scen, w)] - t.loc[sec, (scen, 5000)]).sum():.0f} session-h")
+
+
+if __name__ == "__main__" and "--d1" in sys.argv:
+    d1_report()
+    sys.exit()
 
 if __name__ == "__main__":
     print("pilot GPU-h by block:\n", (U.groupby("block").gpu_s.sum() / 3600).round(2).to_string())
