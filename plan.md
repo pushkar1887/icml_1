@@ -3685,6 +3685,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   estimand for every set, reported beside E1 with the top-1% share, because the two answer different questions.
   Recommendation: (a) + (c): it keeps the pre-registered estimand, and the disagreement between the aggregate and the
   typical window becomes a reported result instead of an analyst's choice.
+  **Pushkar chose (a) + (c) and H3 option (b) (§19 2026-12-27).** Code: H3 option (b) in `aggregate_v2.tail_strata` (2dde952); E5 beside E1 in `aggregate_v2.h1_table` (`e5_est`, `e5_lo`, `e5_hi`, `e5_mde80`, `top1_share`; 8f8d95e). D1's 44,000–50,000 windows enter the S3 config with the §19 row that fixes S3's grid.
   - **Decisions on real outputs.** 8: the shared B4-full reaches every mask tag in 178 / 178 set × model cells.
     3: D10's full-set placement no longer equals the stock subgroup's (median relative difference 0.70; R024's raw
     ratio: 3·10⁻⁶). 6: pooled tables hold at most 4 Tier B sets (D8 via ETTm1, D9, D11, D12) and 7 Tier R sets
