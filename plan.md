@@ -2740,7 +2740,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | R025 | 2026-12-25 | V2 S2 | Delivered-vs-read check of the known-future input (D0-VAR, ρ = 0.5 / 0.9): horizon block permuted in the window / swapped between windows; Chronos-2, t0, Moirai 2.0 | Kaggle A1–A3, T4×2 | done: Chronos-2 and t0 read the horizon (0.2–0.7σ moves at ρ = 0.9); Moirai 2.0 bit-identical under permutation, 0.003–0.006σ under swap (scaler only) → its known-future arm switched off |
 | R026 | 2026-12-25 | V2 S2 | Timing smoke of the six trained controls (SAITS, BRITS, CSDI, GRU-D, DMM, ChannelTokenFormer) on D11 | Kaggle A4, T4×2 | attempts 1–2 failed (env lookup; peak-memory call before CUDA init); attempt 3: 5 of 6 end to end, DMM inference out of memory (fixed); BRITS 250 s/epoch, CSDI 4.3 s/window; S3 control grid projects to ≈ 920 session-h (estimate, G2 item) |
 | R026b | 2026-12-25 | V2 S2 | DMM rerun with the sampling fix; BRITS at batch 64 and CSDI at inference batch 128 (same D11 windows) | Kaggle A4, T4×2 | complete, 12/12 phases: DMM end to end (0.24 s/window, 1.1 GiB); BRITS 0.53× per epoch at batch 64; CSDI unchanged at batch 128 (4.35 s/window); projection ≈ 730 session-h with BRITS at 64, ≈ 920 at its default (G2) |
-| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | blocks A–D and E-compatibility done (1,781 / 1,781 units ok; L22, matched targets exact); blocks A–E done (DMM D12 fixed and rerun; convergence: median 40.5 epochs, BRITS / CSDI not converged by 60); open: TabPFN-TS (editor run, Pushkar), the H3 threshold flag (Pushkar) |
+| R027 | 2026-12-26 | V2 S2 | S3 readiness check (G2 review): blocks A (Moirai 2.0, Sundial, t0, Chronos-3 small, TS-ICL, TabPFN-TS on all 12 sets, every arm, MC/MV), B (eight TSFMs on the six holdout / fresh files), C (timing), D (classical baselines), E (trained controls on five sets + convergence); L22 leakage check | Actions `prepare.yml` + Kaggle A1–A4 | **complete** 2026-12-28: 1,897 / 1,897 units ok (13 models and baselines incl. TabPFN-TS), L22 and matched targets exact; DMM D12 fixed; R027g curves in; decision 9 options logged |
 
 ### R000 — S0 pipeline dry run on synthetic data (laptop, CPU)
 - Date / stage / who: 2026-12-03 / S0 / Claude
@@ -3655,6 +3655,30 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   within 2% of the best validation loss for SAITS, GRU-D, DMM and ChannelTokenFormer, not always for BRITS and CSDI.
   (3) Seeds 0 and 1 give truth-scored WQL within 3% (relative) of each other for every control except CSDI and DMM,
   whose samples add their own noise.
+  **R027g results (2026-12-28; 24 / 24 units, 80 / 80 phases ok, 39 GPU-h; `controls_curves.csv`,
+  `controls_curves_summary.csv`).** Best epoch (median, max over fits): BRITS 78–83 (99), CSDI 93–98 (99: still
+  improving at 100), SAITS 50–69 (99), GRU-D 29 (35), DMM 16–19 (31), ChannelTokenFormer 18 (26). Simulated on the
+  curves, gap of the stopped model to the best validation loss: patience 8 median 0.0–1.8%, worst 8.6% (SAITS
+  two-sided) and 7.3% (BRITS two-sided); patience 10 worst 7.3%; **patience 15 reaches the best in every fit but one
+  (SAITS two-sided, 1.2%)**. A 60-epoch cap costs BRITS 7.5% median (23% worst), CSDI 1.7–2.2% (4.3%), SAITS up to
+  13.6%. Seeds 0 vs 1, truth-scored WQL: below 1% for GRU-D, BRITS causal, CSDI and ChannelTokenFormer on D2; but
+  SAITS causal 20–34%, CSDI causal on D11 36%, DMM causal on D2 20%, ChannelTokenFormer on D11 9%, BRITS two-sided
+  4–5%. Prediction check: (1) BRITS and CSDI best in 50–100: held; "the other four by 50": wrong for SAITS. (2) patience
+  8 within 2% for SAITS, GRU-D, DMM, CTF: held except SAITS (8.6%). (3) seeds within 3% except CSDI and DMM: wrong
+  (SAITS, CTF and BRITS two-sided also exceed it). Cost at patience 15, ≤ 100 epochs (median epochs run: BRITS 92–94,
+  CSDI 100, SAITS 62–84, GRU-D 44, DMM 31–34, CTF 34): 12.3 GPU-h per cell (BRITS 6.6, CSDI 4.1, DMM 0.7, GRU-D 0.5,
+  SAITS 0.4), ≈ 1,860 session-h for 288 cells before the search. **Options for decision 9:** max 100 epochs (CSDI may
+  take more), patience 15; keep 3 training seeds (seed spread is large for SAITS, DMM, CSDI); checkpoint reuse that
+  changes no estimand: one checkpoint per (set, direction, training seed) for every test-mask seed and both tasks, the
+  best search trial's weights kept as that seed's model (one fit saved per search), the search on one training seed
+  per (set, family) with its best settings reused for the other two; the two-sided model cannot reuse the causal one
+  (fixed window width).
+- **TabPFN-TS (2026-12-28, version 5, started by Pushkar in the editor):** 116 / 116 units ok, 4.35 GPU-h, peak 1.8
+  GiB; smoke on D1 passes (L6 4.8e-6, repeat / batch order / cross-GPU 0, 1.0 windows/s, ν 0.032 bf16-like); L22 exactly 0
+  in scope; matched targets 0 mismatches (with all 13 models: 0 of 6,876 cells). Non-finite T-now rows only on empty or
+  one-point contexts (D1 stress mask 64; D6 19–26 per arm, 24 two-sided), its declared `min_recorded = 2`. Prediction 9
+  is closed: the API push cannot read the secret, the editor run can. **R027 is complete: every model and data file
+  S3 uses passed.**
 - **Decision 2 input: D1's loss concentration and precision (2026-12-27; Pushkar: "complete D1 loss-concentration and
   precision investigation first").** `scripts/s2_loss_concentration.py` on R024's T-fc slims of D1, D2, D5 and D11
   (primary cells: M2a / M2b at b = 1, m = 30%, 3 seeds, 3 TSFMs, 21 cells per set, 1,000 windows; medians over cells;
