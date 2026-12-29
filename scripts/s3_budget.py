@@ -57,9 +57,12 @@ def block(tag):
 U["block"] = U.tag.map(block)
 pilot_seeds = U.groupby(["ds", "block"]).seed.nunique()
 
-# S3 seeds per block: (lean, full)
-S3_SEEDS = {"primary m30": (5, 5), "secondary m10": (5, 5), "b=1.5 anchors": (3, 5),
-            "other mechanisms": (1, 5), "b sweep": (1, 3), "durations": (1, 3)}
+# S3 mask seeds per block: (lean, full). G2 decision 12 (Pushkar, 2026-12-30): at most 3 mask seeds on every block
+# ("keep both 3 only"); G2's projection used S3_SEEDS_G2.
+S3_SEEDS = {"primary m30": (3, 3), "secondary m10": (3, 3), "b=1.5 anchors": (3, 3),
+            "other mechanisms": (1, 3), "b sweep": (1, 3), "durations": (1, 3)}
+S3_SEEDS_G2 = {"primary m30": (5, 5), "secondary m10": (5, 5), "b=1.5 anchors": (3, 5),
+               "other mechanisms": (1, 5), "b sweep": (1, 3), "durations": (1, 3)}
 PILOT_W = {"d01_camelsh": 1000, "d02_aqs": 1000, "d05_penmanshiel": 1000, "d11_pemsbay": 1000}
 
 
@@ -127,6 +130,28 @@ def d1_report(measured_rates: bool = True, sizes=(5000, 10000, 44000, 50000)) ->
         for w in sizes[1:]:
             print(f"  {scen} {w}: +{(t.loc[sec, (scen, w)] - t.loc[sec, (scen, 5000)]).sum():.0f} session-h")
 
+
+def decided_report() -> None:
+    """The grid G2 fixed: R027's measured rates, 5,000 windows or the cap, D1 10,000 on the primary block only
+    (decisions 2 and 2b), mask seeds S3_SEEDS (decision 12) against G2's S3_SEEDS_G2. TSFMs only."""
+    global unmeasured, tsicl, S3_SEEDS
+    unmeasured, tsicl = dict(R027_RATES), R027_TSICL
+    decided = S3_SEEDS
+    for name, seeds in (("3 mask seeds (decided)", decided), ("G2 seeds (3-5)", S3_SEEDS_G2)):
+        S3_SEEDS = seeds
+        for scen, lab in ((0, "lean"), (1, "full")):
+            base = project({}, scen, 1.0)
+            d1 = project({"d01_camelsh": 10000}, scen, 1.0)
+            prim = (base.ds == "d01_camelsh") & (base.block == "primary m30") & base.kind.str.startswith("tfc")
+            gpu = base.s3_gpu_h.sum() + d1.loc[prim, "s3_gpu_h"].sum() - base.loc[prim, "s3_gpu_h"].sum()
+            pb = base[base.block == "primary m30"].s3_gpu_h.sum() + d1.loc[prim, "s3_gpu_h"].sum() - base.loc[prim, "s3_gpu_h"].sum()
+            print(f"[{name}] [{lab}] S3 TSFM {gpu / 2 * 1.05:,.0f} session-h (primary block {pb / 2 * 1.05:,.0f})")
+    S3_SEEDS = decided
+
+
+if __name__ == "__main__" and "--decided" in sys.argv:
+    decided_report()
+    sys.exit()
 
 if __name__ == "__main__" and "--d1" in sys.argv:
     d1_report()
