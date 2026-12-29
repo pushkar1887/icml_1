@@ -44,17 +44,34 @@ def safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._=-]+", "__", s)
 
 
-def count_gpus() -> int:
-    """GPUs visible to this machine, without importing torch (nvidia-smi -L)."""
+def visible_gpus() -> list[int]:
+    """Physical ids of the GPUs this process may use, without importing torch.
+
+    ``nvidia-smi -L`` lists every GPU in the machine and ignores CUDA_VISIBLE_DEVICES. On a shared server
+    (8 GPUs, ``CUDA_VISIBLE_DEVICES=2``) that made the smoke test try ``cuda:1`` and would have made
+    ``run_units`` start one worker on each of the 8 GPUs. So CUDA_VISIBLE_DEVICES, when set, is the list;
+    an empty value means no GPU. Only integer ids are accepted (a UUID list raises).
+    """
     if os.environ.get("MNARFM_FORCE_CPU"):
-        return 0
+        return []
+    env = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if env is not None:
+        items = [s.strip() for s in env.split(",") if s.strip()]
+        if not all(s.isdigit() for s in items):
+            raise ValueError(f"CUDA_VISIBLE_DEVICES={env!r}: use integer GPU ids")
+        return [int(s) for s in items]
     if shutil.which("nvidia-smi") is None:
-        return 0
+        return []
     try:
         out = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
-        return 0
-    return sum(1 for line in out.splitlines() if line.startswith("GPU "))
+        return []
+    return list(range(sum(1 for line in out.splitlines() if line.startswith("GPU "))))
+
+
+def count_gpus() -> int:
+    """Number of GPUs this process may use (see visible_gpus)."""
+    return len(visible_gpus())
 
 
 def _resolve(spec: str):
@@ -145,8 +162,9 @@ def run_units(units: list[Unit], task_spec: str, out_dir: str | Path, n_gpus: in
     out_dir = Path(out_dir)
     pending = [u for u in units if not u.out_path(out_dir).exists()]
     pending.sort(key=lambda u: -u.cost)  # longest first: better balance across the two GPUs
-    n = count_gpus() if n_gpus is None else n_gpus
-    gpus: list[int | None] = list(range(n)) if n > 0 else [None]
+    vis = visible_gpus()
+    n = len(vis) if n_gpus is None else min(n_gpus, len(vis))
+    gpus: list[int | None] = list(vis[:n]) if n > 0 else [None]
     if not pending:
         return {"total": len(units), "skipped": len(units), "queued": 0, "workers": 0}
     ctx = mp.get_context("spawn")
