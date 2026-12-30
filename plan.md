@@ -2182,7 +2182,7 @@ credential):
 - **Google Drive:** rclone binary in `MNAR_IC/bin/`; `rclone config` → remote `gdrive`, type drive, scope
   **`drive.file`** (rclone sees only the files it uploaded, not the rest of the Drive), headless sign-in (run the
   printed `rclone authorize` command on the AnyDesk PC). Config in `MNAR_IC/secrets/rclone.conf` (mode 600;
-  `RCLONE_CONFIG` exported in the venv's activate script).
+  `RCLONE_CONFIG` and `RCLONE_CACHE_DIR=MNAR_IC/cache/rclone` exported in the venv's activate script **before** the first `rclone config`, so nothing is written to the account's home directory).
 - Then `server_publish.py setup --raw-remote gdrive:MNAR_IC/raw` checks the worktree, token mode and remote.
 - Residual risk: the shared account's owner can read both files. The token is limited to this repository and
   expires; the Drive scope is limited to rclone's own uploads; anything pushed lands on `server-results`, not `main`.
