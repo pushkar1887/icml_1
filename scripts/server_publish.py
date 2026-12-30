@@ -306,8 +306,11 @@ def cmd_setup(a) -> None:
         else:
             sh("git", "worktree", "add", "-b", BRANCH, wt, "origin/main", cwd=ROOT)
     print("records worktree:", wt)
-    read_token(token_path())
+    token = read_token(token_path())
     print("token file: ok (mode 600)")
+    if api("GET", f"https://api.github.com/repos/{REPO}", token) is None:
+        raise SystemExit(f"GitHub does not accept the token for {REPO}: check its repository access")
+    print(f"token: accepted by GitHub for {REPO} (write access is tested by the first publish)")
     print("rclone:", sh("rclone", "version", check=False).splitlines()[:1] or "NOT FOUND")
     if a.raw_remote:
         sh("rclone", "lsd", a.raw_remote.split(":")[0] + ":")
