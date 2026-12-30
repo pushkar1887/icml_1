@@ -16,3 +16,14 @@ jobs:
           cache: pip
       - run: pip install -e ".[dev]"
       - run: pytest -o addopts="" -q --durations=5
+
+  server-branch:
+    # The lab server pushes only run records to this branch (plan.md §12.4): nothing outside results/v2/server/.
+    if: github.ref == 'refs/heads/server-results'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python scripts/server_publish.py check-branch --base origin/main

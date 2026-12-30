@@ -23,7 +23,14 @@ from pathlib import Path
 import pandas as pd
 
 
-def slim(out_dirs: list[str], run_id: str, dest: str, log_dirs: list[str] | None = None) -> dict:
+def safe(name: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_." else "-" for c in name).replace("__", "_-")
+
+
+def slim(out_dirs: list[str], run_id: str, dest: str, log_dirs: list[str] | None = None,
+         by_model: bool = False) -> dict:
+    """``by_model``: one ``part-slim-<model>.parquet`` per model in each group (``aggregate_v2.load`` reads any
+    ``part-*.parquet``), so one D1 file stays far below a Release asset's 2 GB at S3's 10,000 windows."""
     groups: dict[tuple[str, str], list[pd.DataFrame]] = defaultdict(list)
     manifest = {"run_id": run_id, "files": defaultdict(int), "rows_in": defaultdict(int), "rows_out": {}, "logs": []}
     files = sorted({f.resolve() for p in out_dirs for f in (Path(p) / run_id).glob("*/part-*.parquet")})
@@ -47,11 +54,15 @@ def slim(out_dirs: list[str], run_id: str, dest: str, log_dirs: list[str] | None
         out = root / f"slim_{family}_{ds.replace('@', '-')}"
         out.mkdir(parents=True, exist_ok=True)
         df = pd.concat(xs, ignore_index=True)
-        df.to_parquet(out / "part-slim.parquet", compression="zstd", index=False)
+        for model, x in (df.groupby("model", sort=True) if by_model else [(None, df)]):
+            name = "part-slim.parquet" if model is None else f"part-slim-{safe(str(model))}.parquet"
+            x.to_parquet(out / name, compression="zstd", index=False)
         manifest["rows_out"][f"{family}|{ds}"] = len(df)
+    seen: dict[str, int] = defaultdict(int)  # numbered across all dirs, so a second --out-dir's log is kept too
     for p in log_dirs if log_dirs is not None else out_dirs:  # the runner's own logs sit beside <run_id>/
         for name in ("runner_log.jsonl", "env.json"):
-            for i, src in enumerate(sorted(Path(p).rglob(name))):
+            for src in sorted(Path(p).rglob(name)):
+                i, seen[name] = seen[name], seen[name] + 1
                 tgt = Path(dest) / (name if i == 0 else f"{Path(name).stem}_{i}{Path(name).suffix}")
                 shutil.copyfile(src, tgt)
                 manifest["logs"].append(str(tgt.name))
@@ -66,8 +77,9 @@ def main():
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--dest", required=True)
     ap.add_argument("--log-dir", action="append", default=None, help="where runner_log.jsonl lives (default: --out-dir)")
+    ap.add_argument("--by-model", action="store_true", help="one part file per model (S3 Release assets)")
     a = ap.parse_args()
-    m = slim(a.out_dir, a.run_id, a.dest, a.log_dir)
+    m = slim(a.out_dir, a.run_id, a.dest, a.log_dir, a.by_model)
     print(json.dumps({k: m[k] for k in ("files", "rows_in")}, indent=1))
     print("groups written:", len(m["rows_out"]))
 
