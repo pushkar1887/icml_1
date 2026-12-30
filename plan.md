@@ -23,7 +23,7 @@
 | Hypotheses | Set **v3.1** (2026-12-14; v3 of 2026-12-13 plus the two-tier counting rule, H2c on all 12 sets and H13's Tier R holdouts): **H1** forecast decomposition, **H2** imputation distortion, **H3** hidden tail, **H4** mechanism (core); **H12** other channels, **H13** beyond the audited periods (scope); **H6** method (deferred). Each has univariate, multichannel and multivariate verdicts; high-value, low-value and two-tail MNAR are co-primary (§2) |
 | Execution horizon | **V2: S0 → S1 → S2 (pilot) → G2 → S3 → G3 → S4.** S1 (D0 only) can run beside S0. G2 reviews the pilot: feasibility, precision and cost, no hypothesis verdicts. G3 chooses the framing and the method after S3 (§11.1) |
 | Last updated | 2026-12-31 (lab-server results route: raw on Google Drive, slims as Release assets, records on branch `server-results`; `scripts/server_publish.py`, §12.4, §19). 2026-12-30 (R028: lab GPU server smoke; GPU discovery fix, §19). Earlier: 2026-12-26 (G2 decisions 1 and 3–8 logged in §19; R027 designed with its predictions in §20; L22 added to §5.4; code for decisions 5, 7, 8, the L22 / matched-target / memory / Moirai-prefix checks and the controls' generated training masks) |
-| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup (GitHub token, rclone Google Drive remote; §12.4). **Claude:** a first publish of R027 block A units run on the server (doubles as the cross-hardware check against Kaggle). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
+| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup is done (2026-12-31; Drive sign-in renews weekly, §12.4). **Claude:** a first publish of R027 block A units run on the server (doubles as the cross-hardware check against Kaggle). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). `research/reports/mnar_masking_literature_review.md` (how the 24 MNAR-relevant papers in `papers/` build MNAR data, the theorem behind each of our masks, reviewer attacks and answers; 2026-12-13, input to G2b §11.2 R18–R19). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -2184,6 +2184,12 @@ credential):
   printed `rclone authorize` command on the AnyDesk PC). Config in `MNAR_IC/secrets/rclone.conf` (mode 600;
   `RCLONE_CONFIG` and `RCLONE_CACHE_DIR=MNAR_IC/cache/rclone` exported in the venv's activate script **before** the first `rclone config`, so nothing is written to the account's home directory).
 - Then `server_publish.py setup --raw-remote gdrive:MNAR_IC/raw` checks the worktree, token mode and remote.
+- **Done 2026-12-31** (all checks passed, `gdrive:MNAR_IC/raw` created). rclone's shared Google client is being
+  retired, so the remote uses Pushkar's own OAuth client (Google Cloud project `mnar-rclone`, Desktop app, scope
+  `drive.file` only), left in **Testing** mode: Google cancels its sign-in every 7 days (first expiry ≈ 2027-01-06).
+  Before a publish after expiry: on the server `rclone config reconnect gdrive:` → web browser `n` → run the printed
+  `rclone authorize` line on the laptop (`D:\icml\data\tmp\rclone\rclone-v1.76.1-windows-amd64\`, kept for this)
+  → paste the result back. Publishing the app (Branding: homepage and privacy-policy links) would end the weekly step.
 - Residual risk: the shared account's owner can read both files. The token is limited to this repository and
   expires; the Drive scope is limited to rclone's own uploads; anything pushed lands on `server-results`, not `main`.
 
