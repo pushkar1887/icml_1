@@ -72,6 +72,7 @@ H1_ARMS = {"A": "B4-full", "B": "B0-m0", "C": "B0-m0b", "Cp": "B0-offedge", "D":
 BOUNDED_TAILS = {"d02_aqs": {"lower"}, "d04_wind": {"lower"}, "d07_cgm": {"upper", "lower"}}
 COHORT_KEYS = ["dataset", "task", "mask", "arm", "model"]
 FORECAST_KINDS = ("tfc", "tfcmc", "tfcmv", "tnow", "tnowmc", "tnowretro")  # other kinds (leak checks) are not scored
+LEAK_ONLY = ("inner_task", "pass", "n_rows", "max_dev", "in_scope", "ok")  # columns only L22 rows fill
 PRIMARY_VIEW = {"d08_ett": "ETTm1"}  # the view that stands for its dataset in pooled tables and the H1c count
 
 
@@ -176,15 +177,20 @@ def load(out_dirs, run_id, datasets=None) -> tuple[pd.DataFrame, pd.DataFrame]:
         x = pd.read_parquet(f)
         if x.empty:
             continue
-        kind = str(x.config_id.iloc[0]).split("|")[0]
-        if kind not in FORECAST_KINDS:
+        # kind per row, not from the first row: a slim holds every task of a family and set, and the L22 rows
+        # ("leak|...", not scored) sort first, so a first-row test dropped all T-now rows of R027's slims
+        kind = x.config_id.astype(str).str.split("|").str[0]
+        x = x.loc[kind.isin(FORECAST_KINDS)]
+        if x.empty:
             continue
+        x = x.drop(columns=[c for c in LEAK_ONLY if c in x and x[c].isna().all()])
         if "_shard" not in x:  # slim files (scripts/slim_v2.py) carry each row's shard
-            x["_shard"] = int(f.stem.removeprefix("part-"))
-        if kind.startswith("tfc"):
-            fc.append(x.drop(columns=[c for c in ("q",) if c in x]))
-        else:
-            now.append(x)
+            x = x.assign(_shard=int(f.stem.removeprefix("part-")))
+        is_fc = kind.loc[x.index].str.startswith("tfc")
+        if is_fc.any():
+            fc.append(x.loc[is_fc].drop(columns=[c for c in ("q",) if c in x]))
+        if (~is_fc).any():
+            now.append(x.loc[~is_fc])
     if not fc and not now:
         raise ValueError(f"No forecast or gap predictions found for {run_id} in {out_dirs}")
     cat = lambda xs: pd.concat(xs, ignore_index=True) if xs else pd.DataFrame()  # noqa: E731

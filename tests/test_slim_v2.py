@@ -129,3 +129,18 @@ def test_merge_replaces_one_sets_task_rows_only(tmp_path):
     assert rep.loc["tables/tnow", "dropped"] == 1 and rep.loc["tables/tnow", "added"] == 2
     assert pd.read_csv(dest / "tables" / "fallback_coverage.csv").shape == (1, 2)
     assert (dest / "tables" / "pooled.csv").exists() and (dest / "precision" / "precision_h1c.csv").exists()
+
+
+def test_load_keeps_tnow_rows_after_leak_rows(tmp_path):
+    """R029 finding: a slim mixes L22 rows ("leak|...", sorted first) with T-now rows; load must read kinds per row."""
+    d = tmp_path / "R9" / "slim_tnow_d01_camelsh"
+    d.mkdir(parents=True)
+    leak = pd.DataFrame({"config_id": "leak|d01_camelsh|M2a-up_b1_m30_s0|m", "model": "m", "mask": "M2a-up_b1_m30_s0",
+                         "arm": "full", "pass": "P1", "max_dev": 0.0, "in_scope": True, "ok": True, "_shard": 0}, index=[0])
+    now = pd.DataFrame({"config_id": "tnow|d01_camelsh|M2a-up_b1_m30_s0|m", "model": "m", "mask": "M2a-up_b1_m30_s0",
+                        "arm": "mnar", "entity": [0, 1], "onset": 5, "step": 0, "y": [1.0, 2.0],
+                        "q": [[0.5] * 9, [1.5] * 9], "_shard": 1})
+    pd.concat([leak, now], ignore_index=True).to_parquet(d / "part-slim.parquet", index=False)
+    fc, got = agg.load([str(tmp_path)], "R9")
+    assert fc.empty and len(got) == 2 and set(got.task) == {"tnow"}
+    assert not {"pass", "max_dev", "in_scope", "ok"} & set(got.columns)

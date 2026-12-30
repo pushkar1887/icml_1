@@ -252,6 +252,9 @@ def build(out_dirs: list[Path], run_id: str, batch: str, work: Path) -> tuple[di
                 shutil.copyfileobj(a, b)
         else:
             shutil.copyfile(src, rec / name)
+    for i, od in enumerate(out_dirs):  # GPU time per units file (scripts/server_run.sh), for the run's §20 entry
+        if (od / "timing.tsv").is_file():
+            shutil.copyfile(od / "timing.tsv", rec / f"timing_{i}.tsv")
     env_txt(rec / "env.txt")
     return m, rec, files
 

@@ -23,7 +23,7 @@
 | Hypotheses | Set **v3.1** (2026-12-14; v3 of 2026-12-13 plus the two-tier counting rule, H2c on all 12 sets and H13's Tier R holdouts): **H1** forecast decomposition, **H2** imputation distortion, **H3** hidden tail, **H4** mechanism (core); **H12** other channels, **H13** beyond the audited periods (scope); **H6** method (deferred). Each has univariate, multichannel and multivariate verdicts; high-value, low-value and two-tail MNAR are co-primary (§2) |
 | Execution horizon | **V2: S0 → S1 → S2 (pilot) → G2 → S3 → G3 → S4.** S1 (D0 only) can run beside S0. G2 reviews the pilot: feasibility, precision and cost, no hypothesis verdicts. G3 chooses the framing and the method after S3 (§11.1) |
 | Last updated | 2026-12-31 (lab-server results route: raw on Google Drive, slims as Release assets, records on branch `server-results`; `scripts/server_publish.py`, §12.4, §19). 2026-12-30 (R028: lab GPU server smoke; GPU discovery fix, §19). Earlier: 2026-12-26 (G2 decisions 1 and 3–8 logged in §19; R027 designed with its predictions in §20; L22 added to §5.4; code for decisions 5, 7, 8, the L22 / matched-target / memory / Moirai-prefix checks and the controls' generated training masks) |
-| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup is done (2026-12-31; Drive sign-in renews weekly, §12.4). **Claude:** a first publish of R027 block A units run on the server (doubles as the cross-hardware check against Kaggle). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
+| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup is done (2026-12-31; Drive sign-in renews weekly, §12.4). **Pushkar:** run R029 on the server (environments, run, publish; §20 R029). **Claude:** then fetch and compare (`hw_compare.py`). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). `research/reports/mnar_masking_literature_review.md` (how the 24 MNAR-relevant papers in `papers/` build MNAR data, the theorem behind each of our masks, reviewer attacks and answers; 2026-12-13, input to G2b §11.2 R18–R19). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -2190,6 +2190,10 @@ credential):
   Before a publish after expiry: on the server `rclone config reconnect gdrive:` → web browser `n` → run the printed
   `rclone authorize` line on the laptop (`D:\icml\data\tmp\rclone\rclone-v1.76.1-windows-amd64\`, kept for this)
   → paste the result back. Publishing the app (Branding: homepage and privacy-policy links) would end the weekly step.
+- **Running units on the server:** `bash scripts/server_env.sh <family> …` once per family (envs in `MNAR_IC/envs/`),
+  then `nohup bash scripts/server_run.sh <name> auto <family>:<units> … > ../logs/<name>.nohup 2>&1 &` from `icml/`
+  (one GPU, the one with most free memory; HOME and every cache inside `MNAR_IC`; outputs `MNAR_IC/runs/<name>/`,
+  GPU time in `timing.tsv`), then `server_publish.py publish`.
 - Residual risk: the shared account's owner can read both files. The token is limited to this repository and
   expires; the Drive scope is limited to rclone's own uploads; anything pushed lands on `server-results`, not `main`.
 
@@ -2721,6 +2725,7 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
 | 2026-12-30 | **Executors and the results route for S3 (Pushkar).** The laptop is the only git writer (code, configs, `plan.md`, tables); the lab server and Kaggle only run units. The server only runs `git pull` (public repo, no credentials stored on the shared account) and never edits code; fixes are made on the laptop and pulled. Each executor gets disjoint unit files, recorded in the run's §20 entry; raw outputs stay on the server (`runs/<run>/`); slims travel as `<run>_slims.tar.gz` with a `.sha256`: VS Code Download (to the AnyDesk PC, where VS Code runs) → AnyDesk file transfer → `D:\icml\data\tmp\<run>\` on the laptop, checksum verified before aggregation. Every §20 entry records time per executor: Kaggle session-h and server wall-clock GPU-h (shared GPU, measured) | The laptop cannot reach the server's port 22 directly (checked 2026-12-30), so there are two hops; one writer avoids the `plan.md` collision of 3450a6d / dfc2861; a token on the shared account could be read by its owner | Pushkar |
 | 2026-12-30 | **Lab GPU server added as a compute resource (§12.1); GPU discovery respects `CUDA_VISIBLE_DEVICES`** (`runner.visible_gpus`; `count_gpus` = its length; `run_units` starts one worker per listed physical id) | Pushkar was given access to a shared 8-GPU server. R028 showed `count_gpus` counted all 8 GPUs (`nvidia-smi -L` ignores `CUDA_VISIBLE_DEVICES`): the smoke tried `cuda:1` with one GPU visible, and `run_units` would have started a worker on every GPU, other users' included. Kaggle (variable unset) is unchanged; tests in `tests/test_visible_gpus.py` | Claude |
 | 2026-12-31 | **Lab-server results route (Pushkar), replacing the slim route and the "server pull-only, no credentials" part of the 2026-12-30 executors row.** Raw runner outputs → Google Drive (Pushkar's 2 TB account; rclone, scope `drive.file`; md5 checked on Drive after upload); slims → public Release `slims-<run>-<batch>`, one file per task family × set × model (`slim_v2.py --by-model`; `aggregate_v2.load` reads them unchanged, tested); records (manifest with sha256 and rows per slim, raw md5 list, runner logs, `env.txt` with commit, `pip freeze`, `nvidia-smi -L`) → branch `server-results`, only under `results/v2/server/`, pushed by the server with a repo-scoped token; the laptop stays the only writer of `main` and merges the branch after its CI path check. Unchanged from 2026-12-30: disjoint unit files per executor (now also checked: `fetch` fails if a unit appears in two batches) and time per executor in every §20 entry. Also fixed: `slim_v2` with several `--out-dir`s kept only the last runner log (numbering restarted per folder) | Pushkar, 2026-12-31: "put the raw in google, the slims in github releases, rest as you say"; slims at S3 size do not fit git (D1 ≈ 140–280 MB per model, the repo's limit is 50 MB per file) and the two-hop VS Code / AnyDesk transfer does not scale to S3; a token on the shared account is readable by its owner, so both credentials are scoped (one repository; rclone's own files) and pushes land off `main` | Pushkar |
+| 2026-12-31 | **(a) `aggregate_v2.load` reads each row's task kind, not the first row's** (+ test). A slim holds every task of a family and set; R027's L22 rows (`leak|…`, not scored) sort first, so `load` skipped every T-now slim file that held them: all T-now rows of R027's slims (TS-ICL: 0 read, 112,078 after the fix). Affected: R027's T-now aggregation and precision tables from slims (`s2_precision.py`). Not affected: R024 (no L22 rows yet), the pipeline checks (`s2_pipeline_check.py` reads runner output itself) and every G2 decision (T-fc or R024 based) [to verify: no decision used an R027 T-now table]. S3's slims carry L22 rows, so the fix is required before S3. **(b) Lab-server environments per model family** (`scripts/server_env.sh`, `MNAR_IC/envs/<family>`), mirroring the Kaggle launcher: same torch as the main venv (cu128), `-e icml[<family>]`, the same `--no-deps` extras; Chronos-2 and the classical baselines keep `icml/.venv` (R028). `scripts/server_run.sh` runs `family:units` pairs on one GPU with HOME and every cache inside `MNAR_IC`, and writes `timing.tsv` (GPU time per units file; publish copies it into the records). **(c) Hardware-mixing rule for S3:** a model may run on both executors only if R029 passes for it (`scripts/hw_compare.py`: identical coverage and non-finite pattern, every cell mean within 5·10⁻⁴ relative, one tenth of the smallest E1 MDE₈₀); otherwise each of its S3 cells runs on one executor | (a) found while building R029's comparison; (b) the families' pins clash (Sundial transformers 4.40.1, Chronos-3 transformers 5), as on Kaggle; Pushkar: work only inside `MNAR_IC`; (c) hardware must not add a difference an S3 verdict could pick up | Claude |
 
 ---
 
@@ -3793,3 +3798,37 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   would have launched 8 workers on the server. Fixed (§19 2026-12-30): `runner.visible_gpus`.
 - Verdict: **Chronos-2 runs correctly on the server**; the only failed check was the harness's GPU count, now fixed.
   Speed is a lower bound (shared GPU). Next: rerun the smoke on the fix commit (cross_gpu should read "skipped").
+
+### R029 — Cross-hardware check: R027's TSFM and classical units rerun on the lab server, compared with Kaggle
+- Date / stage / who: 2026-12-31 (designed) / V2 S2, before S3 / Claude designed and coded; Pushkar runs it on the
+  server. Why: S3 runs on Kaggle (T4) and the lab server (RTX PRO 6000 Blackwell) in parallel (§19 2026-12-30/31);
+  R028 compared Chronos-2's smoke only. This is the same comparison for every model S3 runs on both executors, plus
+  the first real test of the publish route (GitHub write access, Release upload, Drive upload).
+- Units: the eight R027 kernel files that ran on Kaggle at 7ab393e (`units/v2/R027_<model>.json`: chronos2 with the
+  four classical baselines 588, chronos3-small 232, moirai2 232, sundial 232, t0 246, timesfm25 36, tirex 36, ts-icl
+  179; 1,781 units, run id `R027_S2`, the same windows, masks and seeds). TabPFN-TS is left out (it stays on Kaggle
+  A1, licence token). Since 7ab393e, `src/` changed only in the controls and in GPU discovery, so the TSFM and task
+  code is the one Kaggle ran; package versions differ (server: `env.txt`; Kaggle: `env.json`) and are part of what
+  is tested. Reference: R027's Kaggle slims (`data/tmp/R027/slim_<model>`, laptop).
+- How: `server_env.sh chronos3 moirai sundial t0 timesfm tirex tsicl`; `server_run.sh r029 auto
+  chronos:… chronos3:… …` (one GPU, nohup); `server_publish.py publish --run-id R027_S2 --batch r029 --out-dir
+  ../runs/r029 --raw-remote gdrive:MNAR_IC/raw`; laptop: `server_publish.py fetch`, then `hw_compare.py --ref
+  data/tmp/R027/slim_<model> … --new data/tmp/R029/r029 --out results/v2/tables/S2/R029`.
+- **Law:** a unit's forecast is a function of (code, data, mask, seed); hardware may change it only by rounding.
+- **Prediction (written before any server output):**
+  1. Coverage: 1,781 / 1,781 units `ok`; every Kaggle row has its server row and back; the non-finite pattern is
+     identical (empty contexts only, as in R027).
+  2. Classical baselines (CPU, float64): row deviation ≤ 10⁻⁹, cell ≤ 10⁻¹².
+  3. fp32 TSFMs (Chronos-2, TiRex, TimesFM 2.5, Moirai 2.0, Chronos-3 small, TS-ICL, t0): different GPU kernels
+     (sm_120 vs sm_75) give row deviation p99 ≤ 10⁻⁴ and every cell within 10⁻⁴: all pass the 5·10⁻⁴ gate.
+     Main risk: cuDNN's TF32 default on post-Turing GPUs (convolutions), ≈ 10⁻³ relative per op.
+  4. Sundial (100 seeded flow-matching samples): passes like (3) if torch's CUDA generator gives the same stream on
+     both GPUs (Philox, expected); if not, row deviation at sampling noise (≈ 10⁻²) and cells ≈ 10⁻³ (fail). Low
+     confidence.
+  5. L22 on the server: every in-scope deviation exactly 0 (TimesFM 2.5 ≤ 2·10⁻³).
+  6. Cost: ≤ 2 wall-h on one shared GPU (Kaggle: ≈ 1.45 wall-h over the eight kernels on 2×T4); weights download
+     once into `MNAR_IC/cache/hf`.
+- Diagnostic ladder if a model fails: (i) coverage or non-finite mismatch → environment (compare `env.txt` with the
+  Kaggle `env.json`; a missing package fails units, not numbers); (ii) a cell shift → rerun that model with TF32 off
+  (`torch.backends.cudnn.allow_tf32 = False`, matmul precision "highest"); (iii) still failing → its S3 cells run on
+  one executor each (§19 2026-12-31 (c)).
