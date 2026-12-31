@@ -30,6 +30,9 @@ kaggle*.json
 *.key
 *.pem
 *token*.txt
+secrets/
+gh_token
+rclone.conf
 
 # Not part of this project (AGENTS.md)
 c/
