@@ -3841,3 +3841,6 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   Not a numerical result; prediction 1 waits for the Sundial rerun (only its 232 units; done units are skipped).
   Wall time per file (s): chronos2 854, chronos3-small 660, moirai2 312, t0 499, timesfm25 101, tirex 99, ts-icl 3,671
   (7 files 1.73 h; one worker on one shared GPU, against two T4 workers on Kaggle: ts-icl ≈ 5× Kaggle's 0.2 h).
+  Also from this pass: the records kept only the main venv's packages (`env.txt`); `server_run.sh` now writes each
+  family environment's package list (`env_<family>.txt`) and publish copies it, as rung (i) needs. The rerun passes all
+  eight files again: done units are skipped (short `timing.tsv` lines), so every family's list is recorded.

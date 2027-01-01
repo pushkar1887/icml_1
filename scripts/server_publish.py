@@ -255,6 +255,8 @@ def build(out_dirs: list[Path], run_id: str, batch: str, work: Path) -> tuple[di
     for i, od in enumerate(out_dirs):  # GPU time per units file (scripts/server_run.sh), for the run's §20 entry
         if (od / "timing.tsv").is_file():
             shutil.copyfile(od / "timing.tsv", rec / f"timing_{i}.tsv")
+        for e in sorted(od.glob("env_*.txt")):  # package list of each family environment (server_run.sh)
+            shutil.copyfile(e, rec / f"{e.stem}_{i}.txt")
     env_txt(rec / "env.txt")
     return m, rec, files
 

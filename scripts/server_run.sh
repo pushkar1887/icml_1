@@ -5,8 +5,8 @@
 #
 # <family> picks the Python environment (scripts/server_env.sh): chronos = icml/.venv, any other = MNAR_IC/envs/<family>.
 #
-# Outputs: MNAR_IC/runs/<name>/ (runner output, runner_log.jsonl, env.json, timing.tsv: one line per units file with
-# start, end, wall seconds, GPU, exit code); log: MNAR_IC/logs/<name>.log. Units already done are skipped, so a rerun
+# Outputs: MNAR_IC/runs/<name>/ (runner output, runner_log.jsonl, env.json, env_<family>.txt: that environment's
+# packages, timing.tsv: one line per units file with start, end, wall seconds, GPU, exit code); log: MNAR_IC/logs/<name>.log. Units already done are skipped, so a rerun
 # resumes. Start it with nohup so it survives closing VS Code (plan.md §12.4 shows the command).
 set -uo pipefail
 
@@ -52,6 +52,8 @@ for pair in "$@"; do
     fam="${pair%%:*}"; u="${pair#*:}"
     t0=$(date +%s); s0=$(date -u +%FT%TZ)
     echo "== $u ($fam)" | tee -a "$LOG"
+    if command -v uv >/dev/null; then uv pip freeze --python "$(pyof "$fam")" > "$OUT/env_$fam.txt" 2>/dev/null
+    else "$(pyof "$fam")" -m pip freeze > "$OUT/env_$fam.txt" 2>/dev/null; fi  # versions, for the diagnostic ladder
     "$(pyof "$fam")" scripts/run_units.py --units "$u" --out "$OUT" >> "$LOG" 2>&1
     rc=$?
     t1=$(date +%s)
