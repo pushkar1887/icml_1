@@ -40,6 +40,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+BASE = ROOT.parent  # MNAR_IC on the lab server
 REPO = "pushkar1887/icml_1"
 BRANCH = "server-results"
 FOLDER = "results/v2/server"
@@ -104,6 +105,31 @@ def overlap(dest: Path, run_id: str) -> list[tuple[str, int]]:
             if owner.setdefault(key, batch) != batch:
                 twice.add(key)
     return sorted(twice)
+
+
+def other_runs(out_dirs: list[Path], run_id: str) -> dict[str, int]:
+    """Part files per run-id folder in the out dirs other than ``run_id``. A publish covers one run id, so these need
+    their own publish (R029: 254 units of R027c_S2 sat beside the 1,527 of R027_S2)."""
+    n: dict[str, int] = {}
+    for od in out_dirs:
+        for d in sorted(p for p in od.iterdir() if p.is_dir() and p.name != run_id):
+            k = sum(1 for _ in d.glob("*/part-*.parquet"))
+            if k:
+                n[d.name] = n.get(d.name, 0) + k
+    return n
+
+
+def rclone(*args) -> list[str]:
+    """rclone from MNAR_IC/bin with MNAR_IC's own config and cache, whether or not the venv is active: the shared
+    account may hold another rclone and other configs outside MNAR_IC, which must never be used (plan.md §12.4)."""
+    return [str(BASE / "bin" / "rclone"), "--config", str(BASE / "secrets" / "rclone.conf"),
+            "--cache-dir", str(BASE / "cache" / "rclone"), *map(str, args)]
+
+
+def need_rclone() -> None:
+    for f in (BASE / "bin" / "rclone", BASE / "secrets" / "rclone.conf"):
+        if not f.is_file():
+            raise SystemExit(f"missing {f} (plan.md §12.4: rclone and its config live inside MNAR_IC)")
 
 
 def read_token(path: Path) -> str:
@@ -195,12 +221,13 @@ def upload(token: str, rel: dict, files: list[tuple[str, Path]]) -> None:
 def raw_to_drive(out_dirs: list[Path], run_id: str, batch: str, remote: str, rec: Path) -> list[dict]:
     """rclone copy each <out_dir>/<run_id> to <remote>/<run_id>/<batch>/<i>, then compare hashes (Drive keeps an
     md5 of every file, so the check reads no file back) and keep the remote md5 list in the records."""
+    need_rclone()
     rows = []
     for i, od in enumerate(out_dirs):
         src, dst = od / run_id, f"{remote.rstrip('/')}/{run_id}/{batch}/{i}"
-        sh("rclone", "copy", src, dst, "--transfers", "4", "--checkers", "8")
-        sh("rclone", "check", src, dst, "--one-way")  # exits non-zero on any missing file or hash mismatch
-        md5 = sh("rclone", "md5sum", dst)
+        sh(*rclone("copy", src, dst, "--transfers", "4", "--checkers", "8"))
+        sh(*rclone("check", src, dst, "--one-way"))  # exits non-zero on any missing file or hash mismatch
+        md5 = sh(*rclone("md5sum", dst))
         (rec / f"raw_md5_{i}.txt").write_text(md5, encoding="utf-8")
         rows.append({"out_dir_index": i, "remote": dst, "files": md5.count("\n"), "md5_list": f"raw_md5_{i}.txt"})
     return rows
@@ -269,6 +296,11 @@ def cmd_publish(a) -> None:
         raise SystemExit("give --raw-remote (Google Drive) or say --no-raw")
     work = Path(a.work or ROOT.parent / "cache" / "publish" / a.run_id / a.batch)
     out_dirs = [Path(p).resolve() for p in a.out_dir]
+    others = other_runs(out_dirs, a.run_id)
+    note = ("note: this publish covers " + a.run_id + " only; also in the out dir, each needing its own publish: "
+            + ", ".join(f"{r} ({k} units)" for r, k in others.items())) if others else ""
+    if note:
+        print(note, flush=True)
     tok = token_path()
     token = None if a.dry_run else read_token(tok)  # fail before any upload
     m, rec, files = build(out_dirs, a.run_id, a.batch, work)
@@ -300,6 +332,8 @@ def cmd_publish(a) -> None:
     git_push(wt, tok)
     print(f"published {a.run_id}/{a.batch}: {len(files)} slims, "
           f"{sum(r['files'] for r in m['raw']) if isinstance(m['raw'], list) else 0} raw files on Drive")
+    if note:
+        print(note)
 
 
 def cmd_setup(a) -> None:
@@ -316,9 +350,10 @@ def cmd_setup(a) -> None:
     if api("GET", f"https://api.github.com/repos/{REPO}", token) is None:
         raise SystemExit(f"GitHub does not accept the token for {REPO}: check its repository access")
     print(f"token: accepted by GitHub for {REPO} (write access is tested by the first publish)")
-    print("rclone:", sh("rclone", "version", check=False).splitlines()[:1] or "NOT FOUND")
+    need_rclone()
+    print("rclone:", sh(*rclone("version"), check=False).splitlines()[:1] or "NOT FOUND")
     if a.raw_remote:
-        sh("rclone", "lsd", a.raw_remote.split(":")[0] + ":")
+        sh(*rclone("lsd", a.raw_remote.split(":")[0] + ":"))
         print("rclone remote: ok")
 
 

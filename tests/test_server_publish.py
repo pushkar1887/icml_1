@@ -115,3 +115,25 @@ def test_token_file_must_be_private(tmp_path):
         pub.read_token(f)
     f.chmod(0o600)
     assert pub.read_token(f) == "dummy"
+
+
+def test_other_run_ids_in_the_out_dir_are_reported(tmp_path):
+    """R029: the out dir held R027_S2 and R027c_S2; a publish of one must name the other, not drop it silently."""
+    for rid, n in (("R1", 2), ("R1c", 3)):
+        for i in range(n):
+            (tmp_path / rid / f"cfg{i}").mkdir(parents=True)
+            (tmp_path / rid / f"cfg{i}" / "part-00000.parquet").write_bytes(b"x")
+    (tmp_path / "empty_dir").mkdir()
+    (tmp_path / "runner_log.jsonl").write_text("{}")
+    assert pub.other_runs([tmp_path], "R1") == {"R1c": 3}
+    assert pub.other_runs([tmp_path], "R1c") == {"R1": 2}
+
+
+def test_rclone_is_mnar_ics_own_binary_config_and_cache():
+    """Never an rclone or config from the shared account's home (the user's folder rule, plan.md §12.4)."""
+    cmd = pub.rclone("lsd", "gdrive:")
+    assert cmd[0] == str(pub.BASE / "bin" / "rclone")
+    assert cmd[cmd.index("--config") + 1] == str(pub.BASE / "secrets" / "rclone.conf")
+    assert cmd[cmd.index("--cache-dir") + 1] == str(pub.BASE / "cache" / "rclone")
+    assert cmd[-2:] == ["lsd", "gdrive:"]
+    assert pub.BASE == pub.ROOT.parent

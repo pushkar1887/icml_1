@@ -2194,7 +2194,13 @@ credential):
   then `nohup bash icml/scripts/server_run.sh <name> auto <family>:<units> … > logs/<name>.nohup 2>&1 &` from
   `MNAR_IC/` (the script changes into `icml/` itself; do not write `cd icml && nohup … & cd ..`: the `&` sends the
   `cd icml` to the background subshell, so the `cd ..` leaves the terminal in `/mnt/nvme1/adinath`) (one GPU, the one with most free memory; HOME and every cache inside `MNAR_IC`; outputs `MNAR_IC/runs/<name>/`,
-  GPU time in `timing.tsv`), then `server_publish.py publish`.
+  GPU time in `timing.tsv`), then `nohup /mnt/nvme1/adinath/MNAR_IC/icml/.venv/bin/python -u
+  /mnt/nvme1/adinath/MNAR_IC/icml/scripts/server_publish.py publish --run-id <id> --batch <b> --out-dir
+  /mnt/nvme1/adinath/MNAR_IC/runs/<name> --raw-remote gdrive:MNAR_IC/raw > /mnt/nvme1/adinath/MNAR_IC/logs/<log> 2>&1 &`,
+  one publish per run id in the out dir, one after the other (R029 held two; publish names any it leaves out).
+  Server commands use absolute paths and no `cd` (Pushkar, 2027-01-02). Publish calls rclone as
+  `MNAR_IC/bin/rclone --config MNAR_IC/secrets/rclone.conf`, so it never reaches another rclone or config on the
+  shared account, venv active or not.
 - Residual risk: the shared account's owner can read both files. The token is limited to this repository and
   expires; the Drive scope is limited to rclone's own uploads; anything pushed lands on `server-results`, not `main`.
 
@@ -3850,3 +3856,11 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   this time; all eight server GPUs are the same model, so the check stays server vs Kaggle). Sundial is ≈ 4× faster
   than on Kaggle (0.89 h), TS-ICL ≈ 5× slower: GPU-heavy models gain on the server, CPU-heavy ones do not [to check
   for S3: CPU threads per worker on the shared machine]. Next: publish (Pushkar), then fetch and compare (Claude).
+- **Correction (2027-01-02): two run ids.** The eight files hold `R027_S2` (1,527 units: blocks A, B, D) and
+  `R027c_S2` (254: block C; chronos3-small, moirai2, sundial and t0 58 each, ts-icl 22), each with its own seeds
+  (§20 R027); no two units share an output path. `slim_v2`, `server_publish.py` and `hw_compare.py` work on one run id,
+  so R029 is published and compared once per run id (`hw_compare.py --run-id R027_S2` and `--run-id R027c_S2`, out
+  `results/v2/tables/S2/R029/<run id>`). The first publish (`R027_S2`) started 2027-01-02 on the server; the check
+  before it: 1,781 `ok` lines, part files 1,527 under `R027_S2` (+ 254 under `R027c_S2`), raw 595 MB. Server CPU:
+  512 threads, load average ≈ 130 from other users (the TS-ICL slowness [to check]: torch's default CPU thread count
+  on a 512-thread machine per worker). Publish now names run ids it leaves out and calls only MNAR_IC's own rclone.
