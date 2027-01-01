@@ -1,0 +1,196 @@
+{
+ "run_id": "R027c_S2",
+ "files": {
+  "tfc": 144,
+  "tnow": 110
+ },
+ "rows_in": {
+  "tfc": 100728,
+  "tnow": 270905
+ },
+ "rows_out": {
+  "tfc|d06_sepsis": 36000,
+  "tfc|d08_ett@ETTm1": 28728,
+  "tfc|d11_pemsbay": 36000,
+  "tnow|d06_sepsis": 38430,
+  "tnow|d08_ett@ETTm1": 154895,
+  "tnow|d11_pemsbay": 77580
+ },
+ "assets": [
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-chronos3-small.parquet",
+   "size": 555651,
+   "sha256": "2edfd87bc97c7b32ab69200945973483b7a547447eb704028f341352aed5f791",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-moirai2.parquet",
+   "size": 560077,
+   "sha256": "218929bbf92ed02701e48016b762cba58f37bdacdd2a75eb57cbe40ebf21615d",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-sundial.parquet",
+   "size": 563934,
+   "sha256": "e5e1b0a4a2be93113b656a23bd0bf44a965282aec24c3416d43a9bad0fac3cc7",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-t0.parquet",
+   "size": 560803,
+   "sha256": "b50651a7e6f29a028d14df4b63d8bfa5a77bd29d8b1bffdbb187586911206a29",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-chronos3-small.parquet",
+   "size": 618227,
+   "sha256": "b5b960d41db8d2742c6af7b01b504d9efafa8619143eb3b7d23cc1a1ee0894f8",
+   "rows": 7182
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-moirai2.parquet",
+   "size": 619230,
+   "sha256": "8c54d2c6286275b9e1d5b9b4846313e3d111ea8c1d00f21e70f454d395b9e719",
+   "rows": 7182
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-sundial.parquet",
+   "size": 619630,
+   "sha256": "12ef3bec6d36dc068d1c41e4c7713d735c2565e69deafd185e0cfa68be859f35",
+   "rows": 7182
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-t0.parquet",
+   "size": 616447,
+   "sha256": "a78f4c068a4d55c9b16cdc56f6fdfb6cc5fcad77e2a9e32613b0033692c21f37",
+   "rows": 7182
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-chronos3-small.parquet",
+   "size": 664606,
+   "sha256": "8d5dc74f550710779d9cf2089b8f7b0b378dd2bcfb2c7d2d0a7f6614c5846a15",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-moirai2.parquet",
+   "size": 672528,
+   "sha256": "63d59d69a49bc0eb2bf2eaa3bad06a65120c41854450c022fb2998a110828289",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-sundial.parquet",
+   "size": 671504,
+   "sha256": "908a508bc4687fcba6f4b33286193a77fcb66146fffca85e5d00bfafe276ff54",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-t0.parquet",
+   "size": 669328,
+   "sha256": "142e74aada7fa71bf84ef1e3ed71251799d1614d61ceb0272148e5a965757693",
+   "rows": 9000
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-chronos3-small.parquet",
+   "size": 461870,
+   "sha256": "f7589d5dd6945bc3c875253719b779be93ff9f7b25c9a5d7c0bf48ee3e973dda",
+   "rows": 7686
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-moirai2.parquet",
+   "size": 460473,
+   "sha256": "1c669fb69c85fece15b0e08cef16b91b3e0887c75dad32244c4586d35ba6780c",
+   "rows": 7686
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-sundial.parquet",
+   "size": 452667,
+   "sha256": "f76fc2837f6027dab6ec1fc17352a606be7d2444cb653323a87e0a99ccaf72ae",
+   "rows": 7686
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-t0.parquet",
+   "size": 465041,
+   "sha256": "3dcc740ad1aae7e0af8d6b0c7e7f3b0d002f0a0bbf9bf064320033f049c4fcb1",
+   "rows": 7686
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-ts-icl.parquet",
+   "size": 460454,
+   "sha256": "f9064e8f280f05bb33f4997d9a60b1aa113139e36dbfdfae6d8525cf402b303e",
+   "rows": 7686
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-chronos3-small.parquet",
+   "size": 1697500,
+   "sha256": "a37cdd264dfc67b96355b5d6f06952002ae7f99eeb92875385bba034d12c8274",
+   "rows": 30979
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-moirai2.parquet",
+   "size": 1704459,
+   "sha256": "00a72ed9444b59b1117d9999f6c3119054e588cadc4846d9b8716583eb291902",
+   "rows": 30979
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-sundial.parquet",
+   "size": 1673692,
+   "sha256": "f124c634e69c128b2d82ffa3d4a3e65de7af345ebf5cc0dd2703df007980aa6f",
+   "rows": 30979
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-t0.parquet",
+   "size": 1691369,
+   "sha256": "ae48352f1f05be1bfbcf0fb95bba219a75d1c58095a6fb8671bc0147b42a6eb6",
+   "rows": 30979
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-ts-icl.parquet",
+   "size": 1692911,
+   "sha256": "45fe74567eb06ab5e96a9afb88ac4d554c2aca5e3a121c4bd0360eb9050fc787",
+   "rows": 30979
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-chronos3-small.parquet",
+   "size": 882713,
+   "sha256": "9e384bbeeff40063bc224b641151053c21247fb072ab793ba2a00a5fd4d0b63f",
+   "rows": 15516
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-moirai2.parquet",
+   "size": 889095,
+   "sha256": "cd7b285d443f006ff685f7ea5e24dfd1a36f22af43fa47a0ca0cc98ecde8924f",
+   "rows": 15516
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-sundial.parquet",
+   "size": 866447,
+   "sha256": "ac08e64a44ef59c206b55fcb7f5e1e07fbf12d8c7af5fd2cea753aa9690f7130",
+   "rows": 15516
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-t0.parquet",
+   "size": 884387,
+   "sha256": "b710cfcd893ece4db87310e00e8e61f8f1a789947423f528a6489c90009b3a78",
+   "rows": 15516
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-ts-icl.parquet",
+   "size": 883690,
+   "sha256": "3e4fb680d52cb26c8a2a6f0af6dc292ccca4bc57fc75f01bc8c1694086401047",
+   "rows": 15516
+  }
+ ],
+ "release_tag": "slims-R027c_S2-r029",
+ "batch": "r029",
+ "repo": "pushkar1887/icml_1",
+ "code_commit": "0953479776d98de25515c2589690359d518a8916",
+ "created_utc": "2027-01-01T20:23:06Z",
+ "raw": [
+  {
+   "out_dir_index": 0,
+   "remote": "gdrive:MNAR_IC/raw/R027c_S2/r029/0",
+   "files": 254,
+   "md5_list": "raw_md5_0.txt"
+  }
+ ]
+}
