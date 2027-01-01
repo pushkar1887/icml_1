@@ -2191,8 +2191,9 @@ credential):
   `rclone authorize` line on the laptop (`D:\icml\data\tmp\rclone\rclone-v1.76.1-windows-amd64\`, kept for this)
   → paste the result back. Publishing the app (Branding: homepage and privacy-policy links) would end the weekly step.
 - **Running units on the server:** `bash scripts/server_env.sh <family> …` once per family (envs in `MNAR_IC/envs/`),
-  then `nohup bash scripts/server_run.sh <name> auto <family>:<units> … > ../logs/<name>.nohup 2>&1 &` from `icml/`
-  (one GPU, the one with most free memory; HOME and every cache inside `MNAR_IC`; outputs `MNAR_IC/runs/<name>/`,
+  then `nohup bash icml/scripts/server_run.sh <name> auto <family>:<units> … > logs/<name>.nohup 2>&1 &` from
+  `MNAR_IC/` (the script changes into `icml/` itself; do not write `cd icml && nohup … & cd ..`: the `&` sends the
+  `cd icml` to the background subshell, so the `cd ..` leaves the terminal in `/mnt/nvme1/adinath`) (one GPU, the one with most free memory; HOME and every cache inside `MNAR_IC`; outputs `MNAR_IC/runs/<name>/`,
   GPU time in `timing.tsv`), then `server_publish.py publish`.
 - Residual risk: the shared account's owner can read both files. The token is limited to this repository and
   expires; the Drive scope is limited to rclone's own uploads; anything pushed lands on `server-results`, not `main`.
