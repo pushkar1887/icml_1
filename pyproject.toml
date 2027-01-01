@@ -29,8 +29,9 @@ tirex = ["torch>=2.2", "tirex-ts"]
 # replace Kaggle's stack); these are the imports of uni2ts.model.moirai2 (gluonts needs pandas < 3)
 moirai = ["einops>=0.7", "jaxtyping>=0.2.24", "gluonts>=0.16", "huggingface_hub>=0.23", "safetensors", "lightning>=2.0"]
 # sundial: remote code needs transformers==4.40.1 (model card), installed with --no-deps by the launcher
-# (its tokenizers<0.20 has no cp313 wheel; the launcher keeps a newer tokenizers and relaxes that one pin)
-sundial = ["huggingface_hub>=0.19.3,<1.0", "tokenizers>=0.19", "safetensors", "regex", "tqdm", "pyyaml", "filelock", "packaging", "requests"]
+# (its tokenizers<0.20 has no cp313 wheel; the launcher keeps a newer tokenizers and relaxes that one pin;
+# tokenizers 1.0 (2026-12-15) drops tokenizers.trainers, which transformers 4.40.1 imports: hence <1, R029)
+sundial = ["huggingface_hub>=0.19.3,<1.0", "tokenizers>=0.19,<1", "safetensors", "regex", "tqdm", "pyyaml", "filelock", "packaging", "requests"]
 t0 = ["tfc-t0[torch]>=0.6.1"]  # needs Python >= 3.11 (Kaggle has 3.13)
 # ts-icl: tsicl==0.2.1 itself is installed with --no-deps by the launcher (its torch<2.10 pin would replace
 # Kaggle's torch 2.11; sklearn/matplotlib/seaborn/dotenv pins are not on the import path); these are its imports

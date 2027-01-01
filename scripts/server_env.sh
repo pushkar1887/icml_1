@@ -33,7 +33,8 @@ echo "main venv: python $("$MAIN" -V 2>&1 | cut -d' ' -f2), torch $TORCH"
 RELAX_TOKENIZERS='import importlib.util, pathlib
 p = pathlib.Path(importlib.util.find_spec("transformers").submodule_search_locations[0]) / "dependency_versions_table.py"
 s = p.read_text(); n = s.replace("\"tokenizers>=0.19,<0.20\"", "\"tokenizers>=0.19\"")
-assert n != s, "tokenizers pin not found"; p.write_text(n); print("relaxed the tokenizers pin in", p)'
+if n == s: assert "\"tokenizers>=0.19\"" in s, "tokenizers pin not found"; print("tokenizers pin already relaxed")
+else: p.write_text(n); print("relaxed the tokenizers pin in", p)'
 
 for FAM in "$@"; do
     case "$FAM" in chronos3|moirai|sundial|t0|timesfm|tirex|tsicl) ;; *) echo "unknown family: $FAM"; exit 1;; esac
@@ -53,7 +54,8 @@ for FAM in "$@"; do
         $(command -v uv >/dev/null && echo --index-strategy unsafe-best-match)
     case "$FAM" in
         moirai) "${PIP[@]}" --no-deps uni2ts==2.0.0 ;;
-        sundial) "${PIP[@]}" --no-deps transformers==4.40.1; "$PY" -c "$RELAX_TOKENIZERS" ;;
+        sundial) "${PIP[@]}" --no-deps transformers==4.40.1; "$PY" -c "$RELAX_TOKENIZERS"
+                 "$PY" -c "import tokenizers, transformers.models.auto; print('sundial imports: transformers', transformers.__version__, 'tokenizers', tokenizers.__version__)" ;;
         tsicl) "${PIP[@]}" --no-deps tsicl==0.2.1 ;;
     esac
     "$PY" -c "import torch, mnarfm; print('$FAM ok: torch', torch.__version__, 'cuda', torch.cuda.is_available())"
