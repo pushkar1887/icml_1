@@ -1,0 +1,1942 @@
+{
+ "run_id": "R027_S2",
+ "files": {
+  "leak": 324,
+  "tfc": 532,
+  "tfcmc": 5,
+  "tfcmv": 4,
+  "tnow": 600,
+  "tnowmc": 10,
+  "tnowretro": 52
+ },
+ "rows_in": {
+  "leak": 2850,
+  "tfc": 134720,
+  "tfcmc": 2384,
+  "tfcmv": 13458,
+  "tnow": 720259,
+  "tnowmc": 4530,
+  "tnowretro": 29713
+ },
+ "rows_out": {
+  "tfc|d01_camelsh": 11264,
+  "tfc|d01_camelsh_post": 1120,
+  "tfc|d02_aqs": 9216,
+  "tfc|d02_aqs_holdout": 1120,
+  "tfc|d03_coops": 9728,
+  "tfc|d03_coops_holdout": 1120,
+  "tfc|d04_wind": 9216,
+  "tfc|d04_wind_holdout": 1120,
+  "tfc|d05_penmanshiel": 14954,
+  "tfc|d06_sepsis": 11264,
+  "tfc|d07_cgm": 9216,
+  "tfc|d08_ett@ETTh1": 11264,
+  "tfc|d08_ett@ETTm1": 11264,
+  "tfc|d09_weather": 12360,
+  "tfc|d09_weather_2025": 1120,
+  "tfc|d10_finance": 9216,
+  "tfc|d10_fx_fresh": 1120,
+  "tfc|d11_pemsbay": 12800,
+  "tfc|d12_skab": 12080,
+  "tnow|d01_camelsh": 64138,
+  "tnow|d01_camelsh_post": 1064,
+  "tnow|d02_aqs": 46817,
+  "tnow|d02_aqs_holdout": 928,
+  "tnow|d03_coops": 55133,
+  "tnow|d03_coops_holdout": 864,
+  "tnow|d04_wind": 47401,
+  "tnow|d04_wind_holdout": 952,
+  "tnow|d05_penmanshiel": 67057,
+  "tnow|d06_sepsis": 19014,
+  "tnow|d07_cgm": 34700,
+  "tnow|d08_ett@ETTh1": 61463,
+  "tnow|d08_ett@ETTm1": 99618,
+  "tnow|d09_weather": 85943,
+  "tnow|d09_weather_2025": 840,
+  "tnow|d10_finance": 62539,
+  "tnow|d10_fx_fresh": 912,
+  "tnow|d11_pemsbay": 34253,
+  "tnow|d12_skab": 73716
+ },
+ "assets": [
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-ar-kalman.parquet",
+   "size": 103844,
+   "sha256": "5228b79d8149d9b21abdd4403b76d0c5beb60e2051a8642760dec00e5401de3d",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-chronos3-small.parquet",
+   "size": 107677,
+   "sha256": "02369687c84b0e4e1b6143bc5f05e0fdc3ca5d2082fd0e938c6f4d3767bbf63d",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-locf.parquet",
+   "size": 90119,
+   "sha256": "1b86e83e66285858f4e8915b55851a41a25b2bb6452ddb44854309a133e9f925",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-moirai2.parquet",
+   "size": 110346,
+   "sha256": "f9e16dbce951e9cf90d5d15b3ed6743c556f61a9a5bd4cefe2eace4316ecf1e2",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-naive-gaussian.parquet",
+   "size": 105404,
+   "sha256": "946fe54d8ed5b47e7c06a15b387a47296a05fde7e8e84f107c4a844fc7a4bb42",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-seasonal-naive.parquet",
+   "size": 101231,
+   "sha256": "8e9b1394ac20a68e39a68e763147a6697b7192fc097cbea1cea4dfa46daf2909",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-sundial.parquet",
+   "size": 90628,
+   "sha256": "ac6580ae8c696c440db39ce7e80fdefef7cc920cb57c51f7173aba5130270dfb",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d01_camelsh__part-slim-t0.parquet",
+   "size": 99950,
+   "sha256": "29ddc95bebcb08463b2350da1e84e7ebdcbdf176474801993f3c7cb99bb95403",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-chronos2.parquet",
+   "size": 27074,
+   "sha256": "16438e27f450288db3ab005566a72f112a41ddc268f72da5e55994e3627a483f",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-chronos3-small.parquet",
+   "size": 26962,
+   "sha256": "f1d6c0e558be94b4424e364971eded6a7944af752e658ff0d70e058d303c00fa",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-moirai2.parquet",
+   "size": 27263,
+   "sha256": "04769610856f57ac0e72b0074b2c24d3ad3b53031f01a4de70333d8f1cdd1c54",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-sundial.parquet",
+   "size": 27166,
+   "sha256": "055836cf6b49c2f3b44d0b581c369ba66c0d63cedc9c2efc376a328105f6a7d0",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-t0.parquet",
+   "size": 26843,
+   "sha256": "99a19e66c9a42a1b2acaacae9236294639baf08df41096bddd2d471880ef5116",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-timesfm2.5.parquet",
+   "size": 26869,
+   "sha256": "eaa44e9a25133a5b22fdf47068b80fb86d92c84c51fd02ec2e5cf2255035a370",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d01_camelsh_post__part-slim-tirex.parquet",
+   "size": 27080,
+   "sha256": "34004cf5d5a5bdfcf5d8de29ecdf9d38ab1167324e1207a4f5b102688f6a59cd",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-ar-kalman.parquet",
+   "size": 93883,
+   "sha256": "406f405f1846d254264dc1448e9f2ddf73de56e9f2ffd907e9e37748a3386957",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-chronos3-small.parquet",
+   "size": 99289,
+   "sha256": "8137ff9cc81e8dac7edae3a3ab4aa340d604bee582ed9228658dd44e17638013",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-locf.parquet",
+   "size": 82007,
+   "sha256": "e228556d6a798614879b65010b5e6047cb63c75ace01dd979342f1e7e24754c2",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-moirai2.parquet",
+   "size": 98245,
+   "sha256": "5205ecd4ebc476953357311fb1d89123d0dce4812368c70e5e5c7772f4663ada",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-naive-gaussian.parquet",
+   "size": 92567,
+   "sha256": "621b737cc0260c88e6132b1f11e74c35bf03a08323dfa93aa64a44525064722e",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-seasonal-naive.parquet",
+   "size": 88534,
+   "sha256": "95e54accd1fecdc68b7ea133a4eb092309839b12352bf7c3c5633e8a72a2647d",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-sundial.parquet",
+   "size": 82685,
+   "sha256": "bb1380cabf87523ba8497c3bd66f70d52728a2615d8e8035a77c67bca200320c",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d02_aqs__part-slim-t0.parquet",
+   "size": 89827,
+   "sha256": "97f07a38cb01832cc5ba21a2c2df61b4a9a91df3686be51f5568fe7bca0dd155",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-chronos2.parquet",
+   "size": 27051,
+   "sha256": "2f7ecd97f37a6b6218813a4b76b1eebfc15472599ea7b96dfb1eff5930d5a0a0",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-chronos3-small.parquet",
+   "size": 27147,
+   "sha256": "c21e925fefd12882494d27036b4f404b29d6c1dca352d0a9e2eda56291a98327",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-moirai2.parquet",
+   "size": 26980,
+   "sha256": "7818682436848f1132559740c9b143e312d96dddffa9428b2f4b6065a222a1d1",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-sundial.parquet",
+   "size": 27124,
+   "sha256": "374df0210f3d35ef7a5f66bfe56841c607f27cb61695e52d9cd7dcbb00d8f6e3",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-t0.parquet",
+   "size": 26979,
+   "sha256": "6d7104b4277d1829c595b55cf31b4f633c407f00f43225adbf30e829243bad89",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-timesfm2.5.parquet",
+   "size": 26988,
+   "sha256": "26cab9c9cfff5a14d2056bb9056720eada21f34cc918375d51c76c5bb5656377",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d02_aqs_holdout__part-slim-tirex.parquet",
+   "size": 27014,
+   "sha256": "d37a4b817730c0eb6054c407768ac0c89373a5587bb0f1a02b00a36fa144690e",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-ar-kalman.parquet",
+   "size": 105055,
+   "sha256": "836d9f40809d9482878655d641cd514d3ca28b8aeefb5df2f8104228bec969d0",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-chronos3-small.parquet",
+   "size": 109194,
+   "sha256": "89d64fd8b1deee0c47c58ff722568765507d7ab921214d687e424e6230cb9eda",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-locf.parquet",
+   "size": 92252,
+   "sha256": "dc71d12f2bd54d687a7651ef5e38f3481ca6a20fa3afc3890f61c69a45094ad3",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-moirai2.parquet",
+   "size": 111953,
+   "sha256": "1b1c0c047164b628aaf77d4f348b40378d96a1d93cbdda88b38c09d0e5872a6e",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-naive-gaussian.parquet",
+   "size": 100059,
+   "sha256": "0320231a85036e159f163c5ec3da1e43a3b4e06ff7f52f76f74417589dd2c612",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-seasonal-naive.parquet",
+   "size": 102729,
+   "sha256": "36eb0c474e5b0bce6696e7993c9754cff9eac97e1f6ad82df01664521f7a4522",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-sundial.parquet",
+   "size": 92892,
+   "sha256": "183edb95e3d7f4d249ce37c5aca5d022ee3465b0d888a2298619c110d2ebd4f8",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d03_coops__part-slim-t0.parquet",
+   "size": 139107,
+   "sha256": "ed088d4ddecaa6c30c506c633f1a35c02a355749f7ced18c8e04950a44293a7a",
+   "rows": 1600
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-chronos2.parquet",
+   "size": 27990,
+   "sha256": "b104551e6d6acb69b64843a1fbed8a8387359be1edb313a11aa6b849f8e70a36",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-chronos3-small.parquet",
+   "size": 27944,
+   "sha256": "ac1d7b9c04fa4b18219a405a2369c4d288e41ca263c86c72be84f54c511de090",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-moirai2.parquet",
+   "size": 28140,
+   "sha256": "1c40571dfde11a8f23a95d0ebd7b2c0871e86b6025953b46f6ed0b4db575a6db",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-sundial.parquet",
+   "size": 28120,
+   "sha256": "fe26393d3f46be7d9a14ce6138b873e9251c6096679deee8581998d6735ab98a",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-t0.parquet",
+   "size": 27954,
+   "sha256": "44d596e7418dc5c1efe8e7db07a30360d44f0f4e80001e3cc42a2cadebd16b0d",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-timesfm2.5.parquet",
+   "size": 27990,
+   "sha256": "01fa40adabe2bc2499a20ad6eb4691b71163a88d36a2ac9f08de198d60c715e8",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d03_coops_holdout__part-slim-tirex.parquet",
+   "size": 28013,
+   "sha256": "8178900ca7eef07454c10dffa6bf2968ce104668a023758c3622cfb1ceb4de1b",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-ar-kalman.parquet",
+   "size": 94509,
+   "sha256": "4630bc1913764a39aa2a976988fcc1a358468f509b19aba3610b56138b17fd93",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-chronos3-small.parquet",
+   "size": 99089,
+   "sha256": "12f2f8d1865410bb7dde9a9a77f19d8cc118c705ade906de56fe7eee4cd1922e",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-locf.parquet",
+   "size": 82250,
+   "sha256": "b5c938057f159f161f058874b597236c365d0184de03eb820b257878971d9755",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-moirai2.parquet",
+   "size": 98295,
+   "sha256": "d426ddf3c7967c799329d223c748e58619a48554b508622f5dfdd3007d5664e0",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-naive-gaussian.parquet",
+   "size": 93035,
+   "sha256": "bd44206d613ed3587be0599fbf30c485a9d0eca9aff33b148bf9ef9344e5daa9",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-seasonal-naive.parquet",
+   "size": 89929,
+   "sha256": "5be4eea65d73c863bc04375fbdb88be94657ff28ffe6c06ffa1e975a64ba193b",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-sundial.parquet",
+   "size": 83920,
+   "sha256": "7c186461feb21a212f4301342e62bda31cfe74dffa83346ae67a967fb0a1a4a9",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d04_wind__part-slim-t0.parquet",
+   "size": 89520,
+   "sha256": "2ee11f9a8fd94bceb893392b919a59eac1b0685106fc549f9f9f59dc943dd76c",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-chronos2.parquet",
+   "size": 26918,
+   "sha256": "4ddc532d4e72c381dd73706f0488bd2d57c840417499b0d6658d26439ed45ec8",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-chronos3-small.parquet",
+   "size": 27089,
+   "sha256": "85d7adddd6a61cd2021f910f22b3dbc2f553d9ade4d94fc7d2011eed746bd776",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-moirai2.parquet",
+   "size": 27016,
+   "sha256": "7fa0f371af500c9e1a5ac248eb02942c7130091c05fe135476d70b0bf4c0f9cc",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-sundial.parquet",
+   "size": 27252,
+   "sha256": "4b4125e3ea6e28e792bc365288f34786693407429bce4729c5cf3f07760aba9c",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-t0.parquet",
+   "size": 26889,
+   "sha256": "019fa70ac0494746cb46b2c13a448db3a3b10715a645e97f0ccd727985603178",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-timesfm2.5.parquet",
+   "size": 26998,
+   "sha256": "46a37acbc66fc576f0458215e9cf267a9a65ac7ad4559695ed76231ff01e7437",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d04_wind_holdout__part-slim-tirex.parquet",
+   "size": 27036,
+   "sha256": "d9e35bbfb40f88d17d1c025dd419284716f2dc3be313d740fe914da6686e2108",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-ar-kalman.parquet",
+   "size": 95146,
+   "sha256": "e5a45d4bfd6806d87ca193aa8a9e3c132cbb128f0b7bc61aa3cc3299e5de80c1",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-chronos3-small.parquet",
+   "size": 101422,
+   "sha256": "3581d33ee8cd155cfc127ad11a4d8b04e4b9dd9b01032f1b9cb4fa888122ebae",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-locf.parquet",
+   "size": 83645,
+   "sha256": "72c5f2818aa5a91dea911b221f626a3d8715979c3b5859d51f0f5671942d3aff",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-moirai2.parquet",
+   "size": 102280,
+   "sha256": "639db764e82d6e2d6bbef535d779671df60fa4a015c26a81188c0018d6ac8ff1",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-naive-gaussian.parquet",
+   "size": 97293,
+   "sha256": "f3ffdf36375284e595f30e1778ff43fc5e3195a5b30af595fc44b2cbdf66a868",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-seasonal-naive.parquet",
+   "size": 97468,
+   "sha256": "53a8ef086be1aa6dcc48abc12a8ab7f015024fa779785c8ccb4f0b679f94e5f1",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-sundial.parquet",
+   "size": 83998,
+   "sha256": "79d6beef0d07f1bbf96fd4ad9a08b62ff5902994d246c7bdeecf23180361caa9",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d05_penmanshiel__part-slim-t0.parquet",
+   "size": 565727,
+   "sha256": "ea574158756fe9c4864baa47b1abe7237d7ce56489c1a33c69f108a3cd404a13",
+   "rows": 6826
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-ar-kalman.parquet",
+   "size": 85598,
+   "sha256": "aa93c0166e2bd8613cdc2ac3f2f68990d07dbd7f2c287b9c8a094a06ff1db370",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-chronos3-small.parquet",
+   "size": 92149,
+   "sha256": "cfb5e3a70755977d7c057c3bec4b2fc346864e7bcd6d4567c4e516635a40cb53",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-locf.parquet",
+   "size": 74540,
+   "sha256": "5e1debfa789774c4aa958d67b7a22b49fccba895be659a093a22788e7c4d326e",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-moirai2.parquet",
+   "size": 92596,
+   "sha256": "b7b31a7b520d00c402cb629febdb632895740bdd60dbd8101d9690677c23d4cf",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-naive-gaussian.parquet",
+   "size": 84795,
+   "sha256": "628fbfd278578a1f4662d8bb0ec089ae774c9090de459df350e6311c26ab9d17",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-seasonal-naive.parquet",
+   "size": 77534,
+   "sha256": "78e7b4608c64a4c3e094202f668e3f38cb837c49998738e6992ce8ad16597309",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-sundial.parquet",
+   "size": 77416,
+   "sha256": "3f6b0da1d0c86f35a862a4a869d1d863ead4d386d9e4741ca6bf532381497e1f",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d06_sepsis__part-slim-t0.parquet",
+   "size": 85047,
+   "sha256": "cbd43a8abefd436ced6414d5a5833b19744e7004c7bf6ddd84dbe79e498dbbb2",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-ar-kalman.parquet",
+   "size": 85052,
+   "sha256": "b15eb7ed7812c34174689a0a8ccef03523408d614af502980cb1c676c3c203f0",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-chronos3-small.parquet",
+   "size": 92799,
+   "sha256": "7ce13395735b05b79de415ce27ee22d484590890560a19e55012b0d1b638eb43",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-locf.parquet",
+   "size": 74149,
+   "sha256": "fd87a59a9c8b05241a429cd12df1ecfad74ebd7f9b11c080a41a720dc8bad096",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-moirai2.parquet",
+   "size": 93351,
+   "sha256": "d719410d0eb792f2bb289e9045eb4668813c044d7a52577719ba5ad4862c88c6",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-naive-gaussian.parquet",
+   "size": 85297,
+   "sha256": "d0d09011596060fc2cb958445e780fa07f66d606593f27a86dc8cae4a2a0ea24",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-seasonal-naive.parquet",
+   "size": 80524,
+   "sha256": "f34bb9f536b2ffd723f073426c81e15eba8da1a3ec458ea4a1c928029abf8202",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-sundial.parquet",
+   "size": 75968,
+   "sha256": "b33b9779f9015a4359eda65354397776df037602bd13eb7b1007a8da2da65fac",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d07_cgm__part-slim-t0.parquet",
+   "size": 84934,
+   "sha256": "87a178cf0edb5fe679ba83b8c52ad0560e93bb32142982f089243eca47e864f5",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-ar-kalman.parquet",
+   "size": 109269,
+   "sha256": "4e5c8bf6e0a5afa0dbaf7627f3b70d9eb27bfdb2fff235758cd4a0edab4c8d55",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-chronos3-small.parquet",
+   "size": 115379,
+   "sha256": "8eacd4497e846023d51db9413a392f7e142205bfe72a1f2e9f74f58d857a47be",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-locf.parquet",
+   "size": 97267,
+   "sha256": "34c595cde1f1401e3b87925f49c6e997cd26fa7ca5f6602f08d6323103ab281d",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-moirai2.parquet",
+   "size": 115470,
+   "sha256": "9866449e2004f0667fad7deb1b062547ef60611e0d89dda9514211ac54dc1898",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-naive-gaussian.parquet",
+   "size": 107682,
+   "sha256": "62760fb0cf957250e14a320d4b1655b14b5ed92a5e908257243832a7e8030ec8",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-seasonal-naive.parquet",
+   "size": 109298,
+   "sha256": "7491bf2df37bb3f202d6e436e1b0fcbf0f640920b202b07820b21e2db8158216",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-sundial.parquet",
+   "size": 98916,
+   "sha256": "f37e3ceb3bc1610d0656323289e64aae8194facfd9dec8f828ac2966087dc5ed",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTh1__part-slim-t0.parquet",
+   "size": 106110,
+   "sha256": "b4f2e1aa6195aac7325c11f872809f63fd5bd382b25d4680396181355e11fbdd",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-ar-kalman.parquet",
+   "size": 116117,
+   "sha256": "ca78f00b4536684d89f8c6bb11f4c89d92e74e81729800a9885b7ec913fda58c",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-chronos3-small.parquet",
+   "size": 120713,
+   "sha256": "9ccfb4a7edebccb746f41a00aa88dd1a670a01ff68cce4bfd16398007bf7adc1",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-locf.parquet",
+   "size": 102017,
+   "sha256": "01becef0d1517742e1212236be612473685f5ff1df30970ae7250f28b7845a4f",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-moirai2.parquet",
+   "size": 121759,
+   "sha256": "ad3c4752303529ebf4774901518b0045d3e89aeffb88e15a643d6c1f6f07dd66",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-naive-gaussian.parquet",
+   "size": 113427,
+   "sha256": "27328e8652efeff66bdf0b278be9ed028b652e0c49381d362076168ab64c483d",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-seasonal-naive.parquet",
+   "size": 116759,
+   "sha256": "7ad952139513ad41999b2d19c8e460f6c6478d27ede6f0660213fb47e08b461b",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-sundial.parquet",
+   "size": 102079,
+   "sha256": "382c3c8fda04de9c68677094e7968b8888bc7ae256c150a97e297f821ca0fac6",
+   "rows": 1472
+  },
+  {
+   "name": "slim_tfc_d08_ett-ETTm1__part-slim-t0.parquet",
+   "size": 110594,
+   "sha256": "2c6a175934fd04ba7d06c1c4fd6eb3dad32347a9337e60c4ead2488ccf57e424",
+   "rows": 1344
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-ar-kalman.parquet",
+   "size": 100860,
+   "sha256": "209624d91d08d1a89b8f4fb4d97b4329c1ee0def0a8bfdd9af51e311bea9c939",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-chronos3-small.parquet",
+   "size": 105356,
+   "sha256": "fcf147e338df3476dc347bae9a59e8a686899a4e07c5c102ddfbd2fdbf3c4eb4",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-locf.parquet",
+   "size": 87723,
+   "sha256": "8586a98d58fd341b6e8df6dc2b2f8ca9c724dfa8d515208e66712ad44313b481",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-moirai2.parquet",
+   "size": 106808,
+   "sha256": "340964611c102bbb34c44cfd086d51aa990b4f144900d0f5a5849dbafc34eff6",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-naive-gaussian.parquet",
+   "size": 98897,
+   "sha256": "c26dd0038a6d8f103a67bb47d629c8d6cfbef41f3bffc532990a5d45bf9b1333",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-seasonal-naive.parquet",
+   "size": 100254,
+   "sha256": "1b05314767b79b94e63754c090d8e4832e1a36c130d0b2a83bc7b4c8a159621e",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-sundial.parquet",
+   "size": 87657,
+   "sha256": "b5285d574eca6ec2df096e1438438d237ed3097d6749e0d9824fcda3aa3c014e",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d09_weather__part-slim-t0.parquet",
+   "size": 360124,
+   "sha256": "821dd35e6a4aaa495415761b0b79094789185ed024a4bffd2e4ac045fc19e573",
+   "rows": 4232
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-chronos2.parquet",
+   "size": 27853,
+   "sha256": "0041aa4541fdf284f106713f3ced3db7e47af819597c846200a12eb10151b383",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-chronos3-small.parquet",
+   "size": 27766,
+   "sha256": "9aa4f07ed9741b99ec8b19d11c22939f1e46f06bf8fefd69f391c775e6fe3858",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-moirai2.parquet",
+   "size": 27954,
+   "sha256": "232d7345ca610eabf2b53c646f1375b1f17c568b85fd243192441181e4cf64a0",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-sundial.parquet",
+   "size": 27896,
+   "sha256": "e072ff2b15d85f3b0d3977fd142edcf56c821b91c8bf9284c0fbc714fade906b",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-t0.parquet",
+   "size": 27648,
+   "sha256": "61f8260b9a28045a8be3230878c885bd2cf8ed4ed9997838d6aa0cd24162eb28",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-timesfm2.5.parquet",
+   "size": 27603,
+   "sha256": "62a209b81e1b1f9e554a600148d507724476f06d36b1fc722c919927c660b42d",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d09_weather_2025__part-slim-tirex.parquet",
+   "size": 27878,
+   "sha256": "44889abf64310a8214e5350b37a5119d243b34959e1e6697c65af499efaa1696",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-ar-kalman.parquet",
+   "size": 87615,
+   "sha256": "8e9c4eaab847de6ff78bc0148fb3f5b34573516eb7733b9b8f141bb6fb336342",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-chronos3-small.parquet",
+   "size": 94031,
+   "sha256": "1043fd6050834c80bf940dd7f11f597d2ac3cb23d8f5f1e0ce302270c5077005",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-locf.parquet",
+   "size": 76432,
+   "sha256": "c79c2afee0984cb49178f07744187664601a7ff1c4aaf7bb4410ba02da8ed6a5",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-moirai2.parquet",
+   "size": 95064,
+   "sha256": "9d4296c87701593bf8864b8caec48411047aa143734fb244028949fd0a7c6259",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-naive-gaussian.parquet",
+   "size": 89249,
+   "sha256": "5eca8dc691c602ee4ec86f255571ee945976f77ea624bc1b8c130ebaf6d4a4f5",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-seasonal-naive.parquet",
+   "size": 82925,
+   "sha256": "288fe00b62ee0795b16f58a053fd6fb52f5d64e19919d211f6435a3faa47b39c",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-sundial.parquet",
+   "size": 78125,
+   "sha256": "31dde2066743d9d2d5a749bd962017208593272f44c6e7ee9bd6b086ef28ebae",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d10_finance__part-slim-t0.parquet",
+   "size": 86878,
+   "sha256": "e7562358a2188b8e1c088d79115f994130bb6ebc564298516118a5c52a5a98df",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-chronos2.parquet",
+   "size": 25582,
+   "sha256": "898fc72217a68cb93c7d31cc4eb9fa68ea5cae90dee5c63fbacb8771bbd15b01",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-chronos3-small.parquet",
+   "size": 25551,
+   "sha256": "2bac7f5780877d2e41e0119a3adbf7998ae962436c494f9f98327e2fe46a75f7",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-moirai2.parquet",
+   "size": 25597,
+   "sha256": "527c8f9d1e5dc3946d61919fe1884c1e5580d36e45d033e1e682e682f533fd87",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-sundial.parquet",
+   "size": 25644,
+   "sha256": "332bb7a7ef51ea41e96ec7bf7cd53817a3497428e4bc011c5f1a718171133e0c",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-t0.parquet",
+   "size": 25610,
+   "sha256": "fb690ff88ebb4d7e7198e2810c4b218e0e4797c5fa78ac447f511c798ea093e6",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-timesfm2.5.parquet",
+   "size": 25589,
+   "sha256": "36bfb5ce12e55b66eea434d2df4980bee2eb501e96f42ce084af93377330d778",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d10_fx_fresh__part-slim-tirex.parquet",
+   "size": 25669,
+   "sha256": "f748e8c3946dd1812ad698994d87945e9b70cd2765748f3bedfba872c32ffdd7",
+   "rows": 160
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-ar-kalman.parquet",
+   "size": 83774,
+   "sha256": "75cfc92afbc1f52eda7d4d9a54c4dcea82eb17c791a0f20d6b1a59d3af5578b1",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-chronos3-small.parquet",
+   "size": 90606,
+   "sha256": "71fc7cddd1934f8945839e9b8758b9515ff85918b0c96d7822a2adacc36e64ed",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-locf.parquet",
+   "size": 73258,
+   "sha256": "c1c65343cf92a9a08ade104731b1282e7c90d4c76bf67b4e3dc6619389461b3f",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-moirai2.parquet",
+   "size": 91343,
+   "sha256": "826df5d6b775c489683321259766ffaf1eb1ab730a17835d80915f44cb3bc7ca",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-naive-gaussian.parquet",
+   "size": 86080,
+   "sha256": "c713b8609fcb4d128c5ebf6d611572bc89262f09154fe801809797ffd151dc98",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-seasonal-naive.parquet",
+   "size": 80952,
+   "sha256": "0c21c1df08868039c4662552820c99c9ae544506451e8dd6560fb4465d18693b",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-sundial.parquet",
+   "size": 74791,
+   "sha256": "6b8168f04b07161b6db8ccccdafbca88319b29c787fd48eb9e70816037ca6e32",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d11_pemsbay__part-slim-t0.parquet",
+   "size": 342272,
+   "sha256": "d52602c2eb3b60167235d16331e8ad4eb85b1acf70a212b6fe9c1337ac4393bd",
+   "rows": 4672
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-ar-kalman.parquet",
+   "size": 93642,
+   "sha256": "b885f8a2165599b861a3522f771ebd160c1db6168b60e5ef5be3131bef46252e",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-chronos3-small.parquet",
+   "size": 100452,
+   "sha256": "18e548b1b980d4c67b9f9fe16658303ed41ce7f9d0273050fa043bc22ced6472",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-locf.parquet",
+   "size": 83734,
+   "sha256": "3731c734b4f012c31079aacfcf4e7c820f9ccbe8d340e5f3ecc4f8c3ca334d17",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-moirai2.parquet",
+   "size": 100769,
+   "sha256": "130f7b18a393932d5392868e17d5f26ca3ebce036964f2c42a98479a567df5aa",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-naive-gaussian.parquet",
+   "size": 90235,
+   "sha256": "15622d765a3399d39e26d00107de723cc092f89bcbe2f51a62dae710b9f59df8",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-seasonal-naive.parquet",
+   "size": 94285,
+   "sha256": "ad4e1fa99442e346fea86ac503f79fd74ba3d44cbd7f9b25cf1fec76fdf3219f",
+   "rows": 1088
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-sundial.parquet",
+   "size": 83948,
+   "sha256": "dd1d7b91997e960f91c0ca23a55ed6c6ea9a49d7ea3e025881f5e1d8bf050a65",
+   "rows": 1216
+  },
+  {
+   "name": "slim_tfc_d12_skab__part-slim-t0.parquet",
+   "size": 324087,
+   "sha256": "1d71a77b2b987862280326478f92b30b50741ae5bba1a66875ffeb2d8c5a9dad",
+   "rows": 3952
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-ar-kalman.parquet",
+   "size": 445532,
+   "sha256": "9daaf9ad45fd18c13936982311f8c7dbfbb445c52e534a938d1ef4a3a7c16784",
+   "rows": 6872
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-chronos3-small.parquet",
+   "size": 433558,
+   "sha256": "0fede49934af35ad47caaf5e02acd6f619ea84cb1a354f5ef9ca183881b25828",
+   "rows": 6876
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-locf.parquet",
+   "size": 423927,
+   "sha256": "7ed4c87e6bc8ce99a01554b1d3bef2026b37c54eb71106b982dd256e44f6da57",
+   "rows": 6872
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-moirai2.parquet",
+   "size": 438790,
+   "sha256": "2d991f3407f2d8f048325ba0d445b01f58d9cf72eeb964ea669db063fd085ba0",
+   "rows": 6876
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-naive-gaussian.parquet",
+   "size": 120534,
+   "sha256": "5d4e02b86b2de719ec6f4bb914fc2ae7ceb2aba70d8f4a2219b32b1121d6333a",
+   "rows": 6876
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-seasonal-naive.parquet",
+   "size": 292053,
+   "sha256": "329812c9a5ba84181de18cd02837e54b83ae48f2ceb855cd35c468a918911025",
+   "rows": 6872
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-sundial.parquet",
+   "size": 447877,
+   "sha256": "53354ce99ade3b1446b4c7b9ed053527fc6f16223897809804ec9d30eb55ed6b",
+   "rows": 6876
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-t0.parquet",
+   "size": 436808,
+   "sha256": "e9eecebb3892d5292ed391d35f33cfa07fa65153a53265fe5c87d37ff3e5c5e7",
+   "rows": 6872
+  },
+  {
+   "name": "slim_tnow_d01_camelsh__part-slim-ts-icl.parquet",
+   "size": 582698,
+   "sha256": "e83ae3a241fbe62e1864b5de2412afab7fd83665e2ec5ef7005d9262f634ee38",
+   "rows": 9146
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-chronos2.parquet",
+   "size": 19283,
+   "sha256": "f8a3a9ceb6902ade81be834c358c6d14fdbb05d360dec37efe2d64b1445912fd",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-chronos3-small.parquet",
+   "size": 19293,
+   "sha256": "6ea37f980519516f428190064b3df6abf21e80b537bbe407ffead3c76d6e6f89",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-moirai2.parquet",
+   "size": 19441,
+   "sha256": "2d2c8b6e28bfb797943c3111ccbdde54f278815b5c2a961c4eeeea1c789d2e00",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-sundial.parquet",
+   "size": 19030,
+   "sha256": "d0367342423da6a08d373f8df509208fdcaf355f640b6a3e7ae37db07682ed86",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-t0.parquet",
+   "size": 19270,
+   "sha256": "d1df91714c4bfb5b54a392d2b82eae6a7e94aee23dce62d746dcc5211d3dac87",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-timesfm2.5.parquet",
+   "size": 18765,
+   "sha256": "737db195c464592752a91d10157ae3007d7d9557ec29fe4ef94370b3a4a8ba3d",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-tirex.parquet",
+   "size": 19374,
+   "sha256": "c7b3909f32b5a9df1ce78a5340a81f665fe2a45ab06560e6502cd16f89a498ef",
+   "rows": 134
+  },
+  {
+   "name": "slim_tnow_d01_camelsh_post__part-slim-ts-icl.parquet",
+   "size": 19187,
+   "sha256": "0dd7757cc6e916cea468190df82614665bf837325a5ac7da9e221c54fd6cd86d",
+   "rows": 126
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-ar-kalman.parquet",
+   "size": 322536,
+   "sha256": "60588f1c674963846a2a2556b49f0a6f7c4b3e9166a605930c1d4c89fdf172c3",
+   "rows": 4987
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-chronos3-small.parquet",
+   "size": 332711,
+   "sha256": "56ce33a6d7678b05946f621608d946f06bf3b0ffcb4acc2b64b4f56c41d02001",
+   "rows": 4991
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-locf.parquet",
+   "size": 307137,
+   "sha256": "342ae714dd9c3481ecc461499e28767bf07a03c97e160e4347ef9742749275c2",
+   "rows": 4987
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-moirai2.parquet",
+   "size": 330494,
+   "sha256": "4cf36feff3bcd84134271990bb32ae97fd77e5b2737cb163deff28872e4a23e2",
+   "rows": 4991
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-naive-gaussian.parquet",
+   "size": 96301,
+   "sha256": "56f3c158600ac527ce6b510bc278aeaf35f1b789d7de3d320fef70546ce8573c",
+   "rows": 4991
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-seasonal-naive.parquet",
+   "size": 223579,
+   "sha256": "6a8a06fa9d0f94fa72f8a6cb8d6042a9f11bd6dc4b5581315a027011eaf13180",
+   "rows": 4987
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-sundial.parquet",
+   "size": 327415,
+   "sha256": "92fb6e5a60a7d8f655a12f1fa60b5e1f62787f0cf26bc3afa64dbbc8e7c7d73b",
+   "rows": 4991
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-t0.parquet",
+   "size": 331190,
+   "sha256": "40e707496c49f50151900235687f6ecfd704e3582d7c16ded289bf5a18b1c413",
+   "rows": 4987
+  },
+  {
+   "name": "slim_tnow_d02_aqs__part-slim-ts-icl.parquet",
+   "size": 455115,
+   "sha256": "9ec0b220f2b48c88e14e357670bf7e75fb4312e4da16cee0b19b50984dadb2b0",
+   "rows": 6905
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-chronos2.parquet",
+   "size": 18322,
+   "sha256": "114c5443ded2638a834854344ca57ff209cdb759f8e00d25f5d117ce7c87bf9f",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-chronos3-small.parquet",
+   "size": 18389,
+   "sha256": "039f9d9b321b6717e5036e1558ea970a8916a2f0f7d3d32dd39997f42dd66190",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-moirai2.parquet",
+   "size": 18299,
+   "sha256": "a4ec94be1eb641b1c93b41d5b8efe0c04801c5c51aeea724c9ecaee504bf133e",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-sundial.parquet",
+   "size": 18122,
+   "sha256": "7cf4bd27c64ae6572bdb84ff45d615fa04c22ea1dead3a9a2c2210acaabf867a",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-t0.parquet",
+   "size": 18237,
+   "sha256": "cf2768a698ca4b6b690d0981f32dd3b2cebaea70b7bd430d4aff7d848a9ba2da",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-timesfm2.5.parquet",
+   "size": 18289,
+   "sha256": "4ebe820fdd65f3074b4e5d51646c479d6281395f191380782132aacf391488ec",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-tirex.parquet",
+   "size": 18268,
+   "sha256": "4635341623bc513b99e74bb0d78f34075783c5c1ba1280c4710c3ee14e2840c0",
+   "rows": 117
+  },
+  {
+   "name": "slim_tnow_d02_aqs_holdout__part-slim-ts-icl.parquet",
+   "size": 18186,
+   "sha256": "4bf8c860f57257cc35a3d51bf5122cf874896c663cc8b4b03e5a2c30b8c40d62",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-ar-kalman.parquet",
+   "size": 399081,
+   "sha256": "f2091e7ad5b28ad442f1a02ffc689af338f4aabb447add105d9ee3bea5feb24c",
+   "rows": 5756
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-chronos3-small.parquet",
+   "size": 395372,
+   "sha256": "b0d696ad35e61d3ae1c007b61f2cd10d3601c52dbe7d2adf5d68c031d954bff1",
+   "rows": 5760
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-locf.parquet",
+   "size": 371442,
+   "sha256": "1578038786def671f00fcc9fc3c74df300f0c1ef86a8a8b4cc5dfdb49c533640",
+   "rows": 5756
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-moirai2.parquet",
+   "size": 397315,
+   "sha256": "d4eadac942fafa411374c1fc091957cdffaf8d8a3699aefa6408b805c681d4ef",
+   "rows": 5760
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-naive-gaussian.parquet",
+   "size": 111922,
+   "sha256": "93eb5423b0db246f9ce5a02e64573d5e60c0de7606be3def9dc57a6bbc7e8193",
+   "rows": 5760
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-seasonal-naive.parquet",
+   "size": 374684,
+   "sha256": "bb1ad5bc1649634ed2ffde7ecea95b4c81042a3fe90d1c6c1948eee36a0308d4",
+   "rows": 5756
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-sundial.parquet",
+   "size": 398716,
+   "sha256": "ec44ea287c2ae24cc83d293b6d67d17a346b79897fb6205b47b6472b12c51989",
+   "rows": 5760
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-t0.parquet",
+   "size": 428061,
+   "sha256": "6ad28a83492acb043ebefcdf9f01a0bd857b0a83553199732e9e57822559909f",
+   "rows": 6246
+  },
+  {
+   "name": "slim_tnow_d03_coops__part-slim-ts-icl.parquet",
+   "size": 588148,
+   "sha256": "c97b1093b087fd87c59c5aeb56da8e0f8fabefb2ab237440b4fc1629dfac1feb",
+   "rows": 8579
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-chronos2.parquet",
+   "size": 18227,
+   "sha256": "f4c12feafa09c50ae08386382899f5161794675a0f12c8d2986eaf7481cf3d60",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-chronos3-small.parquet",
+   "size": 18228,
+   "sha256": "68f32f2e862964171ffd13c8c1b413ac9a7d28b457f47ee962c8dc3352821ed1",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-moirai2.parquet",
+   "size": 18323,
+   "sha256": "ea8349adea755b1fbe99db22437b8e11d7b8ed85758623573ce5522506112b10",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-sundial.parquet",
+   "size": 17827,
+   "sha256": "34d145351e48035d483cd2b2c3ef58ed09ecc5e0b378331fa8f77e554b988421",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-t0.parquet",
+   "size": 18224,
+   "sha256": "a6fb9588fe3e0c388e7e5af1f4d8113a605eebe57e03ced55d2a270344902dfd",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-timesfm2.5.parquet",
+   "size": 18202,
+   "sha256": "3d058ee1e87432e93350f91be3daf353b28f474ad0e223ef88609e21c2480c32",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-tirex.parquet",
+   "size": 18278,
+   "sha256": "7140a37780fe7edd6538ce821e8f32b0550da11aeb208e2a0ee43e9a02c411a9",
+   "rows": 109
+  },
+  {
+   "name": "slim_tnow_d03_coops_holdout__part-slim-ts-icl.parquet",
+   "size": 18066,
+   "sha256": "d3b9cf2ee856d82762387a92e9ea97dd7558a9cdc63c0ce1f2e0967b76940be8",
+   "rows": 101
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-ar-kalman.parquet",
+   "size": 333904,
+   "sha256": "34fa2dbc69e59ccd6ad449ef78937568f9b4d47c5fdfaad583162dcadcd2fdb9",
+   "rows": 5049
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-chronos3-small.parquet",
+   "size": 336497,
+   "sha256": "02e38246c3aac808545c96c9594b83f2a35872543eb04eb172d98c45f816d993",
+   "rows": 5053
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-locf.parquet",
+   "size": 306000,
+   "sha256": "ae67e4bb5317084a155ec00fe1b01fad2eac6db15f938bea75e7e1b736e99c2c",
+   "rows": 5049
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-moirai2.parquet",
+   "size": 338251,
+   "sha256": "1fbe17fb637802af86a6d295071d1eeb73c7fc407616d90db32b2441c165e7c1",
+   "rows": 5053
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-naive-gaussian.parquet",
+   "size": 96264,
+   "sha256": "0f53684e7b655f55c1618dec3ff211e32c728c4cb29c8eac3563fc264c505856",
+   "rows": 5053
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-seasonal-naive.parquet",
+   "size": 197970,
+   "sha256": "a3403cba0031f6d07c33ad64a55a85cc12e213b36cdf83074b3db03926f03847",
+   "rows": 5049
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-sundial.parquet",
+   "size": 330754,
+   "sha256": "390061bcc838c67933fe02a67f2d8946e629f530c436072a6e8dd16fafc7ca76",
+   "rows": 5053
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-t0.parquet",
+   "size": 334036,
+   "sha256": "dcf28cd0d85b73acff1092cecb32a366b936b17cda08a6c7b94e2a0eeedc2982",
+   "rows": 5049
+  },
+  {
+   "name": "slim_tnow_d04_wind__part-slim-ts-icl.parquet",
+   "size": 460589,
+   "sha256": "6519e59d8f04a348f314b60ce16bdb221ec593c861ef4373c2addf8cd13f21cb",
+   "rows": 6993
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-chronos2.parquet",
+   "size": 18357,
+   "sha256": "8983f9c736476376bb641eb99bff98c220f418c2927e50cc736bfcd65e7a92a6",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-chronos3-small.parquet",
+   "size": 18480,
+   "sha256": "ed5598e1272f5c1a8270317a2f495419bb87b70f75d3a2508870df62c769fb85",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-moirai2.parquet",
+   "size": 18396,
+   "sha256": "0c195f701da06c85cb0e491a7ac783bb8b475c5936ce7ba2dcd565fee43842f0",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-sundial.parquet",
+   "size": 18203,
+   "sha256": "63cd70bb01a982f40bcc0dacce00ee052b81aa0fb3efaf66c9b4c7df5615ad6b",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-t0.parquet",
+   "size": 18350,
+   "sha256": "84d996c9c784d5f404666da4067bf27f7878d1683726bf0ed3d180c8447ab90e",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-timesfm2.5.parquet",
+   "size": 18332,
+   "sha256": "27253e00fb531837eb6ed38b641edc7322507a8613bafbf25fc5b67b0344a666",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-tirex.parquet",
+   "size": 18372,
+   "sha256": "355ad2cb7a1fb63db7f3a282372085a56f0fd895df4b6a4059067596dde57a36",
+   "rows": 120
+  },
+  {
+   "name": "slim_tnow_d04_wind_holdout__part-slim-ts-icl.parquet",
+   "size": 18267,
+   "sha256": "6ba2e5e80b603d9d66ca5c449a89d3c67688b8f11c95bef69a3b238f04595ed2",
+   "rows": 112
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-ar-kalman.parquet",
+   "size": 446517,
+   "sha256": "31101cd6067a696a4bd2832229f004915f5eb01390e14aa0ee48830c0a273978",
+   "rows": 7016
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-chronos3-small.parquet",
+   "size": 450191,
+   "sha256": "67a962c3d8d89e089b4c4dac242cb32a27e1cb63d12a6c95f73af948d9af8a72",
+   "rows": 7020
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-locf.parquet",
+   "size": 428330,
+   "sha256": "0558ade480d18b2284da6ca714095b8c62b0f9c4d63a20d8f2478e061b015e64",
+   "rows": 7016
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-moirai2.parquet",
+   "size": 448053,
+   "sha256": "bea1fb8937f8f3ad512051817ac7c8ef7481d67bc1caf17524c3c17f15e0f1df",
+   "rows": 7020
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-naive-gaussian.parquet",
+   "size": 118912,
+   "sha256": "9e1a3ec6e0d932903bd66e49783df65c574639cd5ff2e3588277d3822a808ce4",
+   "rows": 7020
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-seasonal-naive.parquet",
+   "size": 456685,
+   "sha256": "d88371be7c097b4ad9e6655cf141a59b7e580361628fb2807bfb63f9fe95b35e",
+   "rows": 7016
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-sundial.parquet",
+   "size": 442923,
+   "sha256": "4491915d1bb4134ff57ce5b0889a150b8e9e5589d138b8e3e2dc20bb2c6d42e6",
+   "rows": 7020
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-t0.parquet",
+   "size": 494771,
+   "sha256": "e9a032e634fe1ae1fc2f4cb807ea2f53d25520eb9a234a7fc28797d2322cb225",
+   "rows": 7546
+  },
+  {
+   "name": "slim_tnow_d05_penmanshiel__part-slim-ts-icl.parquet",
+   "size": 657597,
+   "sha256": "3aeb809f94f9b123ed53626167580847b4777e65a69d001332c87ea03e6b3afc",
+   "rows": 10383
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-ar-kalman.parquet",
+   "size": 102963,
+   "sha256": "1393b854e3ad9a959fbd465be813f3c0f262846c9d205ef74f23b027c6fe8ce4",
+   "rows": 2031
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-chronos3-small.parquet",
+   "size": 103536,
+   "sha256": "7a0aab4702e26958fbc86a08aec288ff2c0fe3b1cb90b4b024fbd81b4adfa178",
+   "rows": 2035
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-locf.parquet",
+   "size": 98939,
+   "sha256": "8bc3fee4e66e4b49b89d86515a096fcfb122bd87e1ee8cc9aa5dcc5954075a29",
+   "rows": 2031
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-moirai2.parquet",
+   "size": 106789,
+   "sha256": "2b0e1303bca5f805c163e2b1e80cbe312ba7fc8b5a3fb885cef592d195dc57a7",
+   "rows": 2035
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-naive-gaussian.parquet",
+   "size": 69866,
+   "sha256": "1ef3cdaff7cf8567196e3fe0d85a5cf43a2f1da786541a974acd44782fc358ce",
+   "rows": 2035
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-seasonal-naive.parquet",
+   "size": 95024,
+   "sha256": "c8581b5acb38ee389c23b40d530777c2703ec29e0509bd8e9b7e7292938ec3c5",
+   "rows": 2031
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-sundial.parquet",
+   "size": 104011,
+   "sha256": "fe33b28ffc46acb596f9d93093e274510eaa4b1a23f9c6d48da35dcc387f5122",
+   "rows": 2035
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-t0.parquet",
+   "size": 107826,
+   "sha256": "5de2fb4d6fc6c7e65dea3539b3a116b41423bc2304383f4eb932d5cd93cc7cf0",
+   "rows": 2031
+  },
+  {
+   "name": "slim_tnow_d06_sepsis__part-slim-ts-icl.parquet",
+   "size": 145084,
+   "sha256": "cf20d3a004eece1a068f4252f4e6d3de8b560cd9aba1f34f2de4c7d68cc561ed",
+   "rows": 2750
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-ar-kalman.parquet",
+   "size": 214946,
+   "sha256": "fe1cd927499389795f2dc73565fd315e21db80caa88cbae0ad29d17f9d9fe9df",
+   "rows": 3694
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-chronos3-small.parquet",
+   "size": 215953,
+   "sha256": "e01500410bfbc028ace152140b8000c55425553ea3e49990fcb059135161978c",
+   "rows": 3698
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-locf.parquet",
+   "size": 202685,
+   "sha256": "ccbf666d53ffe5b352183cdd3805ad8eaaeab6f4f5e1a5a96c93917352e8f70b",
+   "rows": 3694
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-moirai2.parquet",
+   "size": 216044,
+   "sha256": "6965d8a955f29e09645e6fc6148eff82a5bf6c72aa67a2ac898e5620d10fa77c",
+   "rows": 3698
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-naive-gaussian.parquet",
+   "size": 93995,
+   "sha256": "65af3f34433f0a7a1db84dcab2f48f7f80e6474cacb9fa236ef46299ef41c00b",
+   "rows": 3698
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-seasonal-naive.parquet",
+   "size": 205353,
+   "sha256": "eb7af8eff7d163ce1a6c46ccc7b89d3bc0fa329b3a98c5fad666ab81db4b9e97",
+   "rows": 3694
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-sundial.parquet",
+   "size": 210660,
+   "sha256": "851063ddf807760dcb47e06ff7a2ef4b2bea7dfef934c0982fcc0d911c6d8103",
+   "rows": 3698
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-t0.parquet",
+   "size": 215348,
+   "sha256": "921aa6fcf47b38af9c535e4515850797f4f479ac7646f08be5f6a3b9f8a4427e",
+   "rows": 3694
+  },
+  {
+   "name": "slim_tnow_d07_cgm__part-slim-ts-icl.parquet",
+   "size": 320515,
+   "sha256": "adabeb0ca7ea2bdedc371b4f44d52435e7a4da2b2d5b79bd0df6b47924709b2c",
+   "rows": 5132
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-ar-kalman.parquet",
+   "size": 424419,
+   "sha256": "6e8f030ad422c64cdf5bb865edbc31fa1735146a3f2d915331dbb1a8d4d79d52",
+   "rows": 6587
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-chronos3-small.parquet",
+   "size": 442407,
+   "sha256": "0c650c1b242d0845c91567273acc4811f596c129affc0e2c45e7566bdb4c70fe",
+   "rows": 6591
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-locf.parquet",
+   "size": 409971,
+   "sha256": "914c62b2115e6586ea1b916700ef231f49872fc806a6caf31ecb8c0458f6cd38",
+   "rows": 6587
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-moirai2.parquet",
+   "size": 439996,
+   "sha256": "8d3e4b29295d0fccbb6f7c008e350c11a02bf52988aa61b0b6cae90e7ca1e08d",
+   "rows": 6591
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-naive-gaussian.parquet",
+   "size": 121130,
+   "sha256": "1e41dc506ced7a660ea8db6e7d4c58576b520e2bd7ad40a3134223a84cc94bec",
+   "rows": 6591
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-seasonal-naive.parquet",
+   "size": 357993,
+   "sha256": "ddfee87dfb801670e38c852dcfc3d65c5249f0a6b3a42f6dab75a57d46d2d242",
+   "rows": 6587
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-sundial.parquet",
+   "size": 433490,
+   "sha256": "497f9bdd92764acec6fa49c13c0e37d8ce1ffc0f76b82f45c57d5964630cf66f",
+   "rows": 6591
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-t0.parquet",
+   "size": 443344,
+   "sha256": "7839bb4b7a8488fb1e7aa8224460a4583022d35b9c0ede4d692a15cc12fc137e",
+   "rows": 6587
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTh1__part-slim-ts-icl.parquet",
+   "size": 584355,
+   "sha256": "bf70f633ab914243d6884aab3697c414ad415e30cf35a1a7de262927b5bddae6",
+   "rows": 8751
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-ar-kalman.parquet",
+   "size": 693372,
+   "sha256": "21dc1b1edb22e9e1161cb6437ff55451165b0a076357d3a3a7deaa753004ab89",
+   "rows": 10699
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-chronos3-small.parquet",
+   "size": 707386,
+   "sha256": "0c1afcd6324c71247108a11281afbe4f2351f284ba8ffc3e1d294cf61c107842",
+   "rows": 10703
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-locf.parquet",
+   "size": 671607,
+   "sha256": "222c4bd0ac3ab3b1c54e708653c9a74e4e9210d9859757db235fd9642c18a3ef",
+   "rows": 10699
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-moirai2.parquet",
+   "size": 704379,
+   "sha256": "34cdbe615036a5f930167f6385f357723794e8e89dcba044d6e6db2546ec8824",
+   "rows": 10703
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-naive-gaussian.parquet",
+   "size": 144479,
+   "sha256": "eb532da6be0992765a6d53d654aa7e025c241851f5a039ab7f4f243d7734685c",
+   "rows": 10703
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-seasonal-naive.parquet",
+   "size": 509966,
+   "sha256": "5f33be2170af8bb4f327dfbace6d4320afa2a75f2a1c7866b91738439280a118",
+   "rows": 10699
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-sundial.parquet",
+   "size": 695568,
+   "sha256": "aa468bfacbb09dbbdbce0306384593d636a3cfbed99cf8f5276756ba9898a271",
+   "rows": 10703
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-t0.parquet",
+   "size": 708406,
+   "sha256": "541480608036754632209a361d023da48b6a512fe7e116cd4b14ceef805e48d9",
+   "rows": 10699
+  },
+  {
+   "name": "slim_tnow_d08_ett-ETTm1__part-slim-ts-icl.parquet",
+   "size": 914099,
+   "sha256": "86326139b21b2e3c158dae413d5d18d20cbd451e4a0e519bb5167991b6cb2ddb",
+   "rows": 14010
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-ar-kalman.parquet",
+   "size": 551478,
+   "sha256": "9655fe12df7b3f2403ad461701502ab52efa487210b836ad78aeed8d37435039",
+   "rows": 9102
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-chronos3-small.parquet",
+   "size": 546871,
+   "sha256": "b4e592fe0c9e8c6d521a52334a0f0f012965b4bbfbaad80e8091d435b43f6053",
+   "rows": 9106
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-locf.parquet",
+   "size": 511553,
+   "sha256": "6ed4848a95073b784f779bb67efd4213e5cdd825686ed1de15402d323758c515",
+   "rows": 9102
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-moirai2.parquet",
+   "size": 548775,
+   "sha256": "f2cb2a6a429a0428b1a689325b30d96e7fb3c05cd3bcf45b64ec4d3333a5d35f",
+   "rows": 9106
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-naive-gaussian.parquet",
+   "size": 111360,
+   "sha256": "f258982a84e582af67b82eb92e0f4b54a143914a3e7a007f2f491e61268127b3",
+   "rows": 9106
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-seasonal-naive.parquet",
+   "size": 392781,
+   "sha256": "a2a0c36bffe512b137b29fa6d8e29f21067f6524f59601e0abc431db70ee5407",
+   "rows": 9102
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-sundial.parquet",
+   "size": 556549,
+   "sha256": "ae2636e8bc12330090fe4913b70785fd88be7f92a75c70c9cdaec93e351e564b",
+   "rows": 9106
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-t0.parquet",
+   "size": 560340,
+   "sha256": "18a316b598aa97ebf951f8e6a3c2713d90c0508264e2b2fa38194a5d87cebafa",
+   "rows": 9377
+  },
+  {
+   "name": "slim_tnow_d09_weather__part-slim-ts-icl.parquet",
+   "size": 768578,
+   "sha256": "f0c56c51633c942d422f46a6e873b330eb4178115a2443074e01a146c146976c",
+   "rows": 12836
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-chronos2.parquet",
+   "size": 17593,
+   "sha256": "90f85951be8c3a5eca62326c24fb9dad859844cffd66091da82f3a67a5424a1e",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-chronos3-small.parquet",
+   "size": 17566,
+   "sha256": "af1915f896de3d6ec39343e3c1831b4219b7cbdd8bcc494d2a346f1eee4653f0",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-moirai2.parquet",
+   "size": 17723,
+   "sha256": "cee3f660b49a9a1a4b49363a0de349f183cfa957b6ae8d063a61ba47b19cfa98",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-sundial.parquet",
+   "size": 17413,
+   "sha256": "1b7f4d378d32f245d5448b0035a0b9ba0a5d1f5d92d31b0cd00dcd28a8999854",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-t0.parquet",
+   "size": 17506,
+   "sha256": "f7b823c3420f035a0173a42e874c971cba351d1a2efcb2e04220f01325253493",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-timesfm2.5.parquet",
+   "size": 17162,
+   "sha256": "7c11d191f93de87404c8c4620cf58ce6d9feb60d445897d02c60800ba436aab5",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-tirex.parquet",
+   "size": 17551,
+   "sha256": "0a8adee1df7899fc8933702074a780e03f29ba8249300f4d88b2d23fd737e07f",
+   "rows": 106
+  },
+  {
+   "name": "slim_tnow_d09_weather_2025__part-slim-ts-icl.parquet",
+   "size": 17421,
+   "sha256": "0e29d18d6edb6fe907bd693f24a659bf86320d2e65d0dd3248d45cab23fe2639",
+   "rows": 98
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-ar-kalman.parquet",
+   "size": 375220,
+   "sha256": "c5ecd5fc82c3f6c5c5d43f2fbf3537910b85c296a9656b8039fd6cedf888aee7",
+   "rows": 6654
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-chronos3-small.parquet",
+   "size": 373441,
+   "sha256": "f6503bb87c4497d0d5af90b080b5d1672de76428aed3859974d7568cb7037969",
+   "rows": 6658
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-locf.parquet",
+   "size": 355223,
+   "sha256": "5924a74c4938cfbe00d89e57041410037250df0908f31ec2497ae7a76826a6e8",
+   "rows": 6654
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-moirai2.parquet",
+   "size": 377761,
+   "sha256": "5d8108cfc9babd38dd9c84cff59d4767382e2a9c9a84e8d8b343c4bf6b1afca7",
+   "rows": 6658
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-naive-gaussian.parquet",
+   "size": 111280,
+   "sha256": "17777ac20f3cdaae639ebc1059d6e6987f7e114f19f2e838b0bdac174d540573",
+   "rows": 6658
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-seasonal-naive.parquet",
+   "size": 356930,
+   "sha256": "03a560ca5bfbcfe984ea3aede9d52ee5d61c0a5e7d6cbaba15921f687734eb68",
+   "rows": 6654
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-sundial.parquet",
+   "size": 364823,
+   "sha256": "93fc5b3a336af8d7b4666b72b0348d4dc9485328cc8e431b103713c96bdb97eb",
+   "rows": 6658
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-t0.parquet",
+   "size": 386205,
+   "sha256": "8dd7ee814323797c51cd6784aee7b3a51a64b55aa3ae86a9b9eebb518bd063dc",
+   "rows": 6654
+  },
+  {
+   "name": "slim_tnow_d10_finance__part-slim-ts-icl.parquet",
+   "size": 524859,
+   "sha256": "3a6ca2a5e5ea3e5b5132715a9b1206216686363643d707337879ab93a1ad89a3",
+   "rows": 9291
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-chronos2.parquet",
+   "size": 17453,
+   "sha256": "3b555cd42b4efdd2c1c1ed01a23cdf1fd0e74031feb69724ce6038675527f72a",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-chronos3-small.parquet",
+   "size": 17415,
+   "sha256": "b1e7e6e4cc1b5485c60578739df4a2fca19ec9419ee1255f200846d5b6a90451",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-moirai2.parquet",
+   "size": 17473,
+   "sha256": "445fe1d7d16f84971ed123dd7431e77a67365fb685929a8d0b357a8172cf629c",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-sundial.parquet",
+   "size": 17231,
+   "sha256": "31189c8f3a86635d46305d5ed31af2bd0e0f99e0825983b188c5ca61ad36cdbd",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-t0.parquet",
+   "size": 17412,
+   "sha256": "6a8855a7b9e68cb209809ea9dd2d3419c44e3ff5efb5dc2154c823e244543059",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-timesfm2.5.parquet",
+   "size": 17375,
+   "sha256": "9001c618fc1e2dd4f0678e829f7ab16cde2f39727709dee11f3cc8eaee573a10",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-tirex.parquet",
+   "size": 17396,
+   "sha256": "2a4567c01ac2fac9b4c7909b5d19e22d74c96a5a4a9a855a5fd71107154da458",
+   "rows": 115
+  },
+  {
+   "name": "slim_tnow_d10_fx_fresh__part-slim-ts-icl.parquet",
+   "size": 17258,
+   "sha256": "ae2813cb46d5ddda4a3ac074321446e1dcd9095ef18d4258bbf811c474923b04",
+   "rows": 107
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-ar-kalman.parquet",
+   "size": 195742,
+   "sha256": "469e2d235c0ae291f38e5b2546d7efc4c1aa53e3e72b76bd8aae3a5d20b08d0f",
+   "rows": 3544
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-chronos3-small.parquet",
+   "size": 190380,
+   "sha256": "173e2ef62029ceec76f2bf49407ade0fcd98a35f257bcf7df3b0b2c90c9aba45",
+   "rows": 3548
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-locf.parquet",
+   "size": 184959,
+   "sha256": "0d2a65ef7fee07d17287bc2e7d0d8c0b89160904e2c987f85c84e0bfd68665ed",
+   "rows": 3544
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-moirai2.parquet",
+   "size": 192290,
+   "sha256": "accd08bb6dc38ecb4cfa81a259cf0eb354ad4fb63f9b22f6753328548f12e32b",
+   "rows": 3548
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-naive-gaussian.parquet",
+   "size": 88094,
+   "sha256": "a7558e52d9dbc855867f89f10984a3143a8e7f4f22cd6390c51128b72f47e598",
+   "rows": 3548
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-seasonal-naive.parquet",
+   "size": 176438,
+   "sha256": "5372bb964240f1afc0c78dd253cdea24cb599d06f43dce6e575ed8d12550d873",
+   "rows": 3544
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-sundial.parquet",
+   "size": 185240,
+   "sha256": "ba3e3550dec0858732fdbd42004c0d0f4ecd452758a863a4accfb1734867ac49",
+   "rows": 3548
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-t0.parquet",
+   "size": 225139,
+   "sha256": "bb69b1b08c31962248f1e522ff1d2f6af53018bf33cdc88eb25625138ae1b3e4",
+   "rows": 4024
+  },
+  {
+   "name": "slim_tnow_d11_pemsbay__part-slim-ts-icl.parquet",
+   "size": 298673,
+   "sha256": "46ab15ebc9e1ac239cb69c715c7a9db0482330e301c0389499bb991bec1a2ad2",
+   "rows": 5405
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-ar-kalman.parquet",
+   "size": 309036,
+   "sha256": "cad7e355dbe5a51ab5ed6fb26838f39f5f06b6ab76bbe8c9eac221ba3aec284f",
+   "rows": 7728
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-chronos3-small.parquet",
+   "size": 443217,
+   "sha256": "1bc46d98d418898862ff01de582e34935cdc8399cc18eb8cab478dee1f0deef0",
+   "rows": 7732
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-locf.parquet",
+   "size": 404838,
+   "sha256": "e93ca9975bf0cf74957311dd8a5c932b52dca1b6e36aec200417d990966b55e2",
+   "rows": 7728
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-moirai2.parquet",
+   "size": 446386,
+   "sha256": "b4b2149c3aa4f24bfde69554aa3e0706c531e54af149bf889d0ffdb9b97024cc",
+   "rows": 7732
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-naive-gaussian.parquet",
+   "size": 104074,
+   "sha256": "46973c9551f087c1d4bbbd2c9015e318d18929ce2fa3f013bf2be11d7847fdcd",
+   "rows": 7732
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-seasonal-naive.parquet",
+   "size": 379245,
+   "sha256": "51d24c29d6a99f0fef6303f8605cbda2547bb848e66ceb36acc8eceb4015d467",
+   "rows": 7728
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-sundial.parquet",
+   "size": 443837,
+   "sha256": "10184d4d2d6e6cbbcabd73d9e50c449c02ceb0372f6cd68e1d2df967f3a74ecc",
+   "rows": 7732
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-t0.parquet",
+   "size": 478629,
+   "sha256": "b1b802900daa39df37220ea3c24f8e9cd5d3f8e50856fe7afba6c9963c9986ca",
+   "rows": 8218
+  },
+  {
+   "name": "slim_tnow_d12_skab__part-slim-ts-icl.parquet",
+   "size": 641227,
+   "sha256": "e525efc8f73482f8c71ef9aed484205fe146b086f5b48fd37c727d56775fa2fd",
+   "rows": 11386
+  }
+ ],
+ "release_tag": "slims-R027_S2-r029",
+ "batch": "r029",
+ "repo": "pushkar1887/icml_1",
+ "code_commit": "2c609c18c3c76be848b5c5fe051e434d5fb57bf4",
+ "created_utc": "2027-01-01T19:27:11Z",
+ "raw": [
+  {
+   "out_dir_index": 0,
+   "remote": "gdrive:MNAR_IC/raw/R027_S2/r029/0",
+   "files": 1527,
+   "md5_list": "raw_md5_0.txt"
+  }
+ ]
+}
