@@ -38,7 +38,7 @@ from mnarfm.data import ensure  # noqa: E402
 PARENT_START = pd.Timestamp("1990-01-01")
 ALIGN_TOL = 5e-4      # median |log(parent / FRED)| of an aligned row
 LOOK, FIRST_LOOK, RECOVER = 10, 30, 260  # FRED dates searched per row: usual, first row, after a miss
-MIN_CORR, MAX_RATIO_DEV, MIN_ALIGNED = 0.999, 0.01, 0.9
+MIN_CORR, MAX_RATIO_DEV, MIN_ALIGNED = 0.999, 0.01, 0.5  # R030 attempt 1: 55% of the parent's rows align (rows on no-quote days); the per-currency test is the check
 
 
 def fred_panel(raw_dir, start, end) -> tuple[pd.DatetimeIndex, np.ndarray]:

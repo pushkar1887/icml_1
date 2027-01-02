@@ -3941,3 +3941,9 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
     (max |Δ| = 0); nothing is written outside `MNAR_IC`; the records publish.
   - Cost ≤ 3 GPU-h, ≤ 3 wall-h. Diagnostic ladder if a part fails: environment (pins, freeze) → determinism flags
     (`torch.use_deterministic_algorithms(True)`, `CUBLAS_WORKSPACE_CONFIG`) → pin the model to one GPU.
+- **A, attempt 1 (Actions run 53289233638, 2027-01-02): the law held, the job stopped on an aligner floor.** All eight
+  currencies match the parent: corr 0.99910 (CNY) to 0.99999, median level ratio 0.999994–1.000000 on 4,179–4,189 aligned
+  rows (1990-01-02 .. 2016-12-30): the parent is FRED H.10 in US dollars per unit, in the order AUD, GBP, CAD, CHF, CNY,
+  JPY, NZD, SGD, as predicted. Only 55% of the parent's 7,588 rows align (the parent has rows on dates H.10 has no quote;
+  209 rows share a date), below the check's 90% floor (a choice in the script, not a prediction), so the job ended before
+  building the file and masks; nothing was committed. Fix: floor 50%; attempt 2 follows.
