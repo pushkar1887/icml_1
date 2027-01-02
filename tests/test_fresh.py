@@ -268,8 +268,8 @@ def test_fresh_fx_fixture_releases_and_split_boundaries(tmp_path, monkeypatch):
     series, meta = d10_fx_fresh.build(tmp_path / "raw" / "d10_fx_fresh")
     assert meta["test_dates"] == ["2025-11-03", "2026-11-30"]
     assert len(meta["source_file_sha256"]) == 8
-    assert series[0].tolist() == [0.5, 0.5, 0.5, 0.25]  # AUD reciprocal
-    assert series[2].tolist() == [2, 2, 2, 4]  # CAD quoted per USD
+    assert series[0].tolist() == [2, 2, 2, 4]  # AUD: DEXUSAL is already U.S. dollars per AUD (the parent's orientation)
+    assert series[2].tolist() == [0.5, 0.5, 0.5, 0.25]  # CAD: reciprocal of DEXCAUS (CAD per U.S. dollar)
     _assert_roundtrip(tmp_path, series, meta)
 
 

@@ -269,7 +269,9 @@ def calibration_series(data_dir: str, ds: str) -> list:
     """Per entity of ``ds``'s file, the values of its calibration period (None where the entity has none):
     the json's ``split_index`` calibration span (flat, or grouped by the entity-name prefix); D7 the first 70% of
     each patient; D6 the calibration-role patients only; D12 the sensor's anomaly-free recording; a fresh / holdout
-    file its parent's period of the same-named entity, else its own calibration split."""
+    file its parent's period of the same-named entity, else its own calibration split. A file whose json names its
+    ``parent`` (``d10_fx_fresh``: the parent's currencies under the parent's names) is a replicate of the parent's
+    series: every entity must match one there (plan.md §19 2026-12-26, G2 decisions 3 and 4)."""
     base = ds.split(":")[0].split("@")[0]
     ys, names = _series(data_dir, base)
     meta = json.loads((Path(data_dir) / f"{base}.json").read_text(encoding="utf-8"))
@@ -277,6 +279,9 @@ def calibration_series(data_dir: str, ds: str) -> list:
     index = meta.get("split_index") or {}
     if base in HOLDOUTS:
         parent = HOLDOUTS[base]
+        declared = meta.get("parent")
+        if declared is not None and declared != parent:
+            raise ValueError(f"{base}: its json names parent {declared!r}, HOLDOUTS maps it to {parent!r}")
         of_parent = calibration_series(data_dir, parent)
         parent_names = [str(n) for n in (_series(data_dir, parent)[1] or range(len(of_parent)))]
         lookup = dict(zip(parent_names, of_parent))
@@ -288,6 +293,9 @@ def calibration_series(data_dir: str, ds: str) -> list:
                 unmatched += 1
                 x = y[own[0] : own[1]] if own else None
             out.append(x)
+        if unmatched and declared:
+            raise ValueError(f"{base}: {unmatched} of {len(ys)} entities have no same-named series in its parent "
+                             f"{parent}; a replicate takes the parent's calibration period, not its own")
         if unmatched:
             _warn(f"{base}: {unmatched} of {len(ys)} entities have no calibration period in {parent}; using the file's "
                   f"own calibration split" + ("" if own else " (it has none)"))
