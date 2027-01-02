@@ -9,6 +9,7 @@ scipy==1.18.1
 # pandas < 3 here: a resolver picks pandas 2.3.3 for tabpfn-time-series 1.4.0 (GitHits pkg_deps, 2027-01-02)
 # [to verify the specifier]; 2.3.3 is also the moirai family's pin, with the same gluonts
 pandas==2.3.3
-pyarrow==27.0.0
+# pyarrow <= 25.0.1: tabpfn-client >= 0.5.3 caps it (pins.yml run 53284704280); parquet I/O only, no numerics
+pyarrow==25.0.1
 gluonts==0.17.0
 tabpfn-time-series==1.4.0
