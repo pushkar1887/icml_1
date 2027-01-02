@@ -3947,3 +3947,10 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   JPY, NZD, SGD, as predicted. Only 55% of the parent's 7,588 rows align (the parent has rows on dates H.10 has no quote;
   209 rows share a date), below the check's 90% floor (a choice in the script, not a prediction), so the job ended before
   building the file and masks; nothing was committed. Fix: floor 50%; attempt 2 follows.
+- **A, attempt 2 (Actions run 53289554575): file rebuilt, masks not published.** The check passed (all eight currencies as
+  attempt 1; floor 50%); `d10_fx_fresh` is committed with `exchange/0`..`7`, US dollars per unit, parent `d10_finance`,
+  and the 90 mask jsons regenerated with no L17 failure. But no mask parquet was published: v2 mask parquets are
+  git-ignored (`.gitignore:74`, added 2026-12-27, after every earlier mask run) and the publish step listed new files with
+  `git ls-files --others --exclude-standard`, which skips ignored files; the jsons were committed without a
+  `release_asset`, so `ensure_mask` could not fetch them. Fix: the step publishes untracked parquets whose json names no
+  release asset yet. Only these 90 masks were affected (checked over the bank). Attempt 3 rebuilds file and masks.

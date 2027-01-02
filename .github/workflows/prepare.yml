@@ -148,8 +148,11 @@ jobs:
           gh release view "masks-$VERSION" >/dev/null 2>&1 || gh release create "masks-$VERSION" --title "Masks $VERSION" \
             --notes "One tar per run and dataset (<run_id>--<dataset>.tar), named in each mask json's release_asset; check each member against file_sha256 in data/masks/$VERSION/<dataset>/<mask_id>.json (plan.md rule 9, §19 2026-12-06)."
           for d in $DS; do
-            # only masks made in this job (untracked); masks already in git stay there
-            NEW=$(git ls-files --others --exclude-standard -- "$MDIR/$d/*.parquet")
+            # only masks made in this job: untracked parquets (v2 mask parquets are git-ignored, .gitignore) whose json
+            # names no release asset yet; release masks that ensure_mask unpacked for units already name theirs
+            # (R030 attempt 2 published nothing: --exclude-standard alone skipped the ignored files)
+            NEW=$(git ls-files --others -- "$MDIR/$d/*.parquet" | while read -r f; do j="${f%.parquet}.json"; \
+                  if [ -f "$j" ] && ! grep -q '"release_asset"' "$j"; then echo "$f"; fi; done)
             [ -n "$NEW" ] || continue
             tarball="$RUNNER_TEMP/${RUN}--${d}.tar"
             tar -cf "$tarball" -C "$MDIR/$d" $(for f in $NEW; do basename "$f"; done)
