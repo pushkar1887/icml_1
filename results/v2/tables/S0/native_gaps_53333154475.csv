@@ -1,0 +1,5 @@
+dataset,period,n_points,raw_missing_share,n_gaps,simultaneous_share
+d10_fx_fresh,all,7824,0.0,0,0.0
+d10_fx_fresh,calibration,4992,0.0,0,0.0
+d10_fx_fresh,val,688,0.0,0,0.0
+d10_fx_fresh,test,2144,0.0,0,0.0
