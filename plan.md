@@ -3906,3 +3906,38 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   package freeze and the `chronos` extra is unpinned, so Kaggle's Chronos-2 likely ran chronos-forecasting 3.x vs the
   server's 2.3.2 [to verify], with no numerical effect (cell 1.5·10⁻⁶). For S3: identical pins on both executors and a
   package freeze in every Kaggle run.
+
+### R030 — S3 machinery checks: fresh-FX rebuild (Actions, stage 0) and the lab-server check (stage 1)
+- **Why.** S3 (R031) runs on new machinery: the rebuilt fresh FX file, one pinned environment per family, the adaptive
+  scheduler, resumable controls (§19 2027-01-02 rows). Each piece is tested before any S3 unit runs. Part A runs in
+  stage 0; parts C–F wait for Pushkar's approval of stage 1.
+- **A. Fresh FX rebuilt** (Actions `prepare.yml`, `rebuild=d10_fx_fresh`, config `configs/v2/S0_masks_d10_fx_fresh.yaml`,
+  mask run id `R030_masks_d10_fx_fresh`). Law: the fresh file is the parent's eight series in the parent's orientation,
+  so on the parent's years the FRED series named by the builder reproduce the parent. Prediction: `check_fx_parent.py`
+  passes for all eight currencies (corr > 0.999, median level ratio within 1%; expected ≥ 0.9999 and ≤ 0.1% if the parent
+  is H.10 noon rates, as its first row suggests), ≥ 90% of the parent's rows align, the aligned calendar starts
+  1990-01-02; the processed json names `exchange/0`..`exchange/7`, units US dollars per currency unit; the 90 masks
+  regenerate with no L17 rate-calibration failure.
+- **B. Pins** (`.github/workflows/pins.yml`, done 2027-01-02): every family installs at its exact pins and imports on
+  Python 3.12 and 3.13: 18 / 20 builds at 5c1f854 (TabPFN-TS: pyarrow 27.0.0 against tabpfn-client's ≤ 25.0.1), 20 / 20
+  at ada8d18 after the fix (run 53286217145).
+- **Stage 1 (lab server, after Pushkar's approval), predictions written 2027-01-02 before any server output:**
+  - **C. Environments.** `scripts/envs.py build` for the nine server families (chronos, chronos3, moirai, sundial, t0,
+    timesfm, tirex, tsicl, controls) passes its pin and import checks; the controls' real-network resume tests (skipped on
+    the laptop: no PyPOTS) pass on a GPU, resumed weights identical to uninterrupted ones (max |Δ| = 0 under
+    `set_deterministic`; medium confidence: some CUDA kernels are nondeterministic without
+    `torch.use_deterministic_algorithms`).
+  - **D. Cross-GPU identity.** Law: on identical cards, driver and libraries, a unit's output is a function of (code,
+    data, mask, seed, batch): kernel choice depends on shape and architecture, not on which card. The trial's units run
+    on two different GPUs give max |Δ| = 0 on every row for every model, TiRex (bf16) and Sundial (sampling) included.
+    If a model fails, its S3 cells are pinned to one GPU each, as TiRex is pinned to one executor.
+  - **E. CPU threads.** Law: on 512 threads with load ≈ 130, torch's default intra-op threads oversubscribe the CPU, so a
+    cap speeds CPU-bound models. TS-ICL (40 units of `R027_ts-icl.json`) at threads unset / 16 / 8 / 4: at 8 it is ≥ 2×
+    faster than unset (R029: 4.6 s per unit); outputs identical across thread counts within rounding (TS-ICL ≤ 10⁻⁶
+    relative; classical baselines ≤ 10⁻¹²). The best value sets `threads_max`.
+  - **F. Scheduler trial** (`configs/sched/R030_trial.yaml`, 478 units of R027, every GPU): workers per GPU grow where
+    memory allows and the throughput guard holds a GPU once an added worker stops helping; a `stop`, a killed worker and a
+    killed scheduler followed by a relaunch finish the run with every unit written once and outputs identical to part D's
+    (max |Δ| = 0); nothing is written outside `MNAR_IC`; the records publish.
+  - Cost ≤ 3 GPU-h, ≤ 3 wall-h. Diagnostic ladder if a part fails: environment (pins, freeze) → determinism flags
+    (`torch.use_deterministic_algorithms(True)`, `CUBLAS_WORKSPACE_CONFIG`) → pin the model to one GPU.

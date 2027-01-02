@@ -25,6 +25,9 @@ on:
       diagnostics:
         description: "run mask_diagnostics.py (false for a stage config that only reuses the frozen bank, e.g. S2)"
         default: "true"
+      rebuild:
+        description: "datasets rebuilt from scratch after a builder change (e.g. d10_fx_fresh): their processed file and mask jsons are removed first"
+        default: ""
 
 permissions:
   contents: write
@@ -60,6 +63,16 @@ jobs:
               if cfg.get(key) != value:
                   raise SystemExit(f"{key} must be {value}")
           PY
+      - name: Remove the files of datasets rebuilt from scratch
+        if: inputs.rebuild != ''
+        run: |
+          # the processed file is removed from git (prepare_data refuses to overwrite a changed values hash); mask jsons
+          # only from the working tree, so the masks commit replaces them in one step and main never lacks them
+          for d in ${{ inputs.rebuild }}; do
+            git rm -q --ignore-unmatch "data/processed/$VERSION/$d.parquet" "data/processed/$VERSION/$d.json"
+            rm -f data/masks/$VERSION/$d/*.json
+            echo "removed the processed file and $(git ls-files -d -- data/masks/$VERSION/$d | wc -l) mask jsons of $d"
+          done
       - name: Build datasets
         if: inputs.datasets != 'none'
         env:
