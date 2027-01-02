@@ -1,0 +1,61 @@
+# Knobs of the job scheduler (scripts/sched.py; plan.md §12.4). Every knob is here; `run --config <file>` overlays some.
+# Placeholders: {base} = the folder that holds the repository (on the lab server MNAR_IC), {repo} = the repository,
+# {cache} = cache_root, {family} = the job's family, {out} = the run folder, {chunk} = the job's units file.
+
+# ---- where things live (the scheduler refuses roots, or absolute paths in env, outside base)
+base: null                       # null: the repository's parent
+runs_root: '{base}/runs'         # run folders: <runs_root>/<spec out>/
+logs_root: '{base}/logs'         # job logs: <logs_root>/<spec name>/<job>.log
+cache_root: '{base}/cache'
+families: configs/families.yaml  # model -> family (src/mnarfm/families.py)
+python: '{base}/envs/{family}/bin/python'   # each family's interpreter (built by the environment scripts)
+python_by_family: {}             # exceptions to `python` (none: every family, chronos included, has
+                                 # its own <base>/envs/<family>, built by scripts/envs.py; §19 2027-01-02)
+units_cmd: [scripts/run_units.py, --units, '{chunk}', --out, '{out}']   # a units job, after the family's python
+
+# ---- environment of every job, plus CUDA_VISIBLE_DEVICES=<gpu>, MNARFM_RUN_OUT=<run folder> and the thread variables.
+# HOME and every cache inside base, as scripts/server_run.sh did; absolute paths are created as folders.
+env:
+  HOME: '{cache}/home'
+  XDG_CACHE_HOME: '{cache}/xdg'
+  XDG_CONFIG_HOME: '{cache}/xdg-config'
+  TORCH_HOME: '{cache}/torch'
+  TRITON_CACHE_DIR: '{cache}/triton'
+  MPLCONFIGDIR: '{cache}/mpl'
+  CUDA_CACHE_PATH: '{cache}/nv'
+  HF_HOME: '{cache}/hf'
+  TMPDIR: '{cache}/tmp'
+  MNARFM_ALLOW_RAW: '1'          # the server may fetch or rebuild processed data (mnarfm.data.ensure)
+  CUDA_DEVICE_ORDER: PCI_BUS_ID  # so CUDA_VISIBLE_DEVICES=<i> is nvidia-smi's GPU i
+  PYTHONUNBUFFERED: '1'          # job logs stream
+
+# ---- CPU threads per worker
+threads: auto                    # auto: clamp(floor(free CPUs / (our workers + 1)), 1, threads_max),
+                                 # free CPUs = cpu_count - (load average - our workers' threads); or a number
+threads_max: 8                   # stage 1 measures the best value (plan.md §20 R029: TS-ICL slow on the shared CPUs)
+thread_env: [MNARFM_TORCH_THREADS, OMP_NUM_THREADS, MKL_NUM_THREADS, OPENBLAS_NUM_THREADS, NUMEXPR_NUM_THREADS]
+
+# ---- launching (each tick: at most one new worker per GPU)
+tick_s: 10
+settle_s: 60                     # after a launch on a GPU, wait this long: its allocation must show in the reading
+headroom_gb: 0                   # free GPU memory left over after the next job's footprint (no reserve for others)
+gpu_gb_default: 3.0              # first GPU footprint (GiB) when families.yaml has no gpu_gb_hint
+                                 # (R029: peak torch memory <= 1.56 GiB per TSFM worker, plus the CUDA context)
+rss_gb_default: 6.0              # first host-RAM footprint (GiB) of a job
+safety: 1.25                     # a job needs its footprint (max observed, else the first estimate) x safety
+launch_grace_s: 120              # a claim whose worker never started (no pid file) is released after this
+
+# ---- throughput guard (per GPU; see GpuState in scripts/sched.py)
+min_gain: 0.25                   # an added worker must add >= this share of an average worker's throughput, else the
+                                 # GPU is held at its count; null: guard off (memory and settle time still apply)
+window_s: 300                    # throughput window; an addition is judged on the window starting settle_s after it
+                                 # (so a GPU grows by one worker per settle_s + window_s once the guard is engaged)
+probe_s: 1200                    # a held GPU (guard or OOM) tries one more worker after this long
+cooldown_s: 300                  # no launch on a GPU for this long after one of our workers ran out of its memory
+
+# ---- jobs
+chunk_minutes: 20                # work per units job: cost x the model's measured seconds per cost (runner_log.jsonl)
+units_per_chunk: 20              # units per job of a model not timed yet
+retries: 2                       # a failed unit or command task runs again, alone, up to this many times
+abort_grace_s: 15                # abort: SIGTERM to a job's process group, SIGKILL after this long
+freeze: true                     # write env_<family>.txt (the family's packages) once per run folder and start

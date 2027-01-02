@@ -1,0 +1,17 @@
+# Stage-1 server check of the scheduler (scripts/sched.py; S3 stage 0): 478 units of R027's files in four families,
+# into a fresh run folder. These units already ran in R029 (run ids R027_S2, R027c_S2), so the outputs are a scheduler
+# test, not results: do not publish them. Start from MNAR_IC/ with absolute paths (plan.md §12.4), e.g.
+#   nohup <repo>/.venv/bin/python -u <repo>/scripts/sched.py run <repo>/configs/sched/R030_trial.yaml > <base>/logs/R030_trial.nohup 2>&1 &
+# (prefix CUDA_VISIBLE_DEVICES=<ids> to offer it only some GPUs). The orchestrator adds a controls part later.
+name: R030_trial
+out: R030_trial
+tasks:                                     # priority = list order
+  - name: sundial
+    units: units/v2/R027_sundial.json      # 232 units (174 R027_S2 + 58 R027c_S2); R029: 775 s on one GPU
+  - name: chronos2
+    units: units/v2/R027_chronos2.json
+    match: '\|(chronos2|locf)$'            # 36 Chronos-2 + 138 LOCF units (jobs mix models of one family)
+  - name: timesfm25
+    units: units/v2/R027_timesfm25.json    # 36 units
+  - name: tirex
+    units: units/v2/R027_tirex.json        # 36 units

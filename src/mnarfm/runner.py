@@ -11,6 +11,11 @@ so the result does not depend on which GPU ran it.
 
 This module never imports torch at import time (only inside a GPU worker, for the peak-memory reading), so it is
 safe to import in the parent process.
+
+CUDA out-of-memory: the unit is logged with status "oom", not written, and its worker stops; ``run_units`` reports it
+and ``scripts/run_units.py`` exits ``EX_OOM`` (75), so the scheduler (``scripts/sched.py``) requeues the unit and lowers
+that GPU's concurrency. Batch sizes are never reduced: a unit's numbers must not depend on what other users run on a
+shared GPU (TiRex's bf16 path makes batch shape matter, plan.md §20 R029).
 """
 
 from __future__ import annotations
@@ -21,10 +26,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import traceback
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+EX_OOM = 75  # sysexits.h EX_TEMPFAIL: a unit ran out of GPU memory and was not written; run it again later
 
 
 @dataclass(frozen=True)
@@ -117,45 +125,65 @@ def _peak_gib(torch) -> float | None:
         return None
 
 
-def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str) -> None:
+def _set_threads() -> None:
+    """torch's CPU threads from MNARFM_TORCH_THREADS (set by scripts/sched.py): torch's default is one thread per core,
+    and several workers on a shared 512-thread machine oversubscribe it (plan.md §20 R029: TS-ICL 5x slower)."""
+    n = os.environ.get("MNARFM_TORCH_THREADS")
+    if not n:
+        return
+    try:
+        import torch
+    except ImportError:
+        return
+    torch.set_num_threads(int(n))
+
+
+def _worker(gpu: int | None, task_spec: str, queue, out_dir: str, log_path: str) -> int:
+    """Pull units until the queue's end marker. Returns 0, 1 (a unit failed) or EX_OOM: a unit ran out of GPU memory,
+    and the worker stops there, leaving the rest of the queue to other workers or a rerun."""
     if gpu is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
         device = "cuda:0"
     else:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         device = "cpu"
+    _set_threads()
     fn = _resolve(task_spec)
+    code = 0
     while True:
         item = queue.get()
         if item is None:
-            return
+            return code
         unit = Unit(**item)
         t0 = time.time()
-        payload = dict(unit.payload)
         torch = None if gpu is None else _peak_start()
-        for attempt in range(5):
-            try:
-                df = fn({**asdict(unit), "payload": payload}, device)
-                df["gpu"] = -1 if gpu is None else gpu
-                _write_atomic(df, unit.out_path(Path(out_dir)))
-                status = "ok"
-                break
-            except Exception as exc:  # noqa: BLE001 - logged and the queue continues
-                if _is_oom(exc) and payload.get("batch_size", 0) > 1:
-                    payload["batch_size"] = max(1, payload["batch_size"] // 2)
-                    continue
-                status = "failed: " + "".join(traceback.format_exception_only(type(exc), exc)).strip()
-                break
+        try:
+            df = fn(asdict(unit), device)
+            df["gpu"] = -1 if gpu is None else gpu
+            _write_atomic(df, unit.out_path(Path(out_dir)))
+            status = "ok"
+        except Exception as exc:  # noqa: BLE001 - logged and the queue continues
+            status = "oom" if _is_oom(exc) else (
+                "failed: " + "".join(traceback.format_exception_only(type(exc), exc)).strip())
         with open(log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"unit": [unit.config_id, unit.shard_id], "gpu": gpu, "status": status,
-                                "seconds": round(time.time() - t0, 2), "batch_size": payload.get("batch_size"),
-                                "peak_gib": _peak_gib(torch)}) + "\n")
+            f.write(json.dumps({"run_id": unit.run_id, "unit": [unit.config_id, unit.shard_id], "gpu": gpu,
+                                "status": status, "seconds": round(time.time() - t0, 2),
+                                "batch_size": unit.payload.get("batch_size"), "peak_gib": _peak_gib(torch)}) + "\n")
+        if status == "oom":
+            return code or EX_OOM
+        if status != "ok":
+            code = 1
+
+
+def _worker_main(*args) -> None:
+    sys.exit(_worker(*args))  # the exit code tells run_units whether a unit failed or ran out of memory
 
 
 def run_units(units: list[Unit], task_spec: str, out_dir: str | Path, n_gpus: int | None = None) -> dict:
     """Run all unfinished units on up to ``n_gpus`` GPUs (default: all visible; 0 means one CPU worker).
 
-    Returns a summary {"total", "skipped", "queued", "workers"}.
+    Returns a summary {"total", "skipped", "queued", "workers", "missing", "oom", "failed"}: ``missing`` units were not
+    written; ``oom`` a worker stopped at a CUDA out-of-memory unit; ``failed`` a unit failed (or a worker died).
     """
     import multiprocessing as mp
 
@@ -175,14 +203,18 @@ def run_units(units: list[Unit], task_spec: str, out_dir: str | Path, n_gpus: in
         queue.put(None)
     log_path = str(out_dir / "runner_log.jsonl")
     out_dir.mkdir(parents=True, exist_ok=True)
-    procs = [ctx.Process(target=_worker, args=(g, task_spec, queue, str(out_dir), log_path)) for g in gpus]
+    procs = [ctx.Process(target=_worker_main, args=(g, task_spec, queue, str(out_dir), log_path)) for g in gpus]
     for p in procs:
         p.start()
     for p in procs:
         p.join()
+    queue.cancel_join_thread()  # a worker that stopped at an OOM leaves units queued: do not block exit on them
     missing = sum(1 for u in pending if not u.out_path(out_dir).exists())
+    codes = [p.exitcode for p in procs]
+    oom = EX_OOM in codes
     return {"total": len(units), "skipped": len(units) - len(pending), "queued": len(pending),
-            "workers": len(gpus), "missing": missing}
+            "workers": len(gpus), "missing": missing, "oom": oom,
+            "failed": any(c not in (0, EX_OOM) for c in codes) or (missing > 0 and not oom)}
 
 
 def merge_parts(out_dir: str | Path, run_id: str):
