@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# Run unit files on ONE GPU of the shared lab server, every file kept inside MNAR_IC (plan.md §12.1, §12.4).
+# Run unit files on ONE GPU of the shared lab server, every file kept inside <base> (plan.md §12.1, §12.4).
 #
 #   bash scripts/server_run.sh <name> <gpu|auto> <family>:<units.json> [<family>:<units.json> ...]
 #
-# <family> picks the Python environment (scripts/server_env.sh): chronos = icml/.venv, any other = MNAR_IC/envs/<family>.
+# base = the repository's parent (MNARFM_BASE overrides). <family> picks the Python environment
+# <base>/envs/<family>/bin/python (configs/families.yaml; build it with bash scripts/server_env.sh <family>).
 #
-# Outputs: MNAR_IC/runs/<name>/ (runner output, runner_log.jsonl, env.json, env_<family>.txt: that environment's
-# packages, timing.tsv: one line per units file with start, end, wall seconds, GPU, exit code); log: MNAR_IC/logs/<name>.log. Units already done are skipped, so a rerun
+# Outputs: <base>/runs/<name>/ (runner output, runner_log.jsonl, env.json, env_<family>.txt: that environment's
+# packages, timing.tsv: one line per units file with start, end, wall seconds, GPU, exit code); log: <base>/logs/<name>.log. Units already done are skipped, so a rerun
 # resumes. Start it with nohup so it survives closing VS Code (plan.md §12.4 shows the command).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-BASE="$(dirname "$REPO")"
-[[ "$BASE" == /mnt/nvme1/adinath/MNAR_IC ]] || { echo "refusing: the repo is not in /mnt/nvme1/adinath/MNAR_IC"; exit 1; }
+BASE="$(cd "${MNARFM_BASE:-$(dirname "$REPO")}" && pwd)" || { echo "no base folder: ${MNARFM_BASE:-}"; exit 1; }
 (( $# >= 3 )) || { echo "usage: bash scripts/server_run.sh <name> <gpu|auto> <family>:<units.json> [...]"; exit 1; }
 NAME="$1"; GPU="$2"; shift 2
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "bad name: $NAME"; exit 1; }
-pyof() { [[ "$1" == chronos ]] && echo "$REPO/.venv/bin/python" || echo "$BASE/envs/$1/bin/python"; }
+pyof() { echo "$BASE/envs/$1/bin/python"; }  # scripts/envs.py env_dir / env_python
 for pair in "$@"; do
     fam="${pair%%:*}"; u="${pair#*:}"
-    [[ "$pair" == *:* && -f "$REPO/$u" ]] || { echo "bad item $pair: want <family>:<units file relative to icml/>"; exit 1; }
+    [[ "$pair" == *:* && -f "$REPO/$u" ]] || { echo "bad item $pair: want <family>:<units file relative to the repo>"; exit 1; }
+    [[ "$fam" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "bad family: $fam"; exit 1; }
     [[ -x "$(pyof "$fam")" ]] || { echo "no environment for $fam: run bash scripts/server_env.sh $fam"; exit 1; }
 done
 
@@ -30,7 +31,7 @@ if [[ "$GPU" == auto ]]; then  # the GPU with the most free memory; at least 8 G
 fi
 [[ "$GPU" =~ ^[0-9]+$ ]] || { echo "bad gpu: $GPU"; exit 1; }
 
-# Every cache and config inside MNAR_IC: HOME too, so no library writes to the account's real home directory.
+# Every cache and config inside base: HOME too, so no library writes to the account's real home directory.
 export CUDA_VISIBLE_DEVICES="$GPU" MNARFM_ALLOW_RAW=1
 export HOME="$BASE/cache/home" XDG_CACHE_HOME="$BASE/cache/xdg" XDG_CONFIG_HOME="$BASE/cache/xdg-config"
 export TORCH_HOME="$BASE/cache/torch" TRITON_CACHE_DIR="$BASE/cache/triton" MPLCONFIGDIR="$BASE/cache/mpl"

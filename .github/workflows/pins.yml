@@ -1,0 +1,55 @@
+name: pins
+# Every model family's pinned environment installs and imports on Python 3.12 (lab server) and 3.13 (Kaggle), with
+# CPU torch at the pinned version, through the same builder the server and Kaggle use (scripts/envs.py; plan.md §12.4,
+# S3 pin rule 2027-01-02). Families come from configs/families.yaml, so a new family is tested without editing this file.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "configs/pins/**"
+      - "configs/families.yaml"
+      - "pyproject.toml"
+      - "scripts/envs.py"
+      - ".github/workflows/pins.yml"
+
+jobs:
+  families:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.f.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q pyyaml
+      - id: f
+        run: |
+          python -c "import json, yaml; print('list=' + json.dumps(sorted(yaml.safe_load(open('configs/families.yaml'))['families'])))" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: families
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+        family: ${{ fromJSON(needs.families.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -q pyyaml uv  # uv: the server's installer (envs.py falls back to pip without it)
+      - name: build (CPU torch at the pin) and import check
+        run: python scripts/envs.py build ${{ matrix.family }} --cpu --fresh --python "$(command -v python)" --base "$RUNNER_TEMP/mnarfm"
+      - name: check (re-runs the pin and import checks)
+        run: python scripts/envs.py check ${{ matrix.family }} --base "$RUNNER_TEMP/mnarfm"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freeze-${{ matrix.family }}-py${{ matrix.python }}
+          path: ${{ runner.temp }}/mnarfm/envs/${{ matrix.family }}/freeze.txt
+          if-no-files-found: ignore

@@ -21,7 +21,8 @@ dependencies = [
 data = ["h5py>=3.8", "py7zr>=1.1"]  # D11's HDF5 file; D1's NetCDF4 (HDF5) members and 7z forcing (prepare.yml only)
 dev = ["pytest>=8", "numexpr>=2.8"]  # numexpr: Kaggle has it and pandas routes .query/.eval through it (R024 pool v3)
 # One Kaggle environment per model family (plan.md §8 environment rule); install only the one you run.
-chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0"]
+# Chronos-2 ran 2.3.2 on the server (R029); 3.x is Chronos-3's (its own extra): exact versions in configs/pins/
+chronos = ["torch>=2.2", "chronos-forecasting>=2.2.0,<3"]
 # Chronos-3 needs transformers 5 (chronos-forecasting 3.0.0 pyproject); its own Kaggle environment
 chronos3 = ["torch>=2.7", "chronos-forecasting>=3.0.0,<4", "transformers>=5.0,<6"]
 tirex = ["torch>=2.2", "tirex-ts"]

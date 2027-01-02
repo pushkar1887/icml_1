@@ -1,0 +1,30 @@
+# Pins for the 'controls' family environment (configs/families.yaml; plan.md §7.4, §12.4, S3 pin rule 2027-01-02).
+# MINIMAL [to verify]: no server environment has run the controls yet, and Kaggle runs saved no freeze. The first
+# build's freeze (<base>/envs/controls/freeze.txt, or pip_freeze.txt of the first Kaggle run) fills in the rest.
+# torch without its local CUDA tag: the builder installs the machine's CUDA (or CPU) build of this version.
+
+# common numerics, at the other families' versions (configs/pins/chronos.txt)
+torch==2.11.0
+numpy==2.6.0
+scipy==1.18.1
+pandas==3.1.2
+pyarrow==27.0.0
+
+# the no-deps packages (families.yaml no_deps), as the Kaggle launcher installed them since R026; einops at the
+# other families' version (the launcher left it unpinned)
+pypots==2.1
+pygrinder==0.7
+tsdb==0.8
+benchpots==1
+nonlinear_benchmarks==1.0.1
+progressbar==2.5
+einops==0.8.2
+
+# PyPOTS' runtime requirements that Kaggle's image supplied (src/mnarfm/controls/__init__.py) and a fresh venv lacks.
+# [to verify] versions: what a resolver picks today for pypots 2.1 (GitHits pkg_deps, 2027-01-02); scikit-learn
+# equals the tirex family's pin.
+h5py==3.16.0
+matplotlib==3.11.2
+scikit-learn==1.10.0
+tensorboard==2.22.0
+transformers==4.57.6

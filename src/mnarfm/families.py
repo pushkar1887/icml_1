@@ -13,6 +13,9 @@ machine. Schema (one entry per family)::
         post: [relax_tokenizers]                  # named post-install steps (optional)
         clones: [{name: ..., url: ..., commit: ...}]   # into third_party/<name> (optional)
         gpu_gb_hint: 2.5                          # first GPU-memory estimate per worker, GB (optional)
+        imports: [<module>, ...]                  # upstream modules the build imports (optional)
+
+    build: {torch_index: ..., cuda_tags: [...], main_python: ...}   # scripts/envs.py defaults (top level)
 """
 
 from __future__ import annotations

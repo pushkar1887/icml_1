@@ -1,0 +1,14 @@
+# Pins for the 'tabpfn' family environment (TabPFN-TS, secondary; configs/families.yaml; S3 pin rule 2027-01-02).
+# MINIMAL [to verify]: TabPFN-TS runs only on Kaggle A1 (licence secret), which saved no freeze so far; the first
+# run's pip_freeze.txt fills in the rest (tabpfn, tabpfn-client, datasets, fev, statsmodels, ...).
+# torch without its local CUDA tag: the builder installs the machine's CUDA (or CPU) build of this version.
+
+torch==2.11.0
+numpy==2.6.0
+scipy==1.18.1
+# pandas < 3 here: a resolver picks pandas 2.3.3 for tabpfn-time-series 1.4.0 (GitHits pkg_deps, 2027-01-02)
+# [to verify the specifier]; 2.3.3 is also the moirai family's pin, with the same gluonts
+pandas==2.3.3
+pyarrow==27.0.0
+gluonts==0.17.0
+tabpfn-time-series==1.4.0
