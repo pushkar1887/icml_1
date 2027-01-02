@@ -22,8 +22,8 @@
 | Current stage | **V2 S2: R027, the S3 readiness check, in preparation (2026-12-26); gate G2 partly decided** (Pushkar, 2026-12-26: decision 1, ICML 2027 only with Pushkar providing the GPUs, and decisions 3–8 as recommended; §19). S2's pilot runs are complete (R024–R026b, 2026-12-25). R027 runs every model S3 uses (the six never run on real data, the eight TSFMs on the holdout files, the classical baselines, the trained controls) on every data file, every arm, on the S3 code, with the L22 leakage check. G2 closes after R027 and decision 2 (window counts). S1 passed 2026-12-24, S0 2026-12-23. Carried to before S3: D11 fresh period (PeMS export, Pushkar); TabPFN-TS smoke **passed 2026-12-26** (R019, attempt 2) |
 | Hypotheses | Set **v3.1** (2026-12-14; v3 of 2026-12-13 plus the two-tier counting rule, H2c on all 12 sets and H13's Tier R holdouts): **H1** forecast decomposition, **H2** imputation distortion, **H3** hidden tail, **H4** mechanism (core); **H12** other channels, **H13** beyond the audited periods (scope); **H6** method (deferred). Each has univariate, multichannel and multivariate verdicts; high-value, low-value and two-tail MNAR are co-primary (§2) |
 | Execution horizon | **V2: S0 → S1 → S2 (pilot) → G2 → S3 → G3 → S4.** S1 (D0 only) can run beside S0. G2 reviews the pilot: feasibility, precision and cost, no hypothesis verdicts. G3 chooses the framing and the method after S3 (§11.1) |
-| Last updated | 2026-12-31 (lab-server results route: raw on Google Drive, slims as Release assets, records on branch `server-results`; `scripts/server_publish.py`, §12.4, §19). 2026-12-30 (R028: lab GPU server smoke; GPU discovery fix, §19). Earlier: 2026-12-26 (G2 decisions 1 and 3–8 logged in §19; R027 designed with its predictions in §20; L22 added to §5.4; code for decisions 5, 7, 8, the L22 / matched-target / memory / Moirai-prefix checks and the controls' generated training masks) |
-| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup is done (2026-12-31; Drive sign-in renews weekly, §12.4). **Pushkar:** R029 ran on the server (all eight families exit 0); publish it (§20 R029). **Claude:** then fetch and compare (`hw_compare.py`). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
+| Last updated | 2027-01-02 (R029 cross-hardware check: 11 of 12 models match Kaggle, TiRex single-executor; §20). 2026-12-31 (lab-server results route: raw on Google Drive, slims as Release assets, records on branch `server-results`; `scripts/server_publish.py`, §12.4, §19). 2026-12-30 (R028: lab GPU server smoke; GPU discovery fix, §19). Earlier: 2026-12-26 (G2 decisions 1 and 3–8 logged in §19; R027 designed with its predictions in §20; L22 added to §5.4; code for decisions 5, 7, 8, the L22 / matched-target / memory / Moirai-prefix checks and the controls' generated training masks) |
+| Next action | **Pushkar:** decision 11 (run order beyond seed-by-seed; accounts); the fresh-FX scoring rule; the lab-server publish setup is done (2026-12-31; Drive sign-in renews weekly, §12.4). R029 done (2027-01-02): 11 of 12 models match Kaggle within 5·10⁻⁴ per cell; TiRex does not (upstream bf16 sLSTM), so its S3 cells each stay on one executor (§20 R029). **Claude:** then write the §19 row fixing S3's grid (configs for every block, 3 mask seeds and 3 training seeds), log G2 and start S3 with seed 0 |
 | Background reports | `research/reports/TSFM outage study datasets and models.md` (models, D1–D3, Kaggle limits; checked 2026-12-03). `research/reports/mnar_masking_literature_review.md` (how the 24 MNAR-relevant papers in `papers/` build MNAR data, the theorem behind each of our masks, reviewer attacks and answers; 2026-12-13, input to G2b §11.2 R18–R19). Paper PDFs: `papers/` (in git). Upstream code: `third_party/repos.txt` (clones git-ignored) |
 | Owner | Pushkar (decisions); agents (code and runs) |
 
@@ -3864,3 +3864,42 @@ Newest last. Each entry gives the date, the decision, the reason and who decided
   before it: 1,781 `ok` lines, part files 1,527 under `R027_S2` (+ 254 under `R027c_S2`), raw 595 MB. Server CPU:
   512 threads, load average ≈ 130 from other users (the TS-ICL slowness [to check]: torch's default CPU thread count
   on a 512-thread machine per worker). Publish now names run ids it leaves out and calls only MNAR_IC's own rclone.
+- **Published (2027-01-02):** `R027_S2`: 311 slims (907,914 rows) in Release `slims-R027_S2-r029`, 1,527 raw files on
+  Drive; `R027c_S2`: 27 slims (371,633 rows), 254 raw files; records on `server-results` (28 files, all under
+  `results/v2/server/`; CI `server-branch` and `test` passed on both pushes). Laptop fetch: 338 slims, every sha256 and
+  size match, no unit in two batches. Tables: `results/v2/tables/S2/R029/<run id>/` (`hw_verdict.csv`, `hw_rows.csv`,
+  `hw_cells.csv`).
+- **Verdict against the prediction:**
+  1. Coverage: **held** (after the environment fix). 1,781 / 1,781 units `ok`; every row matched both ways for all 12
+     models in `R027_S2` and all 5 in `R027c_S2` (`only_ref` = `only_new` = 0); non-finite pattern identical
+     (`fin_mismatch` 0).
+  2. Classical baselines: **held, exactly.** Row and cell deviation 0 for AR-Kalman, LOCF, naive-Gaussian and
+     seasonal-naive, D8 and D10 included. So the server's rebuilt D8 / D10 carry the committed values (`ensure` writes
+     only after `values_sha256` and `spec_sha256` match; the tracked jsons the server shows as modified are that
+     rewrite).
+  3. fp32 TSFMs: **held for six, failed for TiRex, and TiRex is not fp32.** Worst cell: Chronos-2 1.5·10⁻⁶,
+     Chronos-3 small 3·10⁻⁶, Moirai 2.0 1·10⁻⁶, t0 3·10⁻⁶, TimesFM 2.5 2.2·10⁻⁶, TS-ICL 6.5·10⁻⁵ (`R027c_S2`: all
+     ≤ 5·10⁻⁷). Row p99 ≤ 10⁻⁴ except TimesFM 2.5 T-now (1.7·10⁻⁴, cells unaffected). **TiRex: cell 1.6·10⁻³ > 5·10⁻⁴;
+     row median 1.2·10⁻³ (Chronos-2: 2.4·10⁻⁷), p99 6.7·10⁻², max 0.30**, on every set, arm and both task families.
+     Cause: upstream TiRex runs its sLSTM recurrence in bfloat16 on any device (`third_party/tirex/src/tirex/models/
+     slstm/cell.py:55-57`: input, state and recurrent kernel cast to bf16) [verified]; same package on both sides
+     (tirex-ts 1.4.2, the latest since 2026-06-09) [verified server; Kaggle to verify: no freeze], backend `torch`
+     (wrapper) and no `xlstm` on the server [verified]. bf16 products are rounded differently by a T4 (sm_75, no
+     native bf16) and a Blackwell (sm_120, bf16 tensor cores), and the recurrence carries the difference over the
+     context [inferred: the size matches bf16's 2⁻⁸]. The prediction listed TiRex as fp32: wrong. Ladder: rung (ii)
+     does not apply (TF32 is already off, `set_deterministic`); rung (iii): **TiRex's S3 cells each run on one
+     executor** (§19 2026-12-31 (c)). Within one executor TiRex is reproducible (R024 verdict 2: B4-full identical
+     across tags).
+  4. Sundial: **held.** Worst cell 1·10⁻⁶ (`R027c_S2` 5.6·10⁻⁸), row p99 1.8·10⁻⁵: torch's CUDA generator gives the
+     same stream on both GPUs.
+  5. L22: **held.** In-scope deviations above tolerance: 0 for every model (`R027c_S2` has no L22 units).
+  6. Cost: **held.** 1.94 wall-h on one shared GPU (seven files 1.72 h + Sundial 0.22 h), plus the one-off
+     environment builds; weights now cached in `MNAR_IC/cache/hf`.
+- **Outcome:** 11 of 12 models may mix executors in S3 (the four classical baselines, Chronos-2, Chronos-3 small,
+  Moirai 2.0, Sundial, t0, TimesFM 2.5, TS-ICL); TiRex may not. The publish route works end to end.
+- **Audit notes (records, Opus subagent, spot-checked):** the runner log has no run id and both records folders hold
+  the same 2,013-line log (66 config_id / shard keys exist in both run ids; both copies ran, raw md5s differ);
+  manifests' `code_commit` is the publish commit, not the run commit (9079564, Sundial 2576982); Kaggle records no
+  package freeze and the `chronos` extra is unpinned, so Kaggle's Chronos-2 likely ran chronos-forecasting 3.x vs the
+  server's 2.3.2 [to verify], with no numerical effect (cell 1.5·10⁻⁶). For S3: identical pins on both executors and a
+  package freeze in every Kaggle run.
