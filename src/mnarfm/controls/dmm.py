@@ -161,7 +161,10 @@ class DMM(ImputerControl):
                 cnt += h.sum().item()
             return tot / max(cnt, 1.0)
 
-        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"])
+        # resumable state: the optimiser, the batch order, the artificial-missing draws (rng, current mask, skip count)
+        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"],
+                       stateful={"optimizer": opt, "batch_order": gen, "hide_rng": rng, "hide_state": state},
+                       ckpt=self._epoch_ckpt)
         log["val_metric"] = (f"L1 on recorded points hidden by the wrapper (rate {hp['val_mask_rate']}), z-space, "
                              "point imputation z = z_mean (no KL term)")
         log["skipped_non_finite_steps"] = state["skipped"]

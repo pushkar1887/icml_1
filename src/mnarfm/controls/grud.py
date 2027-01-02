@@ -123,7 +123,8 @@ class GRUD(QuantileForecasterControl):
                 cnt += c
             return tot / max(cnt, 1.0)
 
-        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"])
+        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"],
+                       stateful={"optimizer": opt, "batch_order": gen}, ckpt=self._epoch_ckpt)
         log["val_metric"] = "pinball loss, levels 0.1..0.9, recorded target steps of the validation windows, z-space"
         log["n_params"] = int(sum(p.numel() for p in self.net.parameters()))
         return log

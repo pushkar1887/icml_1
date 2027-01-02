@@ -5,6 +5,17 @@ validation, ``{"X": windows with extra hidden points, "X_ori": windows}`` where 
 points hidden by us (``val_mask_rate``), so the validation metric is also computed on recorded values only. The
 training masks (SAITS ORT+MIT, CSDI random target, BRITS observed reconstruction) are drawn by PyPOTS from the
 global torch/numpy RNG, which ``fit`` seeds.
+
+No mid-training resume [verified in code, third_party/PyPOTS at 4d09d6c = 2.1, pypots/base.py:848-863]:
+``_train_model`` starts every fit at epoch 1 with ``best_model_dict = None`` and keeps the optimiser state in memory
+only; ``saving_path`` saves model weights, not the optimiser or the RNG. An interrupted PyPOTS fit therefore restarts
+from epoch 1; with the same seed it is the same fit. ``fit(..., ckpt_dir=...)`` is accepted and says so.
+
+PyPOTS swallows exceptions raised inside its epoch loop (pypots/base.py:953-966: ``except Exception`` logs
+"❌ Exception: ..." and, if one epoch finished, keeps the best epoch so far and returns normally; ``except
+KeyboardInterrupt`` does the same). A CUDA out-of-memory error in epoch 30 would then give a silently half-trained
+model. ``_fit`` reads the captured log and re-raises: out of memory as ``torch.cuda.OutOfMemoryError`` (the worker
+exits 75 and retries), anything else as ``RuntimeError``, an interrupt as ``KeyboardInterrupt``.
 """
 
 from __future__ import annotations
@@ -53,6 +64,28 @@ def parse_epochs(records: list[str]) -> list[dict]:
     return out
 
 
+def pypots_failure(records: list[str]) -> str | None:
+    """The message of an exception or interrupt that PyPOTS caught inside its training loop, else None."""
+    for r in records:
+        if ("Exception:" in r and "\u274c" in r) or "Training got interrupted" in r:
+            return r
+    return None
+
+
+def raise_pypots_failure(records: list[str]) -> None:
+    msg = pypots_failure(records)
+    if msg is None:
+        return
+    if "interrupted by the user" in msg:
+        raise KeyboardInterrupt(msg)
+    low = msg.lower()
+    if "out of memory" in low or "cublas_status_alloc_failed" in low:
+        import torch
+
+        raise torch.cuda.OutOfMemoryError(f"PyPOTS caught a CUDA out-of-memory error mid-fit: {msg}")
+    raise RuntimeError(f"PyPOTS caught an exception mid-fit and kept its best epoch so far (refused): {msg}")
+
+
 def validation_pair(z: np.ndarray, rate: float, seed: int):
     """Hide ``rate`` of the RECORDED points of normalised windows ``z`` (N, W, C): (X with the extra hidden points,
     X_ori = z). The hidden points are a seeded draw, identical in every trial of a search."""
@@ -83,8 +116,15 @@ class PyPOTSImputer(ImputerControl):
         z_tr = normalise(tr, observed_moments(tr))
         z_va = normalise(va, observed_moments(va))
         x_va, x_va_ori = validation_pair(z_va, self.hp["val_mask_rate"], self.seed)
+        if self._epoch_ckpt is not None:
+            self._epoch_ckpt.log(f"{self.name}: PyPOTS 2.1 cannot resume mid-training; the fit runs from epoch 1")
         with capture_pypots_log() as rec:
-            self.pm.fit({"X": z_tr}, {"X": x_va, "X_ori": x_va_ori}, **self._fit_kwargs())
+            try:
+                self.pm.fit({"X": z_tr}, {"X": x_va, "X_ori": x_va_ori}, **self._fit_kwargs())
+            except Exception:  # failed before any epoch finished: PyPOTS re-raises a generic RuntimeError
+                raise_pypots_failure(rec)  # typed from the logged cause (out of memory -> OutOfMemoryError)
+                raise
+        raise_pypots_failure(rec)
         hist = parse_epochs(rec)
         return {"best_val_loss": float(self.pm.best_loss), "best_epoch": int(self.pm.best_epoch),
                 "epochs_run": len(hist), "history": hist, "n_params": int(self.pm.num_params),

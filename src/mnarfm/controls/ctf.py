@@ -181,7 +181,9 @@ class ChannelTokenFormer(QuantileForecasterControl):
                 for g in opt.param_groups:
                     g["lr"] = hp["lr"] * 0.5 ** (ep - 1)
 
-        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"], after_epoch=halve)
+        # the batch order is a function of (seed, epoch) and the halving schedule lives in the optimiser's lr
+        log = fit_loop(self.net, train_epoch, val_epoch, hp["epochs"], hp["patience"], after_epoch=halve,
+                       stateful={"optimizer": opt}, ckpt=self._epoch_ckpt)
         log["val_metric"] = "pinball loss, levels 0.1..0.9, recorded target steps of the validation windows, z-space"
         log["n_params"] = int(sum(p.numel() for p in self.net.parameters()))
         log["n_patch_patterns_train"] = len(gtr)
