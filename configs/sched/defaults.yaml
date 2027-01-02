@@ -35,6 +35,14 @@ threads: auto                    # auto: clamp(floor(free CPUs / (our workers + 
 threads_max: 8                   # stage 1 measures the best value (plan.md §20 R029: TS-ICL slow on the shared CPUs)
 thread_env: [MNARFM_TORCH_THREADS, OMP_NUM_THREADS, MKL_NUM_THREADS, OPENBLAS_NUM_THREADS, NUMEXPR_NUM_THREADS]
 
+# ---- CPU lane: units of a family's cpu_models (configs/families.yaml) run as CPU jobs that never hold a GPU slot
+# (Pushkar 2027-01-02: the server's normal CPUs, not the login node). At most one new CPU job per tick, settle_s apart,
+# while the free CPUs (cpu_count - the load not ours - the threads our jobs hold) cover cpu_threads and MemAvailable
+# covers its RSS (learned per family on this lane). No GPU memory check, no OOM backoff, no throughput guard.
+cpu_threads: 2                   # threads per CPU job (the classical models are single-threaded numpy/scipy; stage 1
+                                 # measures)
+cpu_jobs_max: null               # cap on concurrent CPU jobs; null: none (the free-CPU and RAM checks decide)
+
 # ---- launching (each tick: at most one new worker per GPU)
 tick_s: 10
 settle_s: 60                     # after a launch on a GPU, wait this long: its allocation must show in the reading

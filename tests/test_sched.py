@@ -5,7 +5,8 @@ worker writes the output files of its chunk (or exits 75, fails, or waits for a 
 path guard; chunking and priority order; the ramp (one launch per GPU per tick, settle time, memory gating with the
 growth our young workers still have to make); the throughput guard; OOM backoff; ``after``; resume after the scheduler
 is killed (live claims adopted, dead ones released, no unit written twice); STOP; retries (a broken environment costs
-one job per attempt); abort (POSIX). Runner: a
+one job per attempt); abort (POSIX); the CPU lane (cpu_models never reach a GPU and GPU models never a CPU job; empty
+CUDA_VISIBLE_DEVICES; one launch per tick gated by free CPUs and RAM; resume keeps the lane). Runner: a
 CUDA OOM is logged "oom", not halved and not written, and run_units exits 75; every log line carries its run id.
 """
 
@@ -75,8 +76,9 @@ def append(path, text):  # several fake jobs append at once, and Windows has no 
 args = sys.argv[1:]
 if args[0] == "--units":  # a units job: fake --units <chunk> --out <run folder>
     units, out = json.loads(Path(args[1]).read_text()), Path(args[3])
-    gpu = int(os.environ["CUDA_VISIBLE_DEVICES"])
-    append(out / "calls.jsonl", json.dumps({{"units": [u["config_id"] for u in units], "gpu": gpu,
+    cvd = os.environ["CUDA_VISIBLE_DEVICES"]
+    gpu = int(cvd) if cvd else None  # empty: a CPU job (the runner logs gpu None for its CPU worker)
+    append(out / "calls.jsonl", json.dumps({{"units": [u["config_id"] for u in units], "gpu": gpu, "cvd": cvd,
                                              "home": os.environ["HOME"], "threads": os.environ["MNARFM_TORCH_THREADS"],
                                              "run_out": os.environ["MNARFM_RUN_OUT"]}}) + "\n")
     if any(u["payload"].get("fake") == "crash" for u in units):
@@ -148,8 +150,8 @@ class Clock:
 def lab(tmp_path):
     """A base folder with a fake worker, a families file and gates; releases every gate and stops leftover jobs."""
     (tmp_path / "fake_worker.py").write_text(FAKE.format(src=str(ROOT / "src")), encoding="utf-8")
-    (tmp_path / "families.yaml").write_text("families:\n  fa: {models: [ma]}\n  fb: {models: [mb], gpu_gb_hint: 1.0}\n",
-                                            encoding="utf-8")
+    (tmp_path / "families.yaml").write_text("families:\n  fa: {models: [ma, mc], cpu_models: [mc]}\n"  # mc: CPU lane
+                                            "  fb: {models: [mb], gpu_gb_hint: 1.0}\n", encoding="utf-8")
     made, gates = [], []
 
     class Lab:
@@ -249,7 +251,8 @@ def test_spec_loading_placeholders_and_guards(lab):
     assert train.argv == ["x.py", "--out", f"{spec.out}/ctl", '{"a": 1}']  # other braces stay
     assert train.done == Path(f"{spec.out}/ctl/w.pt") and train.family == "fa"
     assert [x.raw["config_id"] for x in score.units] == ["c1", "c0"]  # match, then largest cost first
-    assert score.families == {"fa", "fb"} and score.units[0].path == runner.Unit("R9", "c1", 0).out_path(spec.out)
+    assert score.families == {"gpu": {"fa", "fb"}}
+    assert score.units[0].path == runner.Unit("R9", "c1", 0).out_path(spec.out)
     cache = {}  # two tasks on one units file: parsed once, split by their patterns
     two = sched.load_spec(lab.spec("T2", [{"name": "x", "units": u, "match": "c0"},
                                           {"name": "y", "units": u, "match": "c[12]"}]),
@@ -595,6 +598,106 @@ def test_a_second_scheduler_on_the_same_run_folder_is_refused(lab):
     probe.popens = {424242: argparse.Namespace(poll=lambda: None)}  # that scheduler is alive
     with pytest.raises(SystemExit, match="already runs"):
         lab.sched([sp], lab.cfg(), probe)
+
+
+# ---------------------------------------------------------------- the CPU lane (cpu_models: classical baselines)
+
+def _chunk_of(s, event):
+    chunk = s.specs[0].out / "sched" / "chunks" / f"{event['job']}.json"
+    return [u["config_id"] for u in json.loads(chunk.read_text())]
+
+
+def test_mixed_units_file_splits_into_gpu_and_cpu_jobs(lab):
+    """Like R027_chronos2.json (chronos2 + locf): the GPU model waits for GPU memory, the CPU model never does."""
+    u = lab.units("u", [("g1", "ma", 3.0, None), ("c1", "mc", 2.5, None), ("g2", "ma", 2.0, None),
+                        ("c2", "mc", 1.0, None)])
+    probe = FakeProbe(n=1, free_gb=0.0)  # no GPU memory at all
+    s = lab.sched([lab.spec("M", [{"name": "A", "units": u}])], lab.cfg(units_per_chunk=10, cpu_threads=3), probe)
+    s.tick()
+    assert [(j.gpu, j.lane) for j in s.jobs.values()] == [(sched.CPU, "cpu")]  # GPU units wait; no CPU job for them
+    probe.free[0] = 90 * 1024.0
+    _run(s)
+    lanes = {e["lane"]: _chunk_of(s, e) for e in _events(s, "launch")}
+    assert lanes == {"cpu": ["c1", "c2"], "gpu": ["g1", "g2"]}  # one chunk per lane, never mixed
+    calls = {tuple(c["units"]): c for c in map(json.loads, (s.specs[0].out / "calls.jsonl").read_text().splitlines())}
+    cpu, gpu = calls[("c1", "c2")], calls[("g1", "g2")]
+    assert cpu["cvd"] == "" and cpu["threads"] == "3" and cpu["run_out"] == str(s.specs[0].out)  # a CPU job's env
+    assert gpu["cvd"] == "0" and gpu["gpu"] == 0
+    rows = [r.split("\t") for r in (s.specs[0].out / "timing.tsv").read_text().splitlines()[1:]]
+    assert sorted(r[4] for r in rows) == ["0", "cpu"] and sorted(_writes(s)) == ["c1", "c2", "g1", "g2"]
+    assert s._spc("mc") == pytest.approx(2 / 3.5)  # CPU units are timed from the runner log like any other
+
+
+def test_cpu_launches_are_gated_by_free_cpus_ram_and_one_per_tick(lab):
+    g = lab.gate("go")
+    u = lab.units("u", [(f"c{i}", "mc", 1.0, {"gate": g}) for i in range(8)])
+    probe, clock = FakeProbe(n=2, free_gb=0.0), Clock()  # the CPU lane makes no GPU memory check
+    probe.ncpu, probe.load = 8, 0.0
+    sp = lab.spec("C", [{"name": "A", "units": u}])
+    cfg = lab.cfg(cpu_threads=2, settle_s=10)
+    s = lab.sched([sp], cfg, probe, clock)
+    n = lambda: sum(1 for j in s.jobs.values() if j.gpu == sched.CPU)  # noqa: E731
+    s.tick()
+    assert n() == 1  # one CPU launch per tick
+    s.tick()
+    assert n() == 1  # settle_s between CPU launches
+    for k in (2, 3, 4):
+        clock.t += 10
+        s.tick()
+        assert n() == k
+    clock.t += 10
+    s.tick()
+    assert n() == 4  # 4 jobs x 2 threads hold all 8 CPUs
+    probe.ncpu, probe.load = 16, 14.0  # 6 of the load is not ours: free = 16 - 6 - 8 = 2
+    clock.t += 10
+    s.tick()
+    assert n() == 5
+    probe.ncpu, probe.load, probe.mem = 64, 0.0, 100.0  # CPUs to spare, but MemAvailable below a job's RSS
+    clock.t += 10
+    s.tick()
+    assert n() == 5
+    probe.mem = 10.0**6
+    clock.t += 10
+    s.tick()
+    assert n() == 6
+    s.cfg["cpu_jobs_max"] = 6
+    clock.t += 10
+    s.tick()
+    assert n() == 6 and len(s.jobs) == 6  # capped; and nothing went to a GPU
+    assert "CPU lane: 6 jobs holding 12 threads" in sched.status_text(sp, cfg)
+    Path(g).touch()
+    _settle(s)
+    assert len(_writes(s)) == 6
+
+
+def test_restart_keeps_the_cpu_lane(lab):
+    g = lab.gate("go")
+    u = lab.units("u", [("gpu0", "ma", 2.0, {"gate": g}), ("cpu0", "mc", 1.0, {"gate": g}),
+                        ("cpu1", "mc", 0.5, {"gate": g})])
+    sp = lab.spec("L", [{"name": "A", "units": u}])
+    probe, clock = FakeProbe(n=1), Clock()
+    first = lab.sched([sp], lab.cfg(), probe, clock)
+    first.tick()  # one GPU job and one CPU job
+    assert sorted(j.lane for j in first.jobs.values()) == ["cpu", "gpu"]
+    probe.popens = {j.pid: j.popen for j in first.jobs.values()}
+    deadline = time.time() + 30
+    while not all(j.file("pid").exists() for j in first.jobs.values()):
+        assert time.time() < deadline
+        time.sleep(0.05)
+    del first
+
+    clock.t += 100
+    second = lab.sched([sp], lab.cfg(), probe, clock)
+    adopted = {_chunk_units(second, j)[0]: j for j in second.jobs.values()}
+    assert adopted["cpu0"].gpu == sched.CPU and adopted["gpu0"].gpu == 0 and second._n(0) == 1
+    second.tick()  # cpu1 goes to the CPU lane; nothing is started twice
+    own = [(j.lane, _chunk_units(second, j)) for j in second.jobs.values() if j.popen is not None]
+    assert own == [("cpu", ["cpu1"])]
+    Path(g).touch()
+    _run(second)
+    assert sorted(_writes(second)) == ["cpu0", "cpu1", "gpu0"]
+    rows = [r.split("\t") for r in (second.specs[0].out / "timing.tsv").read_text().splitlines()[1:]]
+    assert sorted(r[4] for r in rows) == ["0", "cpu", "cpu"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="abort signals process groups (POSIX); the lab server is Linux")

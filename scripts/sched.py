@@ -20,6 +20,11 @@ memory is reserved for other users (Pushkar): the pool grows as their jobs finis
 pressure (plan.md §20 R029); a worker that runs out of GPU memory exits 75 (runner.EX_OOM), its unfinished units are
 requeued, and that GPU is held one worker lower and cooled down.
 
+CPU lane (Pushkar, 2027-01-02): units of a family's ``cpu_models`` (classical baselines, linear-interp;
+``mnarfm.families.needs_gpu``) run as CPU jobs that never hold a GPU slot: CUDA_VISIBLE_DEVICES="" (run_units then
+starts one CPU worker), cpu_threads threads each, at most one new CPU job per tick, and only while the free CPUs (cpu
+count minus the load not ours, minus the threads our jobs hold) and MemAvailable cover it. Chunks never mix the lanes.
+
 Knobs: configs/sched/defaults.yaml (``--config`` overlays some of them). Run spec: ``load_spec``. Per run folder:
 ``events.jsonl``, ``timing.tsv`` (scripts/server_run.sh's columns, one row per job; scripts/server_publish.py copies it),
 ``env_<family>.txt`` and the runner's own files; job logs in ``<logs_root>/<spec name>/<job>.log``.
@@ -45,10 +50,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mnarfm.families import family_of  # noqa: E402
+from mnarfm.families import family_of, needs_gpu  # noqa: E402
 from mnarfm.families import load as load_families  # noqa: E402
 from mnarfm.runner import EX_OOM, Unit  # noqa: E402
 
+CPU = -1  # job.gpu of a CPU-lane job (the runner also writes gpu -1 for a CPU worker)
 DEFAULTS = ROOT / "configs" / "sched" / "defaults.yaml"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 TIMING_HEADER = "units\tstart_utc\tend_utc\twall_s\tgpu\texit\n"  # scripts/server_run.sh's columns
@@ -179,6 +185,7 @@ class URec:
     model: str
     family: str
     cost: float
+    lane: str = "gpu"  # "cpu" for a family's cpu_models (mnarfm.families.needs_gpu)
 
 
 @dataclass
@@ -191,8 +198,8 @@ class Task:
     gpus: set | None
     units: list = field(default_factory=list)  # URec, largest cost first
     pending: list = field(default_factory=list)  # the units not yet done
-    families: set = field(default_factory=set)
-    family: str | None = None  # command tasks
+    families: dict = field(default_factory=dict)  # lane -> families of its units
+    family: str | None = None  # command tasks (always the GPU lane)
     argv: list = field(default_factory=list)
     done: Path | None = None
     key: str | None = None
@@ -274,12 +281,14 @@ def load_spec(path, site: Site, families: dict, cache: dict | None = None) -> Sp
                 except KeyError as e:
                     raise SystemExit(f"{path}: task {tn!r}: {e.args[0]}")
                 task.units.append(URec(u, (unit.run_id, unit.config_id, unit.shard_id), p,
-                                       p.relative_to(out).as_posix(), model, fam, unit.cost))
+                                       p.relative_to(out).as_posix(), model, fam, unit.cost,
+                                       "gpu" if needs_gpu(model, families) else "cpu"))
             if not task.units:
                 raise SystemExit(f"{path}: task {tn!r} selects no units")
             task.units.sort(key=lambda r: -r.cost)  # largest first, so no long unit is left alone at the end
             task.pending = list(task.units)
-            task.families = {u.family for u in task.units}
+            for u in task.units:
+                task.families.setdefault(u.lane, set()).add(u.family)
         else:
             lack = {"family", "done"} - set(t)
             if lack or t["family"] not in families:
@@ -478,7 +487,7 @@ class RunDir:
         with open(self.path / "events.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": utc(), "ev": ev, **kw}) + "\n")
 
-    def timing(self, units: str, start: float, end: float, gpu: int, rc) -> None:
+    def timing(self, units: str, start: float, end: float, gpu: str, rc) -> None:  # gpu: an index or "cpu"
         f = self.path / "timing.tsv"
         head = "" if f.exists() else TIMING_HEADER
         with open(f, "a", encoding="utf-8") as fh:
@@ -510,6 +519,14 @@ class Job:
     rss_mb: float = 0.0
     killed_at: float | None = None
 
+    @property
+    def lane(self) -> str:
+        return "cpu" if self.gpu == CPU else "gpu"
+
+    @property
+    def where(self) -> str:  # for timing.tsv and the log
+        return "cpu" if self.gpu == CPU else str(self.gpu)
+
     def file(self, ext: str) -> Path:
         return self.rd.claims / f"{self.id}.{ext}"
 
@@ -534,7 +551,8 @@ class Scheduler:
         self.jobs: dict[str, Job] = {}
         self.gpu: dict[int, GpuState] = {}
         self.rates: dict[str, list] = {}  # model (or "cmd:<family>") -> [seconds, cost] of finished work
-        self.fp: dict[str, dict] = {}  # family -> max observed {"gpu_mb", "rss_mb"} per job
+        self.fp: dict[str, dict] = {}  # family (CPU lane: "<family>:cpu") -> max observed {"gpu_mb", "rss_mb"} per job
+        self.cpu_last: float | None = None  # the last CPU-lane launch (settle_s applies between them too)
         self.frozen: set = set()
         self.seq = 0
         self.dirty = True
@@ -590,10 +608,14 @@ class Scheduler:
             if rd.flag("ABORT", job.spec).exists():
                 job.killed_at = wall  # killed by 'abort' while no scheduler ran: not a failure
             self.jobs[job.id] = job
-            g = self._gst(job.gpu)
-            g.last_launch = max(g.last_launch or -math.inf, now - max(0.0, wall - job.started))
-            g.level = max(g.level, self._n(job.gpu))
-            g.note(now, self._n(job.gpu))
+            launched = now - max(0.0, wall - job.started)
+            if job.gpu == CPU:
+                self.cpu_last = max(self.cpu_last or -math.inf, launched)
+            else:
+                g = self._gst(job.gpu)
+                g.last_launch = max(g.last_launch or -math.inf, launched)
+                g.level = max(g.level, self._n(job.gpu))
+                g.note(now, self._n(job.gpu))
             rd.event("adopt", job=job.id, pid=job.pid, gpu=job.gpu, task=job.task)
 
     # ---- one tick
@@ -627,8 +649,9 @@ class Scheduler:
                                 gain=None if v[1] is None else round(v[1], 3))
         if self.dirty:
             self._refresh()
-        self._launch(now, gpus, ram, ncpu, load)
-        self._state(now, gpus)
+        ram = self._launch(now, gpus, ram, ncpu, load)
+        self._launch_cpu(now, ram, ncpu, load)
+        self._state(now, gpus, ncpu, load)
 
     def _reap(self, now: float) -> None:
         for job in list(self.jobs.values()):
@@ -667,8 +690,8 @@ class Scheduler:
             not_done = [] if ok else [job.key]
         aborted = job.killed_at is not None or rd.flag("ABORT", job.spec).exists()  # 'abort' may kill it first
         result = "ok" if ok else "aborted" if aborted else "oom" if rc == EX_OOM else "lost" if rc is None else "failed"
-        g = self._gst(job.gpu)
-        if result == "oom":  # the units are requeued as they are; the GPU is held one lower and cooled down
+        g = None if job.gpu == CPU else self._gst(job.gpu)  # the CPU lane has no GPU state (no backoff, no guard)
+        if result == "oom" and g is not None:  # the units are requeued as they are; the GPU is held one lower, cooled
             g.oom(self._n(job.gpu), now, self.cfg["cooldown_s"], self.cfg["probe_s"])
             self._event_all("oom", gpu=job.gpu, job=job.id, held=g.held)
         if result in ("failed", "lost"):  # each unfinished unit counts one failure; retried together (_cut)
@@ -679,15 +702,17 @@ class Scheduler:
         if job.kind == "command" and ok:
             r = self.rates.setdefault(f"cmd:{job.family}", [0.0, 0.0])
             r[0], r[1] = r[0] + max(0.0, end - job.started), r[1] + 1
-            g.work.append((now, f"cmd:{job.family}", 1.0))
-        rd.timing(job.chunk or f"cmd:{job.task}", job.started, end, job.gpu, "lost" if rc is None else rc)
+            if g is not None:
+                g.work.append((now, f"cmd:{job.family}", 1.0))
+        rd.timing(job.chunk or f"cmd:{job.task}", job.started, end, job.where, "lost" if rc is None else rc)
         rd.event("finish", job=job.id, task=job.task, gpu=job.gpu, rc=rc, result=result,
                  seconds=round(end - job.started, 1), not_done=len(not_done))
-        print(f"{utc()} {result:7s} {job.id} gpu {job.gpu} rc {rc} {end - job.started:.0f} s", flush=True)
+        print(f"{utc()} {result:7s} {job.id} {job.lane} {job.where} rc {rc} {end - job.started:.0f} s", flush=True)
         for ext in ("json", "pid", "exit"):
             job.file(ext).unlink(missing_ok=True)
         del self.jobs[job.id]
-        g.note(now, self._n(job.gpu))
+        if g is not None:
+            g.note(now, self._n(job.gpu))
         self.dirty = True
 
     def _release(self, job: Job, now: float) -> None:
@@ -695,7 +720,8 @@ class Scheduler:
         for ext in ("json", "pid", "exit"):
             job.file(ext).unlink(missing_ok=True)
         del self.jobs[job.id]
-        self._gst(job.gpu).note(now, self._n(job.gpu))
+        if job.gpu != CPU:
+            self._gst(job.gpu).note(now, self._n(job.gpu))
 
     def _kill(self, job: Job) -> None:
         wall = time.time()
@@ -750,7 +776,7 @@ class Scheduler:
         for j in live:
             m = members.get(j.pid, [])
             j.rss_mb, j.gpu_mb = sum(r for _, r in m), sum(apps.get(p, 0.0) for p, _ in m)
-            seen = self.fp.setdefault(j.family, {})
+            seen = self.fp.setdefault(self._fpkey(j.family, j.lane), {})
             for k, v in (("gpu_mb", j.gpu_mb), ("rss_mb", j.rss_mb)):
                 if v > seen.get(k, 0.0):
                     seen[k], changed = v, True
@@ -766,7 +792,8 @@ class Scheduler:
         self.dirty = False
 
     # ---- launching
-    def _launch(self, now: float, gpus: list[dict], ram: float, ncpu: int, load: float) -> None:
+    def _launch(self, now: float, gpus: list[dict], ram: float, ncpu: int, load: float) -> float:
+        """GPU lane: at most one new job per GPU. Returns the host RAM left for the CPU lane this tick."""
         cfg, inflight = self.cfg, self._inflight()
         ram -= sum(self._grow(j)[1] for j in self.jobs.values())
         for g in sorted(gpus, key=lambda g: self._growth(g["index"]) - g["free_mb"]):  # roomiest GPU first
@@ -777,24 +804,57 @@ class Scheduler:
             if not st.allows(n, now):
                 continue
             free = g["free_mb"] - self._growth(i)
-            for task, fam in self._candidates(i, inflight):  # priority order; a smaller family may fill the gap
+            for task, fam in self._candidates(inflight, i):  # priority order; a smaller family may fill the gap
                 need_gpu, need_rss = (x * cfg["safety"] for x in self._est(fam))
                 if free < need_gpu + cfg["headroom_gb"] * 1024 or ram < need_rss:
                     continue
-                if self._start(task, fam, i, inflight, self._threads(ncpu, load), free) is not None:
+                extra = {"need_gpu_mb": round(need_gpu), "free_mb": round(free)}
+                if self._start(task, fam, i, inflight, self._threads(ncpu, load), extra) is not None:
                     st.launched(n, now, self.guard, cfg["window_s"], self._rate(st))
                     ram -= need_rss
                     break
+        return ram
 
-    def _candidates(self, gpu: int, inflight: set):
-        """(task, family) with work to start on this GPU, in priority order (spec order, then task order)."""
-        retries = self.cfg["retries"]
+    def _launch_cpu(self, now: float, ram: float, ncpu: int, load: float) -> None:
+        """CPU lane: at most one new job per tick, no GPU memory check; free CPUs must cover cpu_threads and
+        MemAvailable its RSS (learned per family on this lane); settle_s between CPU launches."""
+        cfg = self.cfg
+        if self.cpu_last is not None and now - self.cpu_last < cfg["settle_s"]:
+            return
+        cap = cfg["cpu_jobs_max"]
+        if cap is not None and sum(1 for j in self.jobs.values() if j.gpu == CPU) >= cap:
+            return
+        k, free = int(cfg["cpu_threads"]), self._free_cpus(ncpu, load)
+        if free < k:
+            return
+        inflight = self._inflight()
+        for task, fam in self._candidates(inflight, None):
+            need_rss = self._est(fam, "cpu")[1] * cfg["safety"]
+            if ram < need_rss:
+                continue
+            extra = {"need_rss_mb": round(need_rss), "free_cpus": round(free, 1)}
+            if self._start(task, fam, CPU, inflight, k, extra) is not None:
+                self.cpu_last = now
+                return
+
+    def _free_cpus(self, ncpu: int, load: float) -> float:
+        """cpu_count minus the load that is not ours, minus the threads our running jobs hold."""
+        ours = sum(j.threads for j in self.jobs.values())
+        return ncpu - max(0.0, load - ours) - ours
+
+    def _candidates(self, inflight: set, gpu: int | None):
+        """(task, family) with work to start, in priority order (spec order, then task order): on this GPU, or on the
+        CPU lane (gpu None: the units of cpu_models only; command tasks always take a GPU)."""
+        retries, lane = self.cfg["retries"], "gpu" if gpu is not None else "cpu"
         for s in self.specs:
             rd = self.rds[s.out]
             if rd.flag("STOP", s.name).exists() or rd.flag("ABORT", s.name).exists():
                 continue
             for t in s.tasks:
-                if (t.gpus is not None and gpu not in t.gpus) or not all(self._done(s.task(n)) for n in t.after):
+                lanes = t.families if t.kind == "units" else {"gpu": None}
+                if lane not in lanes or (lane == "gpu" and t.gpus is not None and gpu not in t.gpus):
+                    continue
+                if not all(self._done(s.task(n)) for n in t.after):
                     continue
                 if t.kind == "command":
                     if not self._done(t) and t.key not in inflight and rd.failures.get(t.key, 0) <= retries:
@@ -802,13 +862,14 @@ class Scheduler:
                     continue
                 seen: set = set()
                 for u in t.pending:
-                    if u.family not in seen and u.path not in inflight and rd.failures.get(u.rel, 0) <= retries:
+                    if (u.lane == lane and u.family not in seen and u.path not in inflight
+                            and rd.failures.get(u.rel, 0) <= retries):
                         seen.add(u.family)
                         yield t, u.family
-                        if seen == t.families:
+                        if seen == t.families[lane]:
                             break
 
-    def _cut(self, t: Task, fam: str, inflight: set, rd: RunDir) -> list:
+    def _cut(self, t: Task, fam: str, inflight: set, rd: RunDir, lane: str = "gpu") -> list:
         """A chunk: about chunk_minutes of work (cost x the model's seconds per cost), or units_per_chunk units of
         models not timed yet. Units that failed before are retried together, never with fresh ones, so a retry is
         charged to retried units only; a broken environment (R029: Sundial failed at import) costs a few jobs, not one
@@ -816,7 +877,7 @@ class Scheduler:
         it (reported in events.jsonl)."""
         limit, out, est, untimed, tries = self.cfg["chunk_minutes"] * 60, [], 0.0, 0, None
         for u in t.pending:
-            if u.family != fam or u.path in inflight:
+            if u.family != fam or u.lane != lane or u.path in inflight:  # a chunk never mixes the lanes
                 continue
             n = rd.failures.get(u.rel, 0)
             if n > self.cfg["retries"] or (tries is not None and n != tries):
@@ -832,7 +893,8 @@ class Scheduler:
                 break
         return out
 
-    def _start(self, t: Task, fam: str, gpu: int, inflight: set, threads: int, free: float) -> Job | None:
+    def _start(self, t: Task, fam: str, gpu: int, inflight: set, threads: int, extra: dict) -> Job | None:
+        """Cut the chunk (units) and launch the job on this GPU, or on the CPU lane (gpu CPU)."""
         rd = self.rds[t.out]
         while True:  # unique against adopted claims and the chunk files kept from earlier runs
             self.seq += 1
@@ -842,7 +904,7 @@ class Scheduler:
                 break
         ctx = {"out": t.out, "repo": self.site.repo, "base": self.site.base}
         if t.kind == "units":
-            units = self._cut(t, fam, inflight, rd)
+            units = self._cut(t, fam, inflight, rd, "cpu" if gpu == CPU else "gpu")
             if not units:
                 return None
             chunk = rd.chunks / f"{jid}.json"
@@ -872,11 +934,10 @@ class Scheduler:
             return None
         job.pid = job.popen.pid
         self.jobs[jid] = job
-        rd.event("launch", job=jid, spec=t.spec, task=t.name, family=fam, gpu=gpu, units=len(job.units),
-                 cost=round(cost, 3), threads=threads, need_gpu_mb=round(self._est(fam)[0] * self.cfg["safety"]),
-                 free_mb=round(free))
+        rd.event("launch", job=jid, spec=t.spec, task=t.name, family=fam, gpu=gpu, lane=job.lane,
+                 units=len(job.units), cost=round(cost, 3), threads=threads, **extra)
         what = f"{len(job.units)} units" if job.units else "command"
-        print(f"{utc()} launch  {jid} gpu {gpu} [{fam}] {what}, {threads} threads", flush=True)
+        print(f"{utc()} launch  {jid} {job.lane} {job.where} [{fam}] {what}, {threads} threads", flush=True)
         return job
 
     def _threads(self, ncpu: int, load: float) -> int:
@@ -890,7 +951,7 @@ class Scheduler:
     def _env(self, gpu: int, threads: int, out: Path) -> dict:
         env = {k: v for k, v in os.environ.items() if k != "CUDA_VISIBLE_DEVICES"}
         env.update(self.site.env)
-        env["CUDA_VISIBLE_DEVICES"] = str(gpu)
+        env["CUDA_VISIBLE_DEVICES"] = "" if gpu == CPU else str(gpu)  # empty: run_units starts one CPU worker
         env["MNARFM_RUN_OUT"] = str(out)  # the run folder: units built before it existed name checkpoints under it
         env.update({v: str(threads) for v in self.cfg["thread_env"]})
         return env
@@ -914,17 +975,23 @@ class Scheduler:
         tmpl = (self.cfg.get("python_by_family") or {}).get(fam, self.cfg["python"])
         return expand(str(tmpl), {"base": self.site.base, "repo": self.site.repo, "family": fam})
 
-    def _est(self, fam: str) -> tuple[float, float]:
-        """(GPU MiB, RSS MiB) one job of the family reaches: the max observed, else families.yaml's gpu_gb_hint and
-        the defaults."""
-        seen = self.fp.get(fam, {})
+    @staticmethod
+    def _fpkey(fam: str, lane: str) -> str:
+        return fam if lane == "gpu" else f"{fam}:cpu"  # footprints are learned per (family, lane)
+
+    def _est(self, fam: str, lane: str = "gpu") -> tuple[float, float]:
+        """(GPU MiB, RSS MiB) one job of the family reaches on this lane: the max observed, else families.yaml's
+        gpu_gb_hint and the defaults (a CPU job needs no GPU memory)."""
+        seen = self.fp.get(self._fpkey(fam, lane), {})
+        rss = seen.get("rss_mb") or float(self.cfg["rss_gb_default"]) * 1024
+        if lane == "cpu":
+            return 0.0, rss
         hint = (self.families.get(fam) or {}).get("gpu_gb_hint")
-        gpu = seen.get("gpu_mb") or float(self.cfg["gpu_gb_default"] if hint is None else hint) * 1024
-        return gpu, seen.get("rss_mb") or float(self.cfg["rss_gb_default"]) * 1024
+        return seen.get("gpu_mb") or float(self.cfg["gpu_gb_default"] if hint is None else hint) * 1024, rss
 
     def _grow(self, j: Job) -> tuple[float, float]:
         """What a running job may still allocate (GPU, RSS): a young worker has not reached its footprint yet."""
-        g, r = self._est(j.family)
+        g, r = self._est(j.family, j.lane)
         return max(0.0, g - j.gpu_mb), max(0.0, r - j.rss_mb)
 
     def _growth(self, gpu: int) -> float:
@@ -965,11 +1032,13 @@ class Scheduler:
         for rd in self.rds.values():
             rd.event(ev, **kw)
 
-    def _state(self, now: float, gpus: list[dict]) -> None:
+    def _state(self, now: float, gpus: list[dict], ncpu: int, load: float) -> None:
         """A snapshot for 'status' (written every tick)."""
-        w = self.cfg["window_s"]
+        w, cpu_jobs = self.cfg["window_s"], [j for j in self.jobs.values() if j.gpu == CPU]
         snap = {"t": time.time(), "pid": os.getpid(), "start": pid_start(os.getpid()),
                 "specs": [str(s.path) for s in self.specs], "jobs": len(self.jobs),
+                "cpu": {"jobs": len(cpu_jobs), "threads": sum(j.threads for j in cpu_jobs), "ncpu": ncpu,
+                        "load": round(load, 1), "free_cpus": round(self._free_cpus(ncpu, load), 1)},
                 "rates": {m: s / c for m, (s, c) in self.rates.items() if c > 0}, "footprints": self.fp,
                 "gpus": [{**g, "ours": self._n(g["index"]), "held": self.gpu[g["index"]].held,
                           "level": self.gpu[g["index"]].level, "trial": self.gpu[g["index"]].trial is not None,
@@ -1081,6 +1150,10 @@ def status_text(target, cfg: dict) -> str:
             note = (" (guard trial)" if g["trial"] else "") + (f" (cooling {g['cooling_s']} s)" if g["cooling_s"] else "")
             out.append(f"{g['index']:>3}  {g['ours']:>4}  {g['free_mb'] / 1024:6.1f}/{g['total_mb'] / 1024:5.1f}"
                        f"  {held:>4}  {g['units_per_min']:9.1f}{note}")
+        c = state.get("cpu")
+        if c:
+            out.append(f"CPU lane: {c['jobs']} jobs holding {c['threads']} threads; free CPUs {c['free_cpus']} of "
+                       f"{c['ncpu']} (load average {c['load']})")
     else:
         out.append("no scheduler state yet")
     out.append("task                                 done/total  running  failed  left (worker-h)")
