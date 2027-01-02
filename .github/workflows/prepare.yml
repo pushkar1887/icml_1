@@ -66,6 +66,9 @@ jobs:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}  # optional; empty = anonymous
         run: |
           for d in ${{ inputs.datasets }}; do python scripts/prepare_data.py --dataset "$d" --out "data/processed/$VERSION" ${{ inputs.flags }}; done
+      - name: Fresh FX against its parent (H13; plan.md §19 2027-01-02)
+        if: contains(inputs.datasets, 'd10_fx_fresh')
+        run: python scripts/check_fx_parent.py --data-dir "data/processed/$VERSION"
       - name: Native gap statistics (plan.md §5.2 durations; R4, R5)
         if: inputs.datasets != 'none'
         run: |

@@ -142,7 +142,10 @@ def holdout_config(ds: str) -> dict:
     cfg = config(parent, "", [{"mechanisms": mechs, "rates": [0.3, 0.1], "seeds": [0, 1, 2, 3, 4]}])
     cfg = {k: v for k, v in cfg.items() if k not in ("mask_span", "calib_span", "dur_span", "dur_pool_max",
                                                         "dur_entity_prefix", "diagnostic_views")}
-    cfg.update(run_id=f"R018_masks_{ds}", datasets=[ds], mask_release=[ds], split=[0.0, 1.0],
+    # d10_fx_fresh was rebuilt in the parent's orientation (§19 2027-01-02): its masks get their own run id, so the
+    # release tar R018's masks (and R027's records) name is never overwritten
+    run = "R030_masks" if ds == "d10_fx_fresh" else "R018_masks"
+    cfg.update(run_id=f"{run}_{ds}", datasets=[ds], mask_release=[ds], split=[0.0, 1.0],
                L=_per(L, parent), H=_per(H, parent), stride=_per(H, parent), n_windows=5000)
     cfg["blocks"] = [{**b, "datasets": [ds]} for b in cfg["blocks"]]
     return cfg
