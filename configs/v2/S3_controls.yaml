@@ -255,6 +255,7 @@ controls:
   - 2
   - 3
   search_seed: 1
+  search_family: M0b
   n_trials: 10
   epochs: 50
   patience: 15

@@ -4,8 +4,8 @@
     python scripts/make_s3_controls.py units           # where the data are (prepare / server): units/v2/R031c_S3_<model>.json
 
 What runs (decision 9: SAITS, DMM imputers; GRU-D, ChannelTokenFormer forecasters; <= 50 epochs, patience 15; 3
-training seeds, seed by seed; the 10-trial search on training seed 1 per (set, family), its settings reused for seeds
-2-3; one checkpoint per set x mask family x training seed, scored on every mask seed; decision 12: mask seeds 0-2):
+training seeds, seed by seed; Pushkar 2027-01-02: ONE 10-trial search per (set, control), on training seed 1 and the
+M0b family, its settings reused by every family, seed and track; one checkpoint per set x mask family x training seed, scored on every mask seed; decision 12: mask seeds 0-2):
 
 * cells: the 12 S3 sets x the 8 primary families at m = 30% (M0, M0b, M2a up / down / polar and M2b up / down /
   two-sided at b = 1; §7.4 "every direction", Q22) x training seeds 1-3 = 288 cells (the 2026-12-28 row). D8 is its
@@ -22,7 +22,9 @@ training seeds, seed by seed; the 10-trial search on training seed 1 per (set, f
   order only).
 * tracks: an imputer has a fixed width, so it has two checkpoints per cell: ``causal`` (width L + H; T-now
   forecast-into-gap) and ``retro`` (width L + H + H, ``--retro-only``; the two-sided T-now track). A forecaster has one
-  (``causal``; T-fc and T-now). The search runs on the causal fit; the retro fit of every seed reuses its settings.
+  (``causal``; T-fc and T-now). The one search per (set, control) runs on the M0b causal fit at training seed 1 (M0b is
+  neutral toward every MNAR direction, so the tuned settings favour none); its best trial is the M0b seed-1 model
+  (decision 9: no refit), and every other fit of that (set, control) reads its settings (``--hp-from``).
 * tasks where the control applies (§4.6 / §7.4 roster): imputers T-now (causal) and T-now two-sided; forecasters T-fc
   and T-now. T-fc arms: H1's four-arm decomposition (B4-full, B0-m0, B0-m0b, B0-offedge, B0-mnar) on every family that
   runs T-fc (plain M0 has no T-fc unit, build_units). SAITS is a point imputer: its units ask for the 0.5 level only.
@@ -70,6 +72,7 @@ MODEL_TASKS = {"saits": ["tnow", "tnow_retro"], "dmm": ["tnow", "tnow_retro"], "
 TAUS_OVERRIDE = {"saits": [0.5]}  # point imputer: predict_quantiles / impute_quantiles refuse other levels
 TRAIN_SEEDS = [1, 2, 3]
 SEARCH_SEED = 1
+SEARCH_FAMILY = {"name": "M0b"}  # one search per (set, control) on this family (Pushkar, 2027-01-02)
 N_TRIALS = 10
 EPOCHS, PATIENCE = 50, 15
 N_TRAIN, N_VAL = 2000, 300
@@ -247,7 +250,7 @@ def scoring_config(main_cfg: dict | None = None) -> dict:
                        **({"n_windows": g["block_n_windows"]} if g["block_n_windows"] else {}),
                        "arms": {t: list(CORE_ARMS) for t in tags if t != "M0"}}],
            # read by this script only (build_units ignores unknown keys): how the checkpoints are trained
-           "controls": {"training_seeds": TRAIN_SEEDS, "search_seed": SEARCH_SEED, "n_trials": N_TRIALS,
+           "controls": {"training_seeds": TRAIN_SEEDS, "search_seed": SEARCH_SEED, "search_family": family_tag(SEARCH_FAMILY), "n_trials": N_TRIALS,
                         "epochs": EPOCHS, "patience": PATIENCE, "n_train": N_TRAIN, "n_val": N_VAL,
                         "train_mask_seed": TRAIN_MASK_SEED, "train_window_seed": TRAIN_WINDOW_SEED,
                         "tracks": {m: list(TRACKS[m]) for m in CONTROLS}, "taus_override": TAUS_OVERRIDE,
@@ -280,13 +283,21 @@ def train_command(cfg: dict, model: str, ds: str, tag: str, k: int, track: str) 
             "--window-seed", str(TRAIN_WINDOW_SEED)]
     if track == "retro":
         cmd += ["--retro-only"]
-    if k == SEARCH_SEED and track == "causal":
+    if is_search(tag, k, track):
         cmd += ["--search", "--n-trials", str(N_TRIALS)]
-    else:  # decision 9: seed 1's search settings for seeds 2-3 (and for every two-sided fit)
-        cmd += ["--hp-from", "{out}/" + ckpt_rel(model, ds, tag, SEARCH_SEED, "causal") + "/search.json"]
+    else:  # the (set, control)'s one search: every family, seed and track reads its settings
+        cmd += ["--hp-from", "{out}/" + search_rel(model, ds) + "/search.json"]
     cmd += ["--device", "cuda", "--hp", f"epochs={EPOCHS}", f"patience={PATIENCE}",
             "--out", "{out}/" + ckpt_rel(model, ds, tag, k, track)]
     return cmd
+
+
+def is_search(tag: str, k: int, track: str) -> bool:
+    return tag == family_tag(SEARCH_FAMILY) and k == SEARCH_SEED and track == "causal"
+
+
+def search_rel(model: str, ds: str) -> str:
+    return ckpt_rel(model, ds, family_tag(SEARCH_FAMILY), SEARCH_SEED, "causal")
 
 
 def score_match(model: str, ds: str, tag: str, k: int, track: str) -> str:
@@ -303,8 +314,8 @@ def sched_spec(cfg: dict, k: int) -> dict:
             name = train_name(m, ds, tag, k, track)
             t = {"name": name, "family": "controls", "command": train_command(cfg, m, ds, tag, k, track),
                  "done": "{out}/" + ckpt_rel(m, ds, tag, k, track) + "/weights.pt"}
-            if track == "retro" and k == SEARCH_SEED:  # needs the causal search's settings
-                t["after"] = [train_name(m, ds, tag, k, "causal")]
+            if k == SEARCH_SEED and not is_search(tag, k, track):  # needs the (set, control)'s search settings
+                t["after"] = [train_name(m, ds, family_tag(SEARCH_FAMILY), SEARCH_SEED, "causal")]
             train.append(t)
             score.append({"name": score_name(m, ds, tag, k, track), "units": f"{UNITS_DIR}/{RUN_ID}_{m}.json",
                           "match": score_match(m, ds, tag, k, track), "after": [name]})
@@ -325,8 +336,9 @@ def estimate(cfg: dict) -> dict:
         for m in CONTROLS:
             infer = sum(INFER_S_PER_1000[m].values()) / 3600  # 1,000 windows per track
             train = CELL_GPU_H[m] - infer
-            fits = 1 + N_TRIALS if k == SEARCH_SEED else 1
-            t_cell = train * ((fits + 1) / 2 if m in IMPUTERS else fits)
+            extra = N_TRIALS if k == SEARCH_SEED else 0  # one search per (set, control): 10 extra causal fits
+            causal = n_fam + extra  # fits per set
+            t_set = train * ((causal + n_fam) / 2 if m in IMPUTERS else causal)
             s = 0.0
             for ds in SETS:
                 nw = (cfg["blocks"][0].get("n_windows") or {}).get(ds) or _per(cfg["n_windows"], ds)
@@ -339,7 +351,7 @@ def estimate(cfg: dict) -> dict:
                 if "retro" in rate:
                     sec += ng * len(MASK_SEEDS) * n_fam * rate["retro"] / 1000
                 s += sec / 3600
-            per[m] = {"train": round(t_cell * len(SETS) * n_fam, 1), "score": round(s, 1)}
+            per[m] = {"train": round(t_set * len(SETS), 1), "score": round(s, 1)}
         out[f"seed{k}"] = {"models": per, "total": round(sum(v["train"] + v["score"] for v in per.values()), 1)}
     return out
 

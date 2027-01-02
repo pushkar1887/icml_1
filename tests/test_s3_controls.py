@@ -73,9 +73,11 @@ def test_spec_counts_names_and_after(rendered):
         for t in train:
             assert t["family"] == "controls" and t["done"] == t["command"][t["command"].index("--out") + 1] + "/weights.pt"
             assert t["done"].startswith("{out}/controls/")
-        retro_after = [t for t in train if "after" in t]
-        assert all("-retro/" in t["name"] for t in retro_after)
-        assert len(retro_after) == (len(mk.SETS) * len(TAGS) * len(mk.IMPUTERS) if k == mk.SEARCH_SEED else 0)
+        # one search per (set, control) on M0b at seed 1: every other seed-1 fit waits for it; seeds 2-3 wait for nothing
+        waiting = [t for t in train if "after" in t]
+        n_fits = sum(len(mk.TRACKS[m]) for m in mk.CONTROLS) * len(mk.SETS) * len(TAGS)
+        assert len(waiting) == (n_fits - len(mk.SETS) * len(mk.CONTROLS) if k == mk.SEARCH_SEED else 0)
+        assert all(t["after"][0].split("/")[3] == "M0b" and t["after"][0].endswith("/t1") for t in waiting)
 
 
 def test_training_commands_parse_and_follow_decision_9(rendered):
@@ -97,10 +99,12 @@ def test_training_commands_parse_and_follow_decision_9(rendered):
             assert a.data == f"data/processed/v2/{mk.SETS[ds]['file']}.parquet" and a.source == mk.SETS[ds].get("source")
             assert (a.L, a.H) == (mk._per(cfg["L"], ds), mk._per(cfg["H"], ds))
             assert a.out == "{out}/" + mk.ckpt_rel(model, ds, tag, k, "retro" if retro else "causal")
-            if k == mk.SEARCH_SEED and not retro:
-                assert a.search and a.n_trials == 10 and a.hp_from is None
+            if mk.is_search(tag, k, "retro" if retro else "causal"):  # one search per (set, control): M0b, seed 1
+                assert a.search and a.n_trials == 10 and a.hp_from is None and tag == "M0b" and k == 1
             else:
-                assert not a.search and a.hp_from == "{out}/" + mk.ckpt_rel(model, ds, tag, 1, "causal") + "/search.json"
+                assert not a.search and a.hp_from == "{out}/" + mk.ckpt_rel(model, ds, "M0b", 1, "causal") + "/search.json"
+                if k == mk.SEARCH_SEED:
+                    assert t["after"] == [mk.train_name(model, ds, "M0b", 1, "causal")]
             assert a.device == "cuda"
     assert {d: (s["split"], s["val"]) for d, s in mk.SETS.items() if s["split"] != "calibration"} == \
            {"d07_cgm": ("0,0.8", "0,0.8"), "d12_skab": ("0,0.8", "0.8,1")}
