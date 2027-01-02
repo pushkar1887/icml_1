@@ -1,0 +1,90 @@
+# S3 executors (G2 decision 11, plan.md §19 2027-01-02): which executor runs each model's S3 units. Data, not code:
+# scripts/make_s3_configs.py writes the lab server's scheduler specs (configs/sched/S3_seed<k>.yaml) for the models mapped
+# to an executor of kind "scheduler"; scripts/s3_kaggle_parts.py writes per-seed Kaggle part files for the models mapped to
+# an executor of kind "kaggle". Moving a model is one edit here, then both scripts are rerun (decision 11: the split is
+# rebalanced per seed from measured rates; replace the rates below with the previous seed's measured ones).
+# Rule (§19 2026-12-31 (c), R029): a model in single_executor keeps every S3 cell on one executor.
+
+models:
+  # lab server (§12.1; all 8 GPUs, adaptive, resumable: scripts/sched.py)
+  tirex: server            # R029: upstream bf16 sLSTM rounds differently on sm_75 and sm_120, so all of TiRex runs here
+  timesfm2.5: server
+  moirai2: server
+  sundial: server
+  t0: server
+  chronos3-small: server
+  # trained controls (decision 9): their units and specs come from R031c_S3 (scripts/make_s3_controls.py)
+  controls: server
+  saits: server
+  dmm: server
+  grud: server
+  ctf: server
+  # Kaggle A1: TabPFN-TS (decision 13, run R031t_S3); its licence token is a notebook secret, Pushkar starts each part
+  tabpfn-ts: kaggle-a1
+  # Kaggle A2-A4
+  ts-icl: kaggle
+  chronos2: kaggle
+  locf: kaggle
+  seasonal-naive: kaggle
+  ar-kalman: kaggle
+  naive-gaussian: kaggle
+  linear-interp: kaggle
+
+executors:
+  server:
+    kind: scheduler
+    spec: configs/sched/S3_seed{seed}.yaml
+    out: S3                # run folder shared by the three seed specs
+  kaggle-a1:
+    kind: kaggle
+    accounts: [A1]
+    started_by: Pushkar    # editor run: an API push cannot read the notebook secret (R027 prediction 9)
+  kaggle:
+    kind: kaggle
+    accounts: [A2, A3, A4]
+
+single_executor: [tirex]
+
+kaggle:
+  max_session_h: 4.5       # §12.3 lesson (4): split any kernel projected above 4.5 h
+  workers: 2               # T4 x2: one runner worker per GPU (§12.7)
+  startup: 1.05            # session-h = worker-h / workers x startup (scripts/s3_budget.py)
+
+# Seconds per 1,000 window-arm passes (the arms a unit lists, as scripts/s2_precision.unit_passes counts them; a leak unit
+# counts its inner task 3 times), GPU-s or worker-s for CPU models. A value is one number or {default: x, <dataset>: y}.
+# Sources: R024 = results/v2/tables/S2/R024/precision/cost.csv (full 250-window shards); R027c = block C
+# (results/v2/tables/S2/R027/block_c_cost.csv, 1,000 windows, D11 unless named; the rates scripts/s3_budget.py uses);
+# R027 = 64-window units (per-unit overhead included: an upper bound); R029 = the server's records
+# (results/v2/server/<run>/r029/runner_log.jsonl). [estimate] marks a rate that was not measured for that model and kind.
+rates:
+  kaggle:                  # one T4 per worker
+    chronos2:
+      tfc: {default: 3.9, d01_camelsh: 5.1, d02_aqs: 3.8, d03_coops: 4.5, d04_wind: 4.7, d05_penmanshiel: 4.0,
+            d06_sepsis: 1.0, d07_cgm: 2.1, d08_ett@ETTh1: 3.5, d08_ett@ETTm1: 4.1, d09_weather: 4.3, d10_finance: 2.1,
+            d11_pemsbay: 3.6, d12_skab: 4.1}                                          # R024
+      tnow: {default: 3.9, d01_camelsh: 5.6, d02_aqs: 3.5, d03_coops: 4.4, d04_wind: 5.1, d05_penmanshiel: 3.5,
+             d06_sepsis: 1.1, d07_cgm: 2.1, d08_ett@ETTh1: 3.5, d08_ett@ETTm1: 3.8, d09_weather: 4.3, d10_finance: 2.0,
+             d11_pemsbay: 3.9, d12_skab: 4.0}                                         # R024
+      tfcmc: {default: 33.0, d03_coops: 9.2, d05_penmanshiel: 43.4, d09_weather: 50.4, d11_pemsbay: 24.5, d12_skab: 28.5}
+      tnowmc: {default: 42.0, d03_coops: 9.8, d05_penmanshiel: 42.3, d09_weather: 47.5, d11_pemsbay: 24.1, d12_skab: 27.8}
+      tfcmv: {default: 32.0, d05_penmanshiel: 42.4, d09_weather: 20.0, d11_pemsbay: 25.4, d12_skab: 13.2}  # R024
+    tirex: {tfc: 11.1, tnow: 11.1, tfcmv: 59.0}                                      # R024 (G2 entry item 3)
+    timesfm2.5: {tfc: 8.3, tnow: 8.3, tfcmv: 41.0}                                   # R024
+    moirai2: {tfc: 1.37, tnow: 1.37, tfcmv: 7.3}                                     # R027c; MV-ci x5.3 as TiRex [estimate]
+    sundial: {tfc: 39.8, tnow: 39.8, tfcmv: 211.0}                                   # R027c; MV-ci x5.3 [estimate]
+    t0: {tfc: 4.23, tnow: 4.23, tfcmc: 38.2, tnowmc: 41.3, tfcmv: 40.1}              # R027c; MC / MV R027
+    chronos3-small: {tfc: 17.5, tnow: 17.5}                                          # R027c
+    ts-icl: {tnow: 16.0, tnowmc: 222.0, tnowretro: 33.7}                             # R027c; MC and two-sided R027
+    locf: {tfc: 2.73, tnow: 3.89}                                                    # R027 (CPU)
+    seasonal-naive: {tfc: 3.46, tnow: 3.92}                                          # R027 (CPU)
+    ar-kalman: {tfc: 3.23, tnow: 4.08}                                               # R027 (CPU)
+    naive-gaussian: {tfc: 2.96, tnow: 3.64}                                          # R027 (CPU)
+    linear-interp: {tnowretro: 1.0}                                                  # R024 (CPU)
+    tabpfn-ts: {tnow: 966.0, tnowretro: 1033.0}                                      # R027 (A1 editor run, 1 window/s)
+  server:                  # one shared RTX PRO 6000 per worker (R029)
+    moirai2: {tfc: 1.03, tnow: 0.74, tfcmv: 5.5}                                     # R029 block C units; MV-ci [estimate]
+    t0: {tfc: 0.93, tnow: 0.68, tfcmc: 9.0, tnowmc: 11.8, tfcmv: 9.8}                # R029 block C; MC / MV 64-window units
+    chronos3-small: {tfc: 3.34, tnow: 3.10}                                          # R029 block C
+    sundial: {tfc: 3.54, tnow: 3.12, tfcmv: 18.8}                                    # R029 block C; MV-ci x5.3 [estimate]
+    tirex: {tfc: 6.5, tnow: 6.2, tfcmv: 34.5}   # [estimate] R029 64-window units 12.05 / 11.48 over TiRex's Kaggle unit overhead 1.86
+    timesfm2.5: {tfc: 11.1, tnow: 9.5}          # [estimate] R029 64-window units 10.77 / 9.24 over TimesFM's Kaggle overhead 0.97

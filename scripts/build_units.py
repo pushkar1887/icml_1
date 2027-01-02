@@ -20,6 +20,11 @@ split, n_windows (``all`` keeps every eligible window), tnow_onsets. Optional ke
 * ``arms_drop: {model: [arm, ...]}``: arms that duplicate another arm for that model;
 * ``blocks`` (see make_masks.py): several grids in one run; a block may also set ``arms`` (per tag, over the
   top level), ``tasks`` ([tfc], [tnow] or both) and ``models`` (only these models get the block's units);
+* a block's own ``n_windows: {dataset: n}`` (S3, G2 decision 2 revised: D1's primary T-fc block at 10,000 windows, its
+  other blocks at the set's 5,000): that block's U-mode T-fc units on that dataset use a nested superset of the set's
+  sample, i.e. the set's windows plus a seeded draw of the others (``superset_windows``), under the ref key
+  ``<dataset>#n<n>``; B4shared then runs over the largest list the model uses. Read from every block of the config, so
+  the shared windows file stays model-independent; n below the set's own count, MC arms and MV blocks are refused;
 * ``model_tasks: {model: [tnow]}``: tasks a model runs at all (imputation FMs: T-now only);
 * ``split: {dataset: test}``: a named split of the dataset's json ``split_index`` (absolute grid indices);
 * ``mask_span`` (make_masks.py): T-now contexts must lie inside the span the masks exist on;
@@ -138,6 +143,33 @@ def entity_filter(cfg, ds, meta_path):
     return keep
 
 
+def block_window_counts(cfg, ds) -> list[int]:
+    """The window counts blocks set for ``ds`` with their own ``n_windows: {dataset: n}``, over every block of the config
+    (not only the model's), so the run's shared windows file does not depend on the model being built."""
+    out = set()
+    for raw in cfg.get("blocks") or []:
+        own = raw.get("n_windows")
+        if own is None:
+            continue
+        if not isinstance(own, dict) or "default" in own:
+            raise ValueError("a block's n_windows is a {dataset: n} map without a default (it extends named sets only)")
+        if ds in own:
+            out.add(int(own[ds]))
+    return sorted(out)
+
+
+def superset_windows(base: list, cands: list, n: int, seed) -> list:
+    """``n`` windows that contain ``base`` (a block's larger sample; S3: D1's primary T-fc block at 10,000 windows over
+    the set's 5,000): ``base`` plus a seeded draw from the other eligible windows ``cands``, in ``sample_windows``'
+    (entity, origin) order. Every window of the set's sample is in the larger list, so the other blocks' windows are a
+    subset of the large block's and their contrasts stay paired with it."""
+    have = {tuple(w) for w in base}
+    rest = [list(w) for w in cands if tuple(w) not in have]
+    k = max(0, min(int(n) - len(base), len(rest)))
+    pick = np.sort(rng_for(seed, "windows-superset", int(n)).choice(len(rest), k, replace=False)) if k else []
+    return sorted([list(w) for w in base] + [rest[i] for i in pick])
+
+
 def _prefix(name: str) -> str:
     return name.rsplit("/", 1)[0] if "/" in name else ""
 
@@ -205,7 +237,8 @@ def _model_blocks(cfg, model):
         tasks = [t for t in blk.get("tasks", ["tfc", "tnow"]) if t in allowed]  # tnow_retro only where model_tasks names it
         if tasks:
             top = {k: v for k, v in cfg.items() if k != "blocks"}  # b4_seeds, arms_drop, ... unless the block sets them
-            out.append(({**top, **blk, "arms": {**(cfg.get("arms") or {}), **(blk.get("arms") or {})}}, tasks))
+            out.append(({**top, **blk, "arms": {**(cfg.get("arms") or {}), **(blk.get("arms") or {})},
+                         "block_n_windows": blk.get("n_windows") or {}}, tasks))  # the block's own, not the top level's
     return out
 
 
@@ -230,11 +263,10 @@ def build(cfg, model, refs=None):
     check_seeds(cfg)
     units, n_shard, run = [], cfg["shard_size"], cfg["run_id"]
     use_refs = bool(cfg.get("unit_refs")) and refs is not None
-    udir = cfg.get("units_dir", "units")
-    wref, oref = f"{udir}/{run}_windows.json", f"{udir}/{run}_onsets.json"
     mblocks = _model_blocks(cfg, model)
     datasets = list(dict.fromkeys(ds for blk, _ in mblocks for ds in blk["datasets"]))
     for ds in datasets:
+        wref, oref = ref_file(cfg, "windows", ds), ref_file(cfg, "onsets", ds)
         L, H = per_ds(cfg["L"], ds), per_ds(cfg["H"], ds)
         common = {"model": model, "L": L, "H": H, "taus": cfg["taus"],
                   **({"seed_key": cfg["unit_seed"]} if "unit_seed" in cfg else {})}
@@ -252,6 +284,18 @@ def build(cfg, model, refs=None):
         wins = sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None if nw == "all" else int(nw),
                               seed=cfg.get("window_seed", run), entities=ents)
         wl = [[w.entity, w.origin] for w in wins]
+        ext, all_w = {}, None  # a block's own n_windows -> (ref key, nested superset of wl)
+        for n in block_window_counts(cfg, ds):
+            if n < len(wl):
+                raise ValueError(f"{ds}: a block's n_windows ({n}) is below the set's sample ({len(wl)}); only a larger,"
+                                 " nested sample is supported")
+            if all_w is None:
+                all_w = [[w.entity, w.origin] for w in sample_windows(ys, L, H, split, per_ds(cfg["stride"], ds), None,
+                                                                      seed=cfg.get("window_seed", run), entities=ents)]
+            big = superset_windows(wl, all_w, n, seed=(cfg.get("window_seed", run), ds))
+            ext[n] = (ds, wl) if len(big) == len(wl) else (f"{ds}#n{n}", big)
+            if use_refs and ext[n][0] != ds:
+                _put_ref(refs, "windows", ext[n][0], big)
         pm = panel_map(cfg, ds, ys, meta_path)
         if pm is not None:
             pm["shift"] = int(per_ds(cfg.get("cov_shift", {"default": 4 * L}), ds))
@@ -268,9 +312,12 @@ def build(cfg, model, refs=None):
             # mixes two B4 passes (R024: TimesFM 2.5's B4-full differed across tags at float level). The mask path is
             # only a valid file for the task's loader: B4-full reads every eligible point.
             b4_mask = f"{cfg['mask_dir']}/{base_of(ds)}/{mask_id({'name': 'M0'}, 0.3, 0)}.parquet"
-            for k in range(0, len(wl), n_shard):
-                chunk = wl[k : k + n_shard]
-                it = {"ref": wref, "key": ds, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
+            n_b4 = max((blk["block_n_windows"].get(ds) or 0 for blk, tasks in mblocks
+                        if ds in blk["datasets"] and "tfc" in tasks and blk.get("mode") != "MV"), default=0)
+            b4_key, b4_wl = ext[n_b4] if n_b4 else (ds, wl)  # the largest list this model's T-fc blocks use
+            for k in range(0, len(b4_wl), n_shard):
+                chunk = b4_wl[k : k + n_shard]
+                it = {"ref": wref, "key": b4_key, "lo": k, "hi": k + len(chunk)} if use_refs else chunk
                 units.append({"run_id": run, "config_id": f"tfc|{ds}|B4shared|{model}", "shard_id": k // n_shard,
                               "cost": len(chunk) / 100, "payload": {**common, "task": "tfc", "dataset": dpath,
                                                                     "mask": b4_mask, "windows": it, "arms": ["B4-full"]}})
@@ -299,6 +346,11 @@ def build(cfg, model, refs=None):
 
                         if "tfc" in tasks and (mech["name"] != "M0" or mv):
                             arms = tfc_arms(blk, tag, seed, model)
+                            bn = blk["block_n_windows"].get(ds)
+                            if bn and (mv or any("+" in a for a in arms or [])):
+                                raise ValueError(f"{ds}: a block's own n_windows applies to U-mode T-fc only (MC / MV "
+                                                 "use the set's panel windows)")
+                            wkey, wlist = ext[bn] if bn else (ds, wl)
                             if mv:
                                 if pm is None:
                                     raise ValueError(f"{ds}: MV units need panels[{ds!r}] in the config")
@@ -312,7 +364,7 @@ def build(cfg, model, refs=None):
                                 if mc and pm is None:
                                     raise ValueError(f"{ds}: MC arms need panels[{ds!r}] in the config")
                                 if plain is None or plain:
-                                    emit("tfc", wl, wref, ds, lambda ch: {} if plain is None else {"arms": plain},
+                                    emit("tfc", wlist, wref, wkey, lambda ch: {} if plain is None else {"arms": plain},
                                          len(plain or [0] * 6), None)
                                 if mc:
                                     emit("tfcmc", wl_panel, wref, f"{ds}#panel",
@@ -349,15 +401,34 @@ def build(cfg, model, refs=None):
     return units
 
 
+def ref_file(cfg, kind: str, ds: str) -> str:
+    """The shared ``kind`` file (windows / onsets) a unit of dataset ``ds`` points into: ``<run>_<kind>.json``, or with
+    ``unit_refs: per_dataset`` one file per dataset (view) ``<run>_<kind>_<ds>.json`` (S3: 1,667 onsets per mask over
+    ~3,400 masks is ~72 MB in one file, above the 50 MB per-file limit of plan.md rule 9 and prepare.yml)."""
+    udir, run = cfg.get("units_dir", "units"), cfg["run_id"]
+    return f"{udir}/{run}_{kind}_{ds}.json" if cfg.get("unit_refs") == "per_dataset" else f"{udir}/{run}_{kind}.json"
+
+
+def ref_dataset(kind: str, key: str) -> str:
+    """The dataset (view) of a shared-file key: windows ``<ds>[#...]``; onsets ``<mask_dir>/<file>/<id>.parquet[@view]
+    [#panel]`` (onset_key)."""
+    k = key.split("#", 1)[0]
+    if kind == "windows":
+        return k
+    path, _, view = k.partition(".parquet")
+    return Path(path).parent.name + view
+
+
 def write_refs(cfg, refs):
     """Merge this model's windows and onsets into the run's shared files (identical for every model)."""
-    run = cfg["run_id"]
+    files = {}
     for kind in ("windows", "onsets"):
-        if kind not in refs:
-            continue
-        p = Path(cfg.get("units_dir", "units")) / f"{run}_{kind}.json"
+        for k, v in (refs.get(kind) or {}).items():
+            files.setdefault((kind, ref_file(cfg, kind, ref_dataset(kind, k))), {})[k] = v
+    for (kind, f), entries in files.items():
+        p = Path(f)
         old = json.loads(p.read_text()) if p.exists() else {}
-        for k, v in refs[kind].items():
+        for k, v in entries.items():
             if k in old and old[k] != v:
                 raise RuntimeError(f"{p}: {kind} of {k} differ between models (they must be model-independent)")
             old[k] = v
