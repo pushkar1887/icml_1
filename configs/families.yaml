@@ -12,6 +12,7 @@
 #   clones       upstream repos the family imports from, into third_party/<name> at the commit
 #   imports      upstream modules the wrappers import lazily: the build imports them (and every model's wrapper
 #                module), so a broken environment fails the build, not the run (R029's Sundial tokenizers failure)
+#   cpu_models   models of the family that need no GPU: CPU jobs (scripts/sched.py), never a GPU slot
 #   gpu_gb_hint  R029's measured peak (runner_log.jsonl peak_gib, max over units, GiB -> GB) + 1 GB CUDA context,
 #                rounded up to 0.1 GB; only where R029 measured it
 #
@@ -27,6 +28,8 @@ build:
 families:
   chronos:
     models: [chronos2, chronos-bolt, naive-gaussian, locf, seasonal-naive, ar-kalman, linear-interp]
+    # need no GPU: the scheduler runs their units as CPU jobs on the server's CPUs (Pushkar, 2027-01-02)
+    cpu_models: [naive-gaussian, locf, seasonal-naive, ar-kalman, linear-interp]
     extra: chronos
     pins: configs/pins/chronos.txt
     imports: [chronos]

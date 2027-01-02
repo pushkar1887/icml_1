@@ -14,6 +14,7 @@ machine. Schema (one entry per family)::
         clones: [{name: ..., url: ..., commit: ...}]   # into third_party/<name> (optional)
         gpu_gb_hint: 2.5                          # first GPU-memory estimate per worker, GB (optional)
         imports: [<module>, ...]                  # upstream modules the build imports (optional)
+        cpu_models: [<model>, ...]                # models that need no GPU: CPU jobs (optional)
 
     build: {torch_index: ..., cuda_tags: [...], main_python: ...}   # scripts/envs.py defaults (top level)
 """
@@ -38,6 +39,11 @@ def load(path: str | Path | None = None) -> dict[str, dict]:
                 raise ValueError(f"model {model!r} is listed in families {owner[model]!r} and {fam!r}")
             owner[model] = fam
     return fams
+
+
+def needs_gpu(model: str, families: dict[str, dict]) -> bool:
+    """False for a family's ``cpu_models`` (classical baselines): the scheduler runs them on CPUs, not on a GPU."""
+    return model not in families[family_of(model, families)].get("cpu_models", [])
 
 
 def family_of(model: str, families: dict[str, dict]) -> str:

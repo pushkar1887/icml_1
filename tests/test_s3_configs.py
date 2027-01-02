@@ -166,6 +166,7 @@ def test_executors_file_is_the_only_split(cfg, cfg_t, ex):
 def test_moving_a_model_is_one_line_in_the_executors_file(cfg, ex, ids):
     """Moving LOCF from Kaggle to the server (one edit of configs/v2/S3_executors.yaml) puts each of its units in exactly
     one server task of its seed and takes it out of the Kaggle parts; no code changes."""
+    ex = {**ex, "models": {**ex["models"], "locf": "kaggle"}}  # the mechanics, whatever the live split says
     moved = {**ex, "models": {**ex["models"], "locf": "server"}}
     assert "locf" in s3.scheduler_models(cfg, moved) and "locf" not in s3.scheduler_models(cfg, ex)
     tasks = [(s, t["name"], t["units"], re.compile(t["match"])) for s in s3.MASK_SEEDS for t in s3.spec(cfg, moved, s)["tasks"]]
@@ -395,7 +396,8 @@ def test_kaggle_parts_are_capped_complete_and_in_priority_order(cfg, ex):
     units_of["chronos2"] += [_unit("tfc|d02_aqs|B4shared|chronos2", n, arms=("B4-full",)),
                              _unit("leak|d02_aqs|M2a-up_b1_m30_s0|chronos2", n, inner="tfc")]
     cap = 0.01
-    ex_small = {**ex, "kaggle": {**ex["kaggle"], "max_session_h": cap}}
+    ex_small = {**ex, "models": {**ex["models"], "locf": "kaggle"},  # mechanics test: LOCF on Kaggle here
+                "kaggle": {**ex["kaggle"], "max_session_h": cap}}
     parts = kp.plan(cfg, ex_small, units_of, fams, [0, 1])
     kp.check(parts, units_of, [0, 1], cap)
     block_of, order = s3.block_classifier(cfg), ["l22"] + s3.BLOCK_ORDER

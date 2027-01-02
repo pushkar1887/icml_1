@@ -24,11 +24,11 @@ models:
   # Kaggle A2-A4
   ts-icl: kaggle
   chronos2: kaggle
-  locf: kaggle
-  seasonal-naive: kaggle
-  ar-kalman: kaggle
-  naive-gaussian: kaggle
-  linear-interp: kaggle
+  locf: server
+  seasonal-naive: server
+  ar-kalman: server
+  naive-gaussian: server
+  linear-interp: server
 
 executors:
   server:
