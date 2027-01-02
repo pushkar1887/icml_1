@@ -77,14 +77,6 @@
   "exchange": "LSTNet data repo has no licence file [to verify]",
   "stock": "TimeGAN repo licence reported as 'Other' by GitHub; underlying Yahoo Finance GOOG prices [to verify]"
  },
- "reference_comparison": {
-  "reference": "data/processed/v1/d10_finance.json",
-  "values_equal": true,
-  "spec_equal": true,
-  "spec_keys_differing": [],
-  "reference_values_sha256": "122533d9dc73198f5d43d5f669b4664377f47b184604f6c25f8345f4c40101d0",
-  "reference_spec_sha256": "8dfb6fc85bff7f31e1a3bd193549b5f31b703bf6b8cbf71c37ef47506331c36b"
- },
  "n_entities": 14,
  "values_sha256": "122533d9dc73198f5d43d5f669b4664377f47b184604f6c25f8345f4c40101d0",
  "spec_sha256": "8dfb6fc85bff7f31e1a3bd193549b5f31b703bf6b8cbf71c37ef47506331c36b"
